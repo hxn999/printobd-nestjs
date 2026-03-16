@@ -1,0 +1,32 @@
+version: '3.8'
+
+# Development docker-compose
+# Usage: docker-compose -f docker-compose.dev.yml up
+# Make sure to create .env file with all required environment variables
+
+services:
+  # NestJS Backend Application (Development mode)
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: misk-bd-backend-dev
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "${BACKEND_PORT:-3005}:3005"
+      - "9229:9229" # Debug port
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - ./uploads:/app/uploads
+      - ./public:/app/public
+    networks:
+      - misk-bd-network-dev
+    command: npm run start:dev
+
+networks:
+  misk-bd-network-dev:
+    driver: bridge
+

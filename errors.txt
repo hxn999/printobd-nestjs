@@ -1,0 +1,16 @@
+src/auth/auth.guard.spec.ts(5,12): error TS2554: Expected 2 arguments, but got 0.
+src/auth/auth.service.spec.ts(141,36): error TS2339: Property 'register' does not exist on type 'AuthService'.
+src/auth/auth.service.spec.ts(165,36): error TS2339: Property 'changePassword' does not exist on type 'AuthService'.
+src/auth/auth.service.spec.ts(168,26): error TS2551: Property 'updateOne' does not exist on type 'Mocked<UserService>'. Did you mean 'update'?
+src/auth/auth.service.spec.ts(183,28): error TS2339: Property 'changePassword' does not exist on type 'AuthService'.
+src/auth/auth.service.spec.ts(195,34): error TS2339: Property 'resetPassword' does not exist on type 'AuthService'.
+src/auth/auth.service.spec.ts(197,26): error TS2551: Property 'updateOne' does not exist on type 'Mocked<UserService>'. Did you mean 'update'?
+src/auth/auth.service.spec.ts(205,28): error TS2339: Property 'resetPassword' does not exist on type 'AuthService'.
+src/auth/auth.service.spec.ts(217,36): error TS2339: Property 'sendOtp' does not exist on type 'AuthService'.
+src/auth/auth.service.spec.ts(227,28): error TS2339: Property 'sendOtp' does not exist on type 'AuthService'.
+src/auth/auth.service.spec.ts(236,36): error TS2339: Property 'sendPasswordResetLink' does not exist on type 'AuthService'.
+src/auth/auth.service.spec.ts(244,28): error TS2339: Property 'sendPasswordResetLink' does not exist on type 'AuthService'.
+src/main.ts(34,11): error TS2349: This expression is not callable.
+  Type 'typeof cookieParser' has no call signatures.
+test/app.e2e-spec.ts(20,12): error TS2349: This expression is not callable.
+  Type '{ default: SuperTestStatic; Test: typeof Test; agent: typeof TestAgent & ((app?: App | undefined, options?: AgentOptions | undefined) => TestAgent<...>); }' has no call signatures.

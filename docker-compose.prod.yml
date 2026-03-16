@@ -1,0 +1,38 @@
+version: "3.8"
+
+# Production docker-compose using Docker Hub image
+# Usage: docker-compose -f docker-compose.prod.yml up -d
+# Make sure to create .env file with all required environment variables
+
+services:
+  # NestJS Backend Application from Docker Hub
+  backend:
+    # Replace with your Docker Hub username or use .env file
+    image: hxn101/misk:v1
+    container_name: misk
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "${BACKEND_PORT:-3005}:3005"
+    volumes:
+      - ./uploads:/app/uploads
+      - ./public:/app/public
+    networks:
+      - misk-bd-network
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "require('http').get('http://localhost:3005', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+networks:
+  misk-bd-network:
+    driver: bridge
