@@ -29,68 +29,60 @@ export type AggregatePrint = {
 export type PrintAvgAggregateOutputType = {
   id: number | null
   printOrderId: number | null
+  fileProcessId: number | null
   copies: number | null
   pagesPerSlide: number | null
-  totalPages: number | null
-  remainingPrintingOptions: number | null
   cost: number | null
 }
 
 export type PrintSumAggregateOutputType = {
   id: number | null
   printOrderId: number | null
+  fileProcessId: number | null
   copies: number | null
   pagesPerSlide: number | null
-  totalPages: number | null
-  remainingPrintingOptions: number | null
   cost: number | null
 }
 
 export type PrintMinAggregateOutputType = {
   id: number | null
   printOrderId: number | null
+  fileProcessId: number | null
   name: string | null
-  fileUrl: string | null
   copies: number | null
   sides: $Enums.PrintSides | null
   printColor: $Enums.PrintColor | null
   printPages: $Enums.PrintPages | null
   pageRange: string | null
   pagesPerSlide: number | null
-  totalPages: number | null
-  remainingPrintingOptions: number | null
   cost: number | null
 }
 
 export type PrintMaxAggregateOutputType = {
   id: number | null
   printOrderId: number | null
+  fileProcessId: number | null
   name: string | null
-  fileUrl: string | null
   copies: number | null
   sides: $Enums.PrintSides | null
   printColor: $Enums.PrintColor | null
   printPages: $Enums.PrintPages | null
   pageRange: string | null
   pagesPerSlide: number | null
-  totalPages: number | null
-  remainingPrintingOptions: number | null
   cost: number | null
 }
 
 export type PrintCountAggregateOutputType = {
   id: number
   printOrderId: number
+  fileProcessId: number
   name: number
-  fileUrl: number
   copies: number
   sides: number
   printColor: number
   printPages: number
   pageRange: number
   pagesPerSlide: number
-  totalPages: number
-  remainingPrintingOptions: number
   cost: number
   _all: number
 }
@@ -99,68 +91,60 @@ export type PrintCountAggregateOutputType = {
 export type PrintAvgAggregateInputType = {
   id?: true
   printOrderId?: true
+  fileProcessId?: true
   copies?: true
   pagesPerSlide?: true
-  totalPages?: true
-  remainingPrintingOptions?: true
   cost?: true
 }
 
 export type PrintSumAggregateInputType = {
   id?: true
   printOrderId?: true
+  fileProcessId?: true
   copies?: true
   pagesPerSlide?: true
-  totalPages?: true
-  remainingPrintingOptions?: true
   cost?: true
 }
 
 export type PrintMinAggregateInputType = {
   id?: true
   printOrderId?: true
+  fileProcessId?: true
   name?: true
-  fileUrl?: true
   copies?: true
   sides?: true
   printColor?: true
   printPages?: true
   pageRange?: true
   pagesPerSlide?: true
-  totalPages?: true
-  remainingPrintingOptions?: true
   cost?: true
 }
 
 export type PrintMaxAggregateInputType = {
   id?: true
   printOrderId?: true
+  fileProcessId?: true
   name?: true
-  fileUrl?: true
   copies?: true
   sides?: true
   printColor?: true
   printPages?: true
   pageRange?: true
   pagesPerSlide?: true
-  totalPages?: true
-  remainingPrintingOptions?: true
   cost?: true
 }
 
 export type PrintCountAggregateInputType = {
   id?: true
   printOrderId?: true
+  fileProcessId?: true
   name?: true
-  fileUrl?: true
   copies?: true
   sides?: true
   printColor?: true
   printPages?: true
   pageRange?: true
   pagesPerSlide?: true
-  totalPages?: true
-  remainingPrintingOptions?: true
   cost?: true
   _all?: true
 }
@@ -254,16 +238,14 @@ export type PrintGroupByArgs<ExtArgs extends runtime.Types.Extensions.InternalAr
 export type PrintGroupByOutputType = {
   id: number
   printOrderId: number
+  fileProcessId: number
   name: string
-  fileUrl: string
   copies: number
   sides: $Enums.PrintSides
   printColor: $Enums.PrintColor
   printPages: $Enums.PrintPages
   pageRange: string | null
   pagesPerSlide: number
-  totalPages: number
-  remainingPrintingOptions: number | null
   cost: number
   _count: PrintCountAggregateOutputType | null
   _avg: PrintAvgAggregateOutputType | null
@@ -293,70 +275,65 @@ export type PrintWhereInput = {
   NOT?: Prisma.PrintWhereInput | Prisma.PrintWhereInput[]
   id?: Prisma.IntFilter<"Print"> | number
   printOrderId?: Prisma.IntFilter<"Print"> | number
+  fileProcessId?: Prisma.IntFilter<"Print"> | number
   name?: Prisma.StringFilter<"Print"> | string
-  fileUrl?: Prisma.StringFilter<"Print"> | string
   copies?: Prisma.IntFilter<"Print"> | number
   sides?: Prisma.EnumPrintSidesFilter<"Print"> | $Enums.PrintSides
   printColor?: Prisma.EnumPrintColorFilter<"Print"> | $Enums.PrintColor
   printPages?: Prisma.EnumPrintPagesFilter<"Print"> | $Enums.PrintPages
   pageRange?: Prisma.StringNullableFilter<"Print"> | string | null
   pagesPerSlide?: Prisma.IntFilter<"Print"> | number
-  totalPages?: Prisma.IntFilter<"Print"> | number
-  remainingPrintingOptions?: Prisma.IntNullableFilter<"Print"> | number | null
   cost?: Prisma.IntFilter<"Print"> | number
   printOrder?: Prisma.XOR<Prisma.PrintOrderScalarRelationFilter, Prisma.PrintOrderWhereInput>
+  fileProcess?: Prisma.XOR<Prisma.FileProcessScalarRelationFilter, Prisma.FileProcessWhereInput>
 }
 
 export type PrintOrderByWithRelationInput = {
   id?: Prisma.SortOrder
   printOrderId?: Prisma.SortOrder
+  fileProcessId?: Prisma.SortOrder
   name?: Prisma.SortOrder
-  fileUrl?: Prisma.SortOrder
   copies?: Prisma.SortOrder
   sides?: Prisma.SortOrder
   printColor?: Prisma.SortOrder
   printPages?: Prisma.SortOrder
   pageRange?: Prisma.SortOrderInput | Prisma.SortOrder
   pagesPerSlide?: Prisma.SortOrder
-  totalPages?: Prisma.SortOrder
-  remainingPrintingOptions?: Prisma.SortOrderInput | Prisma.SortOrder
   cost?: Prisma.SortOrder
   printOrder?: Prisma.PrintOrderOrderByWithRelationInput
+  fileProcess?: Prisma.FileProcessOrderByWithRelationInput
 }
 
 export type PrintWhereUniqueInput = Prisma.AtLeast<{
   id?: number
+  fileProcessId?: number
   AND?: Prisma.PrintWhereInput | Prisma.PrintWhereInput[]
   OR?: Prisma.PrintWhereInput[]
   NOT?: Prisma.PrintWhereInput | Prisma.PrintWhereInput[]
   printOrderId?: Prisma.IntFilter<"Print"> | number
   name?: Prisma.StringFilter<"Print"> | string
-  fileUrl?: Prisma.StringFilter<"Print"> | string
   copies?: Prisma.IntFilter<"Print"> | number
   sides?: Prisma.EnumPrintSidesFilter<"Print"> | $Enums.PrintSides
   printColor?: Prisma.EnumPrintColorFilter<"Print"> | $Enums.PrintColor
   printPages?: Prisma.EnumPrintPagesFilter<"Print"> | $Enums.PrintPages
   pageRange?: Prisma.StringNullableFilter<"Print"> | string | null
   pagesPerSlide?: Prisma.IntFilter<"Print"> | number
-  totalPages?: Prisma.IntFilter<"Print"> | number
-  remainingPrintingOptions?: Prisma.IntNullableFilter<"Print"> | number | null
   cost?: Prisma.IntFilter<"Print"> | number
   printOrder?: Prisma.XOR<Prisma.PrintOrderScalarRelationFilter, Prisma.PrintOrderWhereInput>
-}, "id">
+  fileProcess?: Prisma.XOR<Prisma.FileProcessScalarRelationFilter, Prisma.FileProcessWhereInput>
+}, "id" | "fileProcessId">
 
 export type PrintOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
   printOrderId?: Prisma.SortOrder
+  fileProcessId?: Prisma.SortOrder
   name?: Prisma.SortOrder
-  fileUrl?: Prisma.SortOrder
   copies?: Prisma.SortOrder
   sides?: Prisma.SortOrder
   printColor?: Prisma.SortOrder
   printPages?: Prisma.SortOrder
   pageRange?: Prisma.SortOrderInput | Prisma.SortOrder
   pagesPerSlide?: Prisma.SortOrder
-  totalPages?: Prisma.SortOrder
-  remainingPrintingOptions?: Prisma.SortOrderInput | Prisma.SortOrder
   cost?: Prisma.SortOrder
   _count?: Prisma.PrintCountOrderByAggregateInput
   _avg?: Prisma.PrintAvgOrderByAggregateInput
@@ -371,124 +348,107 @@ export type PrintScalarWhereWithAggregatesInput = {
   NOT?: Prisma.PrintScalarWhereWithAggregatesInput | Prisma.PrintScalarWhereWithAggregatesInput[]
   id?: Prisma.IntWithAggregatesFilter<"Print"> | number
   printOrderId?: Prisma.IntWithAggregatesFilter<"Print"> | number
+  fileProcessId?: Prisma.IntWithAggregatesFilter<"Print"> | number
   name?: Prisma.StringWithAggregatesFilter<"Print"> | string
-  fileUrl?: Prisma.StringWithAggregatesFilter<"Print"> | string
   copies?: Prisma.IntWithAggregatesFilter<"Print"> | number
   sides?: Prisma.EnumPrintSidesWithAggregatesFilter<"Print"> | $Enums.PrintSides
   printColor?: Prisma.EnumPrintColorWithAggregatesFilter<"Print"> | $Enums.PrintColor
   printPages?: Prisma.EnumPrintPagesWithAggregatesFilter<"Print"> | $Enums.PrintPages
   pageRange?: Prisma.StringNullableWithAggregatesFilter<"Print"> | string | null
   pagesPerSlide?: Prisma.IntWithAggregatesFilter<"Print"> | number
-  totalPages?: Prisma.IntWithAggregatesFilter<"Print"> | number
-  remainingPrintingOptions?: Prisma.IntNullableWithAggregatesFilter<"Print"> | number | null
   cost?: Prisma.IntWithAggregatesFilter<"Print"> | number
 }
 
 export type PrintCreateInput = {
   name: string
-  fileUrl: string
   copies?: number
   sides?: $Enums.PrintSides
   printColor?: $Enums.PrintColor
   printPages?: $Enums.PrintPages
   pageRange?: string | null
   pagesPerSlide?: number
-  totalPages?: number
-  remainingPrintingOptions?: number | null
   cost?: number
   printOrder: Prisma.PrintOrderCreateNestedOneWithoutPrintsInput
+  fileProcess: Prisma.FileProcessCreateNestedOneWithoutPrintInput
 }
 
 export type PrintUncheckedCreateInput = {
   id?: number
   printOrderId: number
+  fileProcessId: number
   name: string
-  fileUrl: string
   copies?: number
   sides?: $Enums.PrintSides
   printColor?: $Enums.PrintColor
   printPages?: $Enums.PrintPages
   pageRange?: string | null
   pagesPerSlide?: number
-  totalPages?: number
-  remainingPrintingOptions?: number | null
   cost?: number
 }
 
 export type PrintUpdateInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
-  fileUrl?: Prisma.StringFieldUpdateOperationsInput | string
   copies?: Prisma.IntFieldUpdateOperationsInput | number
   sides?: Prisma.EnumPrintSidesFieldUpdateOperationsInput | $Enums.PrintSides
   printColor?: Prisma.EnumPrintColorFieldUpdateOperationsInput | $Enums.PrintColor
   printPages?: Prisma.EnumPrintPagesFieldUpdateOperationsInput | $Enums.PrintPages
   pageRange?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   pagesPerSlide?: Prisma.IntFieldUpdateOperationsInput | number
-  totalPages?: Prisma.IntFieldUpdateOperationsInput | number
-  remainingPrintingOptions?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   cost?: Prisma.IntFieldUpdateOperationsInput | number
   printOrder?: Prisma.PrintOrderUpdateOneRequiredWithoutPrintsNestedInput
+  fileProcess?: Prisma.FileProcessUpdateOneRequiredWithoutPrintNestedInput
 }
 
 export type PrintUncheckedUpdateInput = {
   id?: Prisma.IntFieldUpdateOperationsInput | number
   printOrderId?: Prisma.IntFieldUpdateOperationsInput | number
+  fileProcessId?: Prisma.IntFieldUpdateOperationsInput | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
-  fileUrl?: Prisma.StringFieldUpdateOperationsInput | string
   copies?: Prisma.IntFieldUpdateOperationsInput | number
   sides?: Prisma.EnumPrintSidesFieldUpdateOperationsInput | $Enums.PrintSides
   printColor?: Prisma.EnumPrintColorFieldUpdateOperationsInput | $Enums.PrintColor
   printPages?: Prisma.EnumPrintPagesFieldUpdateOperationsInput | $Enums.PrintPages
   pageRange?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   pagesPerSlide?: Prisma.IntFieldUpdateOperationsInput | number
-  totalPages?: Prisma.IntFieldUpdateOperationsInput | number
-  remainingPrintingOptions?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   cost?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
 export type PrintCreateManyInput = {
   id?: number
   printOrderId: number
+  fileProcessId: number
   name: string
-  fileUrl: string
   copies?: number
   sides?: $Enums.PrintSides
   printColor?: $Enums.PrintColor
   printPages?: $Enums.PrintPages
   pageRange?: string | null
   pagesPerSlide?: number
-  totalPages?: number
-  remainingPrintingOptions?: number | null
   cost?: number
 }
 
 export type PrintUpdateManyMutationInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
-  fileUrl?: Prisma.StringFieldUpdateOperationsInput | string
   copies?: Prisma.IntFieldUpdateOperationsInput | number
   sides?: Prisma.EnumPrintSidesFieldUpdateOperationsInput | $Enums.PrintSides
   printColor?: Prisma.EnumPrintColorFieldUpdateOperationsInput | $Enums.PrintColor
   printPages?: Prisma.EnumPrintPagesFieldUpdateOperationsInput | $Enums.PrintPages
   pageRange?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   pagesPerSlide?: Prisma.IntFieldUpdateOperationsInput | number
-  totalPages?: Prisma.IntFieldUpdateOperationsInput | number
-  remainingPrintingOptions?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   cost?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
 export type PrintUncheckedUpdateManyInput = {
   id?: Prisma.IntFieldUpdateOperationsInput | number
   printOrderId?: Prisma.IntFieldUpdateOperationsInput | number
+  fileProcessId?: Prisma.IntFieldUpdateOperationsInput | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
-  fileUrl?: Prisma.StringFieldUpdateOperationsInput | string
   copies?: Prisma.IntFieldUpdateOperationsInput | number
   sides?: Prisma.EnumPrintSidesFieldUpdateOperationsInput | $Enums.PrintSides
   printColor?: Prisma.EnumPrintColorFieldUpdateOperationsInput | $Enums.PrintColor
   printPages?: Prisma.EnumPrintPagesFieldUpdateOperationsInput | $Enums.PrintPages
   pageRange?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   pagesPerSlide?: Prisma.IntFieldUpdateOperationsInput | number
-  totalPages?: Prisma.IntFieldUpdateOperationsInput | number
-  remainingPrintingOptions?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   cost?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
@@ -505,69 +465,66 @@ export type PrintOrderByRelationAggregateInput = {
 export type PrintCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
   printOrderId?: Prisma.SortOrder
+  fileProcessId?: Prisma.SortOrder
   name?: Prisma.SortOrder
-  fileUrl?: Prisma.SortOrder
   copies?: Prisma.SortOrder
   sides?: Prisma.SortOrder
   printColor?: Prisma.SortOrder
   printPages?: Prisma.SortOrder
   pageRange?: Prisma.SortOrder
   pagesPerSlide?: Prisma.SortOrder
-  totalPages?: Prisma.SortOrder
-  remainingPrintingOptions?: Prisma.SortOrder
   cost?: Prisma.SortOrder
 }
 
 export type PrintAvgOrderByAggregateInput = {
   id?: Prisma.SortOrder
   printOrderId?: Prisma.SortOrder
+  fileProcessId?: Prisma.SortOrder
   copies?: Prisma.SortOrder
   pagesPerSlide?: Prisma.SortOrder
-  totalPages?: Prisma.SortOrder
-  remainingPrintingOptions?: Prisma.SortOrder
   cost?: Prisma.SortOrder
 }
 
 export type PrintMaxOrderByAggregateInput = {
   id?: Prisma.SortOrder
   printOrderId?: Prisma.SortOrder
+  fileProcessId?: Prisma.SortOrder
   name?: Prisma.SortOrder
-  fileUrl?: Prisma.SortOrder
   copies?: Prisma.SortOrder
   sides?: Prisma.SortOrder
   printColor?: Prisma.SortOrder
   printPages?: Prisma.SortOrder
   pageRange?: Prisma.SortOrder
   pagesPerSlide?: Prisma.SortOrder
-  totalPages?: Prisma.SortOrder
-  remainingPrintingOptions?: Prisma.SortOrder
   cost?: Prisma.SortOrder
 }
 
 export type PrintMinOrderByAggregateInput = {
   id?: Prisma.SortOrder
   printOrderId?: Prisma.SortOrder
+  fileProcessId?: Prisma.SortOrder
   name?: Prisma.SortOrder
-  fileUrl?: Prisma.SortOrder
   copies?: Prisma.SortOrder
   sides?: Prisma.SortOrder
   printColor?: Prisma.SortOrder
   printPages?: Prisma.SortOrder
   pageRange?: Prisma.SortOrder
   pagesPerSlide?: Prisma.SortOrder
-  totalPages?: Prisma.SortOrder
-  remainingPrintingOptions?: Prisma.SortOrder
   cost?: Prisma.SortOrder
 }
 
 export type PrintSumOrderByAggregateInput = {
   id?: Prisma.SortOrder
   printOrderId?: Prisma.SortOrder
+  fileProcessId?: Prisma.SortOrder
   copies?: Prisma.SortOrder
   pagesPerSlide?: Prisma.SortOrder
-  totalPages?: Prisma.SortOrder
-  remainingPrintingOptions?: Prisma.SortOrder
   cost?: Prisma.SortOrder
+}
+
+export type PrintNullableScalarRelationFilter = {
+  is?: Prisma.PrintWhereInput | null
+  isNot?: Prisma.PrintWhereInput | null
 }
 
 export type PrintCreateNestedManyWithoutPrintOrderInput = {
@@ -624,32 +581,60 @@ export type EnumPrintPagesFieldUpdateOperationsInput = {
   set?: $Enums.PrintPages
 }
 
+export type PrintCreateNestedOneWithoutFileProcessInput = {
+  create?: Prisma.XOR<Prisma.PrintCreateWithoutFileProcessInput, Prisma.PrintUncheckedCreateWithoutFileProcessInput>
+  connectOrCreate?: Prisma.PrintCreateOrConnectWithoutFileProcessInput
+  connect?: Prisma.PrintWhereUniqueInput
+}
+
+export type PrintUncheckedCreateNestedOneWithoutFileProcessInput = {
+  create?: Prisma.XOR<Prisma.PrintCreateWithoutFileProcessInput, Prisma.PrintUncheckedCreateWithoutFileProcessInput>
+  connectOrCreate?: Prisma.PrintCreateOrConnectWithoutFileProcessInput
+  connect?: Prisma.PrintWhereUniqueInput
+}
+
+export type PrintUpdateOneWithoutFileProcessNestedInput = {
+  create?: Prisma.XOR<Prisma.PrintCreateWithoutFileProcessInput, Prisma.PrintUncheckedCreateWithoutFileProcessInput>
+  connectOrCreate?: Prisma.PrintCreateOrConnectWithoutFileProcessInput
+  upsert?: Prisma.PrintUpsertWithoutFileProcessInput
+  disconnect?: Prisma.PrintWhereInput | boolean
+  delete?: Prisma.PrintWhereInput | boolean
+  connect?: Prisma.PrintWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.PrintUpdateToOneWithWhereWithoutFileProcessInput, Prisma.PrintUpdateWithoutFileProcessInput>, Prisma.PrintUncheckedUpdateWithoutFileProcessInput>
+}
+
+export type PrintUncheckedUpdateOneWithoutFileProcessNestedInput = {
+  create?: Prisma.XOR<Prisma.PrintCreateWithoutFileProcessInput, Prisma.PrintUncheckedCreateWithoutFileProcessInput>
+  connectOrCreate?: Prisma.PrintCreateOrConnectWithoutFileProcessInput
+  upsert?: Prisma.PrintUpsertWithoutFileProcessInput
+  disconnect?: Prisma.PrintWhereInput | boolean
+  delete?: Prisma.PrintWhereInput | boolean
+  connect?: Prisma.PrintWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.PrintUpdateToOneWithWhereWithoutFileProcessInput, Prisma.PrintUpdateWithoutFileProcessInput>, Prisma.PrintUncheckedUpdateWithoutFileProcessInput>
+}
+
 export type PrintCreateWithoutPrintOrderInput = {
   name: string
-  fileUrl: string
   copies?: number
   sides?: $Enums.PrintSides
   printColor?: $Enums.PrintColor
   printPages?: $Enums.PrintPages
   pageRange?: string | null
   pagesPerSlide?: number
-  totalPages?: number
-  remainingPrintingOptions?: number | null
   cost?: number
+  fileProcess: Prisma.FileProcessCreateNestedOneWithoutPrintInput
 }
 
 export type PrintUncheckedCreateWithoutPrintOrderInput = {
   id?: number
+  fileProcessId: number
   name: string
-  fileUrl: string
   copies?: number
   sides?: $Enums.PrintSides
   printColor?: $Enums.PrintColor
   printPages?: $Enums.PrintPages
   pageRange?: string | null
   pagesPerSlide?: number
-  totalPages?: number
-  remainingPrintingOptions?: number | null
   cost?: number
 }
 
@@ -685,75 +670,131 @@ export type PrintScalarWhereInput = {
   NOT?: Prisma.PrintScalarWhereInput | Prisma.PrintScalarWhereInput[]
   id?: Prisma.IntFilter<"Print"> | number
   printOrderId?: Prisma.IntFilter<"Print"> | number
+  fileProcessId?: Prisma.IntFilter<"Print"> | number
   name?: Prisma.StringFilter<"Print"> | string
-  fileUrl?: Prisma.StringFilter<"Print"> | string
   copies?: Prisma.IntFilter<"Print"> | number
   sides?: Prisma.EnumPrintSidesFilter<"Print"> | $Enums.PrintSides
   printColor?: Prisma.EnumPrintColorFilter<"Print"> | $Enums.PrintColor
   printPages?: Prisma.EnumPrintPagesFilter<"Print"> | $Enums.PrintPages
   pageRange?: Prisma.StringNullableFilter<"Print"> | string | null
   pagesPerSlide?: Prisma.IntFilter<"Print"> | number
-  totalPages?: Prisma.IntFilter<"Print"> | number
-  remainingPrintingOptions?: Prisma.IntNullableFilter<"Print"> | number | null
   cost?: Prisma.IntFilter<"Print"> | number
 }
 
-export type PrintCreateManyPrintOrderInput = {
-  id?: number
+export type PrintCreateWithoutFileProcessInput = {
   name: string
-  fileUrl: string
   copies?: number
   sides?: $Enums.PrintSides
   printColor?: $Enums.PrintColor
   printPages?: $Enums.PrintPages
   pageRange?: string | null
   pagesPerSlide?: number
-  totalPages?: number
-  remainingPrintingOptions?: number | null
+  cost?: number
+  printOrder: Prisma.PrintOrderCreateNestedOneWithoutPrintsInput
+}
+
+export type PrintUncheckedCreateWithoutFileProcessInput = {
+  id?: number
+  printOrderId: number
+  name: string
+  copies?: number
+  sides?: $Enums.PrintSides
+  printColor?: $Enums.PrintColor
+  printPages?: $Enums.PrintPages
+  pageRange?: string | null
+  pagesPerSlide?: number
+  cost?: number
+}
+
+export type PrintCreateOrConnectWithoutFileProcessInput = {
+  where: Prisma.PrintWhereUniqueInput
+  create: Prisma.XOR<Prisma.PrintCreateWithoutFileProcessInput, Prisma.PrintUncheckedCreateWithoutFileProcessInput>
+}
+
+export type PrintUpsertWithoutFileProcessInput = {
+  update: Prisma.XOR<Prisma.PrintUpdateWithoutFileProcessInput, Prisma.PrintUncheckedUpdateWithoutFileProcessInput>
+  create: Prisma.XOR<Prisma.PrintCreateWithoutFileProcessInput, Prisma.PrintUncheckedCreateWithoutFileProcessInput>
+  where?: Prisma.PrintWhereInput
+}
+
+export type PrintUpdateToOneWithWhereWithoutFileProcessInput = {
+  where?: Prisma.PrintWhereInput
+  data: Prisma.XOR<Prisma.PrintUpdateWithoutFileProcessInput, Prisma.PrintUncheckedUpdateWithoutFileProcessInput>
+}
+
+export type PrintUpdateWithoutFileProcessInput = {
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  copies?: Prisma.IntFieldUpdateOperationsInput | number
+  sides?: Prisma.EnumPrintSidesFieldUpdateOperationsInput | $Enums.PrintSides
+  printColor?: Prisma.EnumPrintColorFieldUpdateOperationsInput | $Enums.PrintColor
+  printPages?: Prisma.EnumPrintPagesFieldUpdateOperationsInput | $Enums.PrintPages
+  pageRange?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  pagesPerSlide?: Prisma.IntFieldUpdateOperationsInput | number
+  cost?: Prisma.IntFieldUpdateOperationsInput | number
+  printOrder?: Prisma.PrintOrderUpdateOneRequiredWithoutPrintsNestedInput
+}
+
+export type PrintUncheckedUpdateWithoutFileProcessInput = {
+  id?: Prisma.IntFieldUpdateOperationsInput | number
+  printOrderId?: Prisma.IntFieldUpdateOperationsInput | number
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  copies?: Prisma.IntFieldUpdateOperationsInput | number
+  sides?: Prisma.EnumPrintSidesFieldUpdateOperationsInput | $Enums.PrintSides
+  printColor?: Prisma.EnumPrintColorFieldUpdateOperationsInput | $Enums.PrintColor
+  printPages?: Prisma.EnumPrintPagesFieldUpdateOperationsInput | $Enums.PrintPages
+  pageRange?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  pagesPerSlide?: Prisma.IntFieldUpdateOperationsInput | number
+  cost?: Prisma.IntFieldUpdateOperationsInput | number
+}
+
+export type PrintCreateManyPrintOrderInput = {
+  id?: number
+  fileProcessId: number
+  name: string
+  copies?: number
+  sides?: $Enums.PrintSides
+  printColor?: $Enums.PrintColor
+  printPages?: $Enums.PrintPages
+  pageRange?: string | null
+  pagesPerSlide?: number
   cost?: number
 }
 
 export type PrintUpdateWithoutPrintOrderInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
-  fileUrl?: Prisma.StringFieldUpdateOperationsInput | string
   copies?: Prisma.IntFieldUpdateOperationsInput | number
   sides?: Prisma.EnumPrintSidesFieldUpdateOperationsInput | $Enums.PrintSides
   printColor?: Prisma.EnumPrintColorFieldUpdateOperationsInput | $Enums.PrintColor
   printPages?: Prisma.EnumPrintPagesFieldUpdateOperationsInput | $Enums.PrintPages
   pageRange?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   pagesPerSlide?: Prisma.IntFieldUpdateOperationsInput | number
-  totalPages?: Prisma.IntFieldUpdateOperationsInput | number
-  remainingPrintingOptions?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   cost?: Prisma.IntFieldUpdateOperationsInput | number
+  fileProcess?: Prisma.FileProcessUpdateOneRequiredWithoutPrintNestedInput
 }
 
 export type PrintUncheckedUpdateWithoutPrintOrderInput = {
   id?: Prisma.IntFieldUpdateOperationsInput | number
+  fileProcessId?: Prisma.IntFieldUpdateOperationsInput | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
-  fileUrl?: Prisma.StringFieldUpdateOperationsInput | string
   copies?: Prisma.IntFieldUpdateOperationsInput | number
   sides?: Prisma.EnumPrintSidesFieldUpdateOperationsInput | $Enums.PrintSides
   printColor?: Prisma.EnumPrintColorFieldUpdateOperationsInput | $Enums.PrintColor
   printPages?: Prisma.EnumPrintPagesFieldUpdateOperationsInput | $Enums.PrintPages
   pageRange?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   pagesPerSlide?: Prisma.IntFieldUpdateOperationsInput | number
-  totalPages?: Prisma.IntFieldUpdateOperationsInput | number
-  remainingPrintingOptions?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   cost?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
 export type PrintUncheckedUpdateManyWithoutPrintOrderInput = {
   id?: Prisma.IntFieldUpdateOperationsInput | number
+  fileProcessId?: Prisma.IntFieldUpdateOperationsInput | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
-  fileUrl?: Prisma.StringFieldUpdateOperationsInput | string
   copies?: Prisma.IntFieldUpdateOperationsInput | number
   sides?: Prisma.EnumPrintSidesFieldUpdateOperationsInput | $Enums.PrintSides
   printColor?: Prisma.EnumPrintColorFieldUpdateOperationsInput | $Enums.PrintColor
   printPages?: Prisma.EnumPrintPagesFieldUpdateOperationsInput | $Enums.PrintPages
   pageRange?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   pagesPerSlide?: Prisma.IntFieldUpdateOperationsInput | number
-  totalPages?: Prisma.IntFieldUpdateOperationsInput | number
-  remainingPrintingOptions?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   cost?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
@@ -762,99 +803,96 @@ export type PrintUncheckedUpdateManyWithoutPrintOrderInput = {
 export type PrintSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
   printOrderId?: boolean
+  fileProcessId?: boolean
   name?: boolean
-  fileUrl?: boolean
   copies?: boolean
   sides?: boolean
   printColor?: boolean
   printPages?: boolean
   pageRange?: boolean
   pagesPerSlide?: boolean
-  totalPages?: boolean
-  remainingPrintingOptions?: boolean
   cost?: boolean
   printOrder?: boolean | Prisma.PrintOrderDefaultArgs<ExtArgs>
+  fileProcess?: boolean | Prisma.FileProcessDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["print"]>
 
 export type PrintSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
   printOrderId?: boolean
+  fileProcessId?: boolean
   name?: boolean
-  fileUrl?: boolean
   copies?: boolean
   sides?: boolean
   printColor?: boolean
   printPages?: boolean
   pageRange?: boolean
   pagesPerSlide?: boolean
-  totalPages?: boolean
-  remainingPrintingOptions?: boolean
   cost?: boolean
   printOrder?: boolean | Prisma.PrintOrderDefaultArgs<ExtArgs>
+  fileProcess?: boolean | Prisma.FileProcessDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["print"]>
 
 export type PrintSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
   printOrderId?: boolean
+  fileProcessId?: boolean
   name?: boolean
-  fileUrl?: boolean
   copies?: boolean
   sides?: boolean
   printColor?: boolean
   printPages?: boolean
   pageRange?: boolean
   pagesPerSlide?: boolean
-  totalPages?: boolean
-  remainingPrintingOptions?: boolean
   cost?: boolean
   printOrder?: boolean | Prisma.PrintOrderDefaultArgs<ExtArgs>
+  fileProcess?: boolean | Prisma.FileProcessDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["print"]>
 
 export type PrintSelectScalar = {
   id?: boolean
   printOrderId?: boolean
+  fileProcessId?: boolean
   name?: boolean
-  fileUrl?: boolean
   copies?: boolean
   sides?: boolean
   printColor?: boolean
   printPages?: boolean
   pageRange?: boolean
   pagesPerSlide?: boolean
-  totalPages?: boolean
-  remainingPrintingOptions?: boolean
   cost?: boolean
 }
 
-export type PrintOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "printOrderId" | "name" | "fileUrl" | "copies" | "sides" | "printColor" | "printPages" | "pageRange" | "pagesPerSlide" | "totalPages" | "remainingPrintingOptions" | "cost", ExtArgs["result"]["print"]>
+export type PrintOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "printOrderId" | "fileProcessId" | "name" | "copies" | "sides" | "printColor" | "printPages" | "pageRange" | "pagesPerSlide" | "cost", ExtArgs["result"]["print"]>
 export type PrintInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   printOrder?: boolean | Prisma.PrintOrderDefaultArgs<ExtArgs>
+  fileProcess?: boolean | Prisma.FileProcessDefaultArgs<ExtArgs>
 }
 export type PrintIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   printOrder?: boolean | Prisma.PrintOrderDefaultArgs<ExtArgs>
+  fileProcess?: boolean | Prisma.FileProcessDefaultArgs<ExtArgs>
 }
 export type PrintIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   printOrder?: boolean | Prisma.PrintOrderDefaultArgs<ExtArgs>
+  fileProcess?: boolean | Prisma.FileProcessDefaultArgs<ExtArgs>
 }
 
 export type $PrintPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "Print"
   objects: {
     printOrder: Prisma.$PrintOrderPayload<ExtArgs>
+    fileProcess: Prisma.$FileProcessPayload<ExtArgs>
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: number
     printOrderId: number
+    fileProcessId: number
     name: string
-    fileUrl: string
     copies: number
     sides: $Enums.PrintSides
     printColor: $Enums.PrintColor
     printPages: $Enums.PrintPages
     pageRange: string | null
     pagesPerSlide: number
-    totalPages: number
-    remainingPrintingOptions: number | null
     cost: number
   }, ExtArgs["result"]["print"]>
   composites: {}
@@ -1251,6 +1289,7 @@ readonly fields: PrintFieldRefs;
 export interface Prisma__PrintClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
   printOrder<T extends Prisma.PrintOrderDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PrintOrderDefaultArgs<ExtArgs>>): Prisma.Prisma__PrintOrderClient<runtime.Types.Result.GetResult<Prisma.$PrintOrderPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+  fileProcess<T extends Prisma.FileProcessDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.FileProcessDefaultArgs<ExtArgs>>): Prisma.Prisma__FileProcessClient<runtime.Types.Result.GetResult<Prisma.$FileProcessPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -1282,16 +1321,14 @@ export interface Prisma__PrintClient<T, Null = never, ExtArgs extends runtime.Ty
 export interface PrintFieldRefs {
   readonly id: Prisma.FieldRef<"Print", 'Int'>
   readonly printOrderId: Prisma.FieldRef<"Print", 'Int'>
+  readonly fileProcessId: Prisma.FieldRef<"Print", 'Int'>
   readonly name: Prisma.FieldRef<"Print", 'String'>
-  readonly fileUrl: Prisma.FieldRef<"Print", 'String'>
   readonly copies: Prisma.FieldRef<"Print", 'Int'>
   readonly sides: Prisma.FieldRef<"Print", 'PrintSides'>
   readonly printColor: Prisma.FieldRef<"Print", 'PrintColor'>
   readonly printPages: Prisma.FieldRef<"Print", 'PrintPages'>
   readonly pageRange: Prisma.FieldRef<"Print", 'String'>
   readonly pagesPerSlide: Prisma.FieldRef<"Print", 'Int'>
-  readonly totalPages: Prisma.FieldRef<"Print", 'Int'>
-  readonly remainingPrintingOptions: Prisma.FieldRef<"Print", 'Int'>
   readonly cost: Prisma.FieldRef<"Print", 'Int'>
 }
     

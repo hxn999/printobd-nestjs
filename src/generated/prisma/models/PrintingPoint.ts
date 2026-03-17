@@ -218,14 +218,14 @@ export type PrintingPointOrderByWithRelationInput = {
 
 export type PrintingPointWhereUniqueInput = Prisma.AtLeast<{
   id?: number
+  name?: string
   AND?: Prisma.PrintingPointWhereInput | Prisma.PrintingPointWhereInput[]
   OR?: Prisma.PrintingPointWhereInput[]
   NOT?: Prisma.PrintingPointWhereInput | Prisma.PrintingPointWhereInput[]
   varsityId?: Prisma.IntFilter<"PrintingPoint"> | number
-  name?: Prisma.StringFilter<"PrintingPoint"> | string
   varsity?: Prisma.XOR<Prisma.VarsityScalarRelationFilter, Prisma.VarsityWhereInput>
   printer?: Prisma.XOR<Prisma.PrinterNullableScalarRelationFilter, Prisma.PrinterWhereInput> | null
-}, "id">
+}, "id" | "name">
 
 export type PrintingPointOrderByWithAggregationInput = {
   id?: Prisma.SortOrder

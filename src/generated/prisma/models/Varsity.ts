@@ -203,12 +203,12 @@ export type VarsityOrderByWithRelationInput = {
 
 export type VarsityWhereUniqueInput = Prisma.AtLeast<{
   id?: number
+  name?: string
   AND?: Prisma.VarsityWhereInput | Prisma.VarsityWhereInput[]
   OR?: Prisma.VarsityWhereInput[]
   NOT?: Prisma.VarsityWhereInput | Prisma.VarsityWhereInput[]
-  name?: Prisma.StringFilter<"Varsity"> | string
   printingPoints?: Prisma.PrintingPointListRelationFilter
-}, "id">
+}, "id" | "name">
 
 export type VarsityOrderByWithAggregationInput = {
   id?: Prisma.SortOrder

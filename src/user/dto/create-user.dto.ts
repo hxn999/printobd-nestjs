@@ -20,4 +20,9 @@ export class CreateUserDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({ description: 'List of role names to assign' })
+  @IsOptional()
+  @IsString({ each: true })
+  roleIds?: string[];
 }

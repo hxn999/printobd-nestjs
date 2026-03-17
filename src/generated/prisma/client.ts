@@ -95,6 +95,11 @@ export type PrintOrder = Prisma.PrintOrderModel
  */
 export type Print = Prisma.PrintModel
 /**
+ * Model FileProcess
+ * 
+ */
+export type FileProcess = Prisma.FileProcessModel
+/**
  * Model PaymentTransaction
  * 
  */

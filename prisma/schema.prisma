@@ -94,7 +94,7 @@ model RolePermission {
 
 model Varsity {
   id   Int    @id @default(autoincrement())
-  name String
+  name String @unique
 
   printingPoints PrintingPoint[]
 }
@@ -102,7 +102,7 @@ model Varsity {
 model PrintingPoint {
   id        Int    @id @default(autoincrement())
   varsityId Int
-  name      String
+  name      String @unique
 
   varsity Varsity  @relation(fields: [varsityId], references: [id], onDelete: Cascade)
   printer Printer? // OneToOne reverse
@@ -143,22 +143,37 @@ model PrintOrder {
 model Print {
   id           Int    @id @default(autoincrement())
   printOrderId Int
+  fileProcessId Int   @unique
   name         String
-  fileUrl      String
   copies       Int    @default(1)
 
   sides         PrintSides @default(SINGLE_SIDED)
   printColor    PrintColor @default(B_W)
   printPages    PrintPages @default(ALL)
   pageRange     String?
-  pagesPerSlide Int        @default(1) // choices: 1,2,4,8,16
-  totalPages    Int        @default(0)
+  pagesPerSlide Int        @default(1)
 
-  remainingPrintingOptions Int?
-  cost                     Int  @default(0)
+  cost Int @default(0)
 
-  printOrder PrintOrder @relation(fields: [printOrderId], references: [id], onDelete: Cascade)
+  printOrder  PrintOrder  @relation(fields: [printOrderId], references: [id], onDelete: Cascade)
+  fileProcess FileProcess @relation(fields: [fileProcessId], references: [id])
 }
+
+model FileProcess {
+  id             Int               @id @default(autoincrement())
+  anonId         String?           
+  jobId          String            @unique
+  fileUrl        String
+  inkCoveragePct Float[]            @default([11])
+  totalPages     Int              @default(1)
+  status         FileProcessStatus @default(PROCESSING)
+
+  print Print?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
 
 model PaymentTransaction {
   id Int @id @default(autoincrement())
@@ -243,4 +258,10 @@ enum PaymentStatus {
 enum PaymentKind {
   ONE_TIME
   SUBSCRIPTION
+}
+
+enum FileProcessStatus {
+  PROCESSING
+  DONE
+  FAILED
 }

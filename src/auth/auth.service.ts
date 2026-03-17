@@ -14,8 +14,8 @@ import { Request, Response } from 'express';
 import { ConfigService } from '@nestjs/config';
 
 export type UserPayload = {
-  roles: string[];
   id: number;
+  permissions: string[];
 };
 
 @Injectable()
@@ -73,14 +73,11 @@ export class AuthService {
         throw new NotAcceptableException('Wrong credentials!');
       }
 
-      // Safe check for roles, they might be undefined if not populated correctly by some mock code
-      const rolesArray = Array.isArray((foundUser as any).roles) 
-        ? (foundUser as any).roles.map((r: any) => r.roleId) 
-        : [];
+      const permissions = await this.userService.getUserPermissions(foundUser.id);
 
       const payload: UserPayload = {
-        roles: rolesArray,
         id: foundUser.id,
+        permissions,
       };
 
       const accessToken = await this.jwtService.signAsync(payload);
@@ -129,15 +126,12 @@ export class AuthService {
 
     try {
       const { cookieValue, expiresAt, userId } = await this.refreshTokenService.validateAndRotate(token);
-      const foundUser = await this.userService.findOne(userId);
       
-      const rolesArray = Array.isArray((foundUser as any).roles) 
-        ? (foundUser as any).roles.map((r: any) => r.roleId) 
-        : [];
+      const permissions = await this.userService.getUserPermissions(userId);
 
       const payload: UserPayload = {
         id: userId,
-        roles: rolesArray,
+        permissions,
       };
       
       const newAccessToken = await this.jwtService.signAsync(payload);
@@ -164,9 +158,7 @@ export class AuthService {
       throw new NotFoundException('User not found');
     }
     
-    const rolesArray = Array.isArray((user as any).roles) 
-      ? (user as any).roles.map((r: any) => r.roleId) 
-      : [];
+    const permissions = await this.userService.getUserPermissions(userId);
 
     // Return public user information (exclude password)
     return {
@@ -174,7 +166,7 @@ export class AuthService {
       email: user.email,
       fullName: user.fullName,
       isActive: user.isActive,
-      roles: rolesArray,
+      permissions,
     };
   }
 }

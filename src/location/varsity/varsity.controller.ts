@@ -1,33 +1,61 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { VarsityService } from './varsity.service';
 import { CreateVarsityDto } from './dto/create-varsity.dto';
 import { UpdateVarsityDto } from './dto/update-varsity.dto';
+import { AuthGuard } from '../../auth/auth.guard';
+import { RequirePermissionGuard } from '../../auth/require-permission.guard';
+import { RequirePermissions } from '../../auth/decorators/require-permissions.decorator';
+import { Public } from 'src/auth/decorators/public-route.decorator';
 
+@ApiTags('Varsity')
+@ApiBearerAuth()
 @Controller('varsity')
+@UseGuards(AuthGuard, RequirePermissionGuard)
 export class VarsityController {
   constructor(private readonly varsityService: VarsityService) {}
 
   @Post()
+  @RequirePermissions('VS_W')
+  @ApiOperation({ summary: 'Create a new varsity' })
+  @ApiResponse({ status: 201, description: 'The varsity has been successfully created.' })
+  @ApiResponse({ status: 409, description: 'Varsity name already exists.' })
   create(@Body() createVarsityDto: CreateVarsityDto) {
     return this.varsityService.create(createVarsityDto);
   }
 
   @Get()
+  @ApiOperation({ summary: 'Get all varsities' })
+  @ApiResponse({ status: 200, description: 'List of varsities.' })
+  @Public()
   findAll() {
     return this.varsityService.findAll();
   }
 
   @Get(':id')
+  @RequirePermissions('VS_R')
+  @ApiOperation({ summary: 'Get a varsity by ID' })
+  @ApiResponse({ status: 200, description: 'The varsity details.' })
+  @ApiResponse({ status: 404, description: 'Varsity not found.' })
   findOne(@Param('id') id: string) {
     return this.varsityService.findOne(+id);
   }
 
   @Patch(':id')
+  @RequirePermissions('VS_W')
+  @ApiOperation({ summary: 'Update a varsity' })
+  @ApiResponse({ status: 200, description: 'The varsity has been successfully updated.' })
+  @ApiResponse({ status: 404, description: 'Varsity not found.' })
+  @ApiResponse({ status: 409, description: 'New varsity name already exists.' })
   update(@Param('id') id: string, @Body() updateVarsityDto: UpdateVarsityDto) {
     return this.varsityService.update(+id, updateVarsityDto);
   }
 
   @Delete(':id')
+  @RequirePermissions('VS_W')
+  @ApiOperation({ summary: 'Delete a varsity' })
+  @ApiResponse({ status: 200, description: 'The varsity has been successfully deleted.' })
+  @ApiResponse({ status: 404, description: 'Varsity not found.' })
   remove(@Param('id') id: string) {
     return this.varsityService.remove(+id);
   }

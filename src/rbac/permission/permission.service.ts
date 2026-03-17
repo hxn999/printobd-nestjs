@@ -1,20 +1,48 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { CreatePermissionDto } from './dto/create-permission.dto';
 import { UpdatePermissionDto } from './dto/update-permission.dto';
 import { PrismaService } from '../../prisma/prisma.service';
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 
 @Injectable()
 export class PermissionService {
   constructor(private prisma: PrismaService) {}
 
   async create(createPermissionDto: CreatePermissionDto) {
-    return this.prisma.permission.create({
-      data: createPermissionDto,
-    });
+    try {
+      return await this.prisma.permission.create({
+        data: createPermissionDto,
+      });
+    } catch (e) {
+      if (e.code === 'P2002') {
+        throw new ConflictException(`Permission with code ${createPermissionDto.code} already exists`);
+      }
+      throw e;
+    }
   }
 
-  async findAll() {
-    return this.prisma.permission.findMany();
+  async findAll(query: PaginationQueryDto) {
+    const { page = 1, limit = 10 } = query;
+    const skip = (page - 1) * limit;
+
+    const [data, total] = await Promise.all([
+      this.prisma.permission.findMany({
+        skip,
+        take: limit,
+        orderBy: { code: 'asc' },
+      }),
+      this.prisma.permission.count(),
+    ]);
+
+    return {
+      data,
+      meta: {
+        total,
+        page,
+        limit,
+        lastPage: Math.ceil(total / limit),
+      },
+    };
   }
 
   async findOne(id: number) {

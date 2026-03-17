@@ -62,6 +62,7 @@ export const ModelName = {
   Printer: 'Printer',
   PrintOrder: 'PrintOrder',
   Print: 'Print',
+  FileProcess: 'FileProcess',
   PaymentTransaction: 'PaymentTransaction'
 } as const
 
@@ -188,20 +189,33 @@ export type PrintOrderScalarFieldEnum = (typeof PrintOrderScalarFieldEnum)[keyof
 export const PrintScalarFieldEnum = {
   id: 'id',
   printOrderId: 'printOrderId',
+  fileProcessId: 'fileProcessId',
   name: 'name',
-  fileUrl: 'fileUrl',
   copies: 'copies',
   sides: 'sides',
   printColor: 'printColor',
   printPages: 'printPages',
   pageRange: 'pageRange',
   pagesPerSlide: 'pagesPerSlide',
-  totalPages: 'totalPages',
-  remainingPrintingOptions: 'remainingPrintingOptions',
   cost: 'cost'
 } as const
 
 export type PrintScalarFieldEnum = (typeof PrintScalarFieldEnum)[keyof typeof PrintScalarFieldEnum]
+
+
+export const FileProcessScalarFieldEnum = {
+  id: 'id',
+  anonId: 'anonId',
+  jobId: 'jobId',
+  fileUrl: 'fileUrl',
+  inkCoveragePct: 'inkCoveragePct',
+  totalPages: 'totalPages',
+  status: 'status',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type FileProcessScalarFieldEnum = (typeof FileProcessScalarFieldEnum)[keyof typeof FileProcessScalarFieldEnum]
 
 
 export const PaymentTransactionScalarFieldEnum = {

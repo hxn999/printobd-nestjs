@@ -1,53 +1,103 @@
-import { Body, Controller, Post, UseGuards, HttpCode, HttpStatus, Logger } from '@nestjs/common';
+import { Body, Controller, Post, UseGuards, HttpCode, HttpStatus, Logger, Req, Res } from '@nestjs/common';
 import { PaymentsService } from './payments.service';
 import { InitiatePaymentDto } from './dto/initiatePaymentDto';
 import { PublicAuthGuard } from 'src/auth/public-auth.guard';
 import { AuthGuard } from 'src/auth/auth.guard';
-import { AbilitiesGuard } from 'src/casl/abilities.guard';
-import { CheckAbility } from 'src/casl/abilities.decorator';
-import { Action } from 'src/casl/actionEnum';
+import { Request, Response } from 'express';
+import { ConfigService } from '@nestjs/config';
 
 @Controller('payments')
 export class PaymentsController {
     private readonly logger = new Logger(PaymentsController.name);
 
-    constructor(private paymentService: PaymentsService) {}
+    constructor(
+       private paymentService: PaymentsService,
+       private configService: ConfigService
+    ) {}
+
+    private flattenPayload(body: any): any {
+        const flattened: any = {};
+        for (const [k, v] of Object.entries(body)) {
+           flattened[k] = (Array.isArray(v) && v.length === 1) ? v[0] : v;
+        }
+        return flattened;
+    }
 
     @UseGuards(PublicAuthGuard)
     @Post('init')
     @HttpCode(HttpStatus.OK)
-    async initialize(@Body() initiatePayment: InitiatePaymentDto) {
-       return this.paymentService.initiatePayment(initiatePayment);
+    async initialize(@Body() initiatePayment: InitiatePaymentDto, @Req() req: any) {
+        return this.paymentService.createPaymentSession({
+           userId: req?.user?.sub,
+           amount: initiatePayment.total_amount,
+           currency: initiatePayment.currency,
+           customerInfo: {
+               name: initiatePayment.cus_name,
+               email: initiatePayment.cus_email,
+               address: initiatePayment.cus_add1,
+               phone: initiatePayment.cus_phone,
+           }
+        });
     }
 
-    // Webhook endpoints - should be protected with webhook signature validation
-    // For now, keeping them public but should add signature validation
-    @Post('success-validation')
+    @Post('success')
     @HttpCode(HttpStatus.OK)
-    async paymentValidation(@Body() body: any) {
-        // TODO: Add webhook signature validation here
-        // Validate SSLCommerz signature to ensure request is legitimate
-        this.logger.log('Payment success webhook received');
-        this.logger.debug(`Transaction ID: ${body.tran_id || 'N/A'}`);
-        // Don't log full body as it may contain sensitive data
-        return { received: true, status: 'success' };
+    async paymentSuccess(@Body() body: any, @Res() res: Response) {
+        const payload = this.flattenPayload(body);
+        const tranId = payload.tran_id;
+        const frontendUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3000';
+        
+        if (!tranId) {
+           return res.redirect(`${frontendUrl}/your-prints?status=failed&reason=missing_tran_id`);
+        }
+        
+        const result = await this.paymentService.validateAndFinalize(tranId, payload);
+        
+        if (result.success) {
+            return res.redirect(`${frontendUrl}/your-prints?status=success&tran_id=${tranId}`);
+        }
+        return res.redirect(`${frontendUrl}/your-prints?status=failed&tran_id=${tranId}&reason=${result.message}`);
     }
 
-    @Post('failed')
+    @Post('fail')
     @HttpCode(HttpStatus.OK)
-    async failedPayment(@Body() body: any) {
-        // TODO: Add webhook signature validation here
-        this.logger.warn('Payment failed webhook received');
-        this.logger.debug(`Transaction ID: ${body.tran_id || 'N/A'}`);
-        return { received: true, status: 'failed' };
+    async failedPayment(@Body() body: any, @Res() res: Response) {
+        const payload = this.flattenPayload(body);
+        const tranId = payload.tran_id;
+        const frontendUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3000';
+
+        if (tranId) {
+            await this.paymentService.handleFailed(tranId, payload);
+        }
+        
+        return res.redirect(`${frontendUrl}/your-prints?status=failed&tran_id=${tranId}`);
     }
 
-    @Post('canceled')
+    @Post('cancel')
     @HttpCode(HttpStatus.OK)
-    async canceledPayment(@Body() body: any) {
-        // TODO: Add webhook signature validation here
-        this.logger.log('Payment canceled webhook received');
-        this.logger.debug(`Transaction ID: ${body.tran_id || 'N/A'}`);
-        return { received: true, status: 'canceled' };
+    async canceledPayment(@Body() body: any, @Res() res: Response) {
+        const payload = this.flattenPayload(body);
+        const tranId = payload.tran_id;
+        const frontendUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3000';
+
+        if (tranId) {
+            await this.paymentService.handleCancelled(tranId, payload);
+        }
+
+        return res.redirect(`${frontendUrl}/your-prints?status=cancelled&tran_id=${tranId}`);
+    }
+
+    @Post('ipn')
+    @HttpCode(HttpStatus.OK)
+    async sslCommerzIPN(@Body() body: any) {
+        const payload = this.flattenPayload(body);
+        const tranId = payload.tran_id;
+
+        if (!tranId) {
+            return { detail: 'Missing tran_id' };
+        }
+
+        const result = await this.paymentService.validateAndFinalize(tranId, payload);
+        return { detail: result.message };
     }
 }

@@ -3,15 +3,15 @@ import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
-import { CaslModule } from '../casl/casl.module';
+import { SSLCommerzProvider } from './sslcommerz.provider';
 
 @Module({
   imports: [
     PrismaModule,
     AuthModule,
-    CaslModule
   ],
   controllers: [PaymentsController],
-  providers: [PaymentsService]
+  providers: [PaymentsService, SSLCommerzProvider],
+  exports: [PaymentsService]
 })
 export class PaymentsModule {}

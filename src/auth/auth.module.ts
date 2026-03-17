@@ -4,7 +4,6 @@ import { SignOptions } from 'jsonwebtoken';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { UserService } from 'src/user/user.service';
-import { CaslAbilityFactory } from 'src/casl/casl-ability.factory/casl-ability.factory';
 import { UserModule } from 'src/user/user.module';
 import { PrismaModule } from '../prisma/prisma.module';
 import { RefreshTokenService } from './refreshToken.service';
@@ -12,8 +11,8 @@ import { HttpModule } from '@nestjs/axios';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AuthGuard } from './auth.guard';
 import { PublicAuthGuard } from './public-auth.guard';
-import { RolesGuard } from './roles.guard';
-import { CaslModule } from 'src/casl/casl.module';
+
+import { RequirePermissionGuard } from './require-permission.guard';
 
 
 @Module({
@@ -39,11 +38,10 @@ import { CaslModule } from 'src/casl/casl.module';
     PrismaModule,
     HttpModule,
     ConfigModule,
-    CaslModule,
     UserModule
   ],
   controllers: [AuthController],
-  providers: [AuthService, RefreshTokenService, AuthGuard, PublicAuthGuard, RolesGuard],
-  exports: [AuthGuard, PublicAuthGuard, RolesGuard]
+  providers: [AuthService, RefreshTokenService, AuthGuard, PublicAuthGuard, RequirePermissionGuard],
+  exports: [AuthGuard, PublicAuthGuard, RequirePermissionGuard]
 })
 export class AuthModule { }

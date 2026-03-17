@@ -1,0 +1,43 @@
+# Stage 1: Build
+FROM node:20-slim AS builder
+
+WORKDIR /app
+
+COPY package*.json ./
+RUN npm ci
+
+COPY . .
+RUN npm run build
+
+
+# Stage 2: Production
+FROM node:20-slim AS production
+
+WORKDIR /app
+
+# Install system dependencies (needed for worker!)
+RUN apt-get update && apt-get install -y \
+    ghostscript \
+    libreoffice \
+    fonts-dejavu \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create non-root user
+RUN groupadd -g 1001 nodejs && \
+    useradd -u 1001 -g nodejs -m nestjs
+
+COPY package*.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/public ./public
+
+RUN chown -R nestjs:nodejs /app
+USER nestjs
+
+EXPOSE 3005
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
+  CMD node -e "require('http').get('http://localhost:3005', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"
+
+CMD ["node", "dist/main.js"]

@@ -61,3 +61,12 @@ export const PaymentKind = {
 } as const
 
 export type PaymentKind = (typeof PaymentKind)[keyof typeof PaymentKind]
+
+
+export const FileProcessStatus = {
+  PROCESSING: 'PROCESSING',
+  DONE: 'DONE',
+  FAILED: 'FAILED'
+} as const
+
+export type FileProcessStatus = (typeof FileProcessStatus)[keyof typeof FileProcessStatus]

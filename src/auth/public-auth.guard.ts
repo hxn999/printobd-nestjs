@@ -6,14 +6,12 @@ import {
   } from '@nestjs/common';
   import { JwtService } from '@nestjs/jwt';
   import { Request } from 'express';
-  import { CaslAbilityFactory } from 'src/casl/casl-ability.factory/casl-ability.factory';
   import { UserPayload } from './auth.service';
   
   @Injectable()
   export class PublicAuthGuard implements CanActivate {
     constructor(
       private jwtService: JwtService,
-      private caslAbilityFactory: CaslAbilityFactory,
     ) {}
   
     async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -25,8 +23,7 @@ import {
   
       try {
         const payload: UserPayload = await this.jwtService.verifyAsync(token);
-        // request['user'] = payload;
-        // request['ability'] = this.caslAbilityFactory.createForUser(payload);
+        request['user'] = payload;
       } catch {
        return true;
       }

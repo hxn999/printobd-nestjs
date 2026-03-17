@@ -395,6 +395,7 @@ export const ModelName = {
   Printer: 'Printer',
   PrintOrder: 'PrintOrder',
   Print: 'Print',
+  FileProcess: 'FileProcess',
   PaymentTransaction: 'PaymentTransaction'
 } as const
 
@@ -411,7 +412,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "refreshToken" | "role" | "permission" | "userRole" | "rolePermission" | "varsity" | "printingPoint" | "printer" | "printOrder" | "print" | "paymentTransaction"
+    modelProps: "user" | "refreshToken" | "role" | "permission" | "userRole" | "rolePermission" | "varsity" | "printingPoint" | "printer" | "printOrder" | "print" | "fileProcess" | "paymentTransaction"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1229,6 +1230,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    FileProcess: {
+      payload: Prisma.$FileProcessPayload<ExtArgs>
+      fields: Prisma.FileProcessFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.FileProcessFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FileProcessPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.FileProcessFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FileProcessPayload>
+        }
+        findFirst: {
+          args: Prisma.FileProcessFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FileProcessPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.FileProcessFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FileProcessPayload>
+        }
+        findMany: {
+          args: Prisma.FileProcessFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FileProcessPayload>[]
+        }
+        create: {
+          args: Prisma.FileProcessCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FileProcessPayload>
+        }
+        createMany: {
+          args: Prisma.FileProcessCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.FileProcessCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FileProcessPayload>[]
+        }
+        delete: {
+          args: Prisma.FileProcessDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FileProcessPayload>
+        }
+        update: {
+          args: Prisma.FileProcessUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FileProcessPayload>
+        }
+        deleteMany: {
+          args: Prisma.FileProcessDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.FileProcessUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.FileProcessUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FileProcessPayload>[]
+        }
+        upsert: {
+          args: Prisma.FileProcessUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FileProcessPayload>
+        }
+        aggregate: {
+          args: Prisma.FileProcessAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateFileProcess>
+        }
+        groupBy: {
+          args: Prisma.FileProcessGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FileProcessGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.FileProcessCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FileProcessCountAggregateOutputType> | number
+        }
+      }
+    }
     PaymentTransaction: {
       payload: Prisma.$PaymentTransactionPayload<ExtArgs>
       fields: Prisma.PaymentTransactionFieldRefs
@@ -1449,20 +1524,33 @@ export type PrintOrderScalarFieldEnum = (typeof PrintOrderScalarFieldEnum)[keyof
 export const PrintScalarFieldEnum = {
   id: 'id',
   printOrderId: 'printOrderId',
+  fileProcessId: 'fileProcessId',
   name: 'name',
-  fileUrl: 'fileUrl',
   copies: 'copies',
   sides: 'sides',
   printColor: 'printColor',
   printPages: 'printPages',
   pageRange: 'pageRange',
   pagesPerSlide: 'pagesPerSlide',
-  totalPages: 'totalPages',
-  remainingPrintingOptions: 'remainingPrintingOptions',
   cost: 'cost'
 } as const
 
 export type PrintScalarFieldEnum = (typeof PrintScalarFieldEnum)[keyof typeof PrintScalarFieldEnum]
+
+
+export const FileProcessScalarFieldEnum = {
+  id: 'id',
+  anonId: 'anonId',
+  jobId: 'jobId',
+  fileUrl: 'fileUrl',
+  inkCoveragePct: 'inkCoveragePct',
+  totalPages: 'totalPages',
+  status: 'status',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type FileProcessScalarFieldEnum = (typeof FileProcessScalarFieldEnum)[keyof typeof FileProcessScalarFieldEnum]
 
 
 export const PaymentTransactionScalarFieldEnum = {
@@ -1657,6 +1745,34 @@ export type ListEnumPrintPagesFieldRefInput<$PrismaModel> = FieldRefInputType<$P
 
 
 /**
+ * Reference to a field of type 'Float[]'
+ */
+export type ListFloatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Float[]'>
+    
+
+
+/**
+ * Reference to a field of type 'Float'
+ */
+export type FloatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Float'>
+    
+
+
+/**
+ * Reference to a field of type 'FileProcessStatus'
+ */
+export type EnumFileProcessStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'FileProcessStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'FileProcessStatus[]'
+ */
+export type ListEnumFileProcessStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'FileProcessStatus[]'>
+    
+
+
+/**
  * Reference to a field of type 'PaymentKind'
  */
 export type EnumPaymentKindFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'PaymentKind'>
@@ -1709,20 +1825,6 @@ export type JsonFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'J
  * Reference to a field of type 'QueryMode'
  */
 export type EnumQueryModeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'QueryMode'>
-    
-
-
-/**
- * Reference to a field of type 'Float'
- */
-export type FloatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Float'>
-    
-
-
-/**
- * Reference to a field of type 'Float[]'
- */
-export type ListFloatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Float[]'>
     
 
 /**
@@ -1831,6 +1933,7 @@ export type GlobalOmitConfig = {
   printer?: Prisma.PrinterOmit
   printOrder?: Prisma.PrintOrderOmit
   print?: Prisma.PrintOmit
+  fileProcess?: Prisma.FileProcessOmit
   paymentTransaction?: Prisma.PaymentTransactionOmit
 }
 

@@ -1,5 +1,5 @@
 import { NestFactory } from '@nestjs/core';
-
+import { doubleCsrf } from 'csrf-csrf';
 
 import cookieParser from 'cookie-parser';
 import { ValidationPipe } from '@nestjs/common';
@@ -17,7 +17,7 @@ async function bootstrap() {
 
   const allowedOrigins = process.env.CORS_ORIGINS
     ? process.env.CORS_ORIGINS.split(',').map((origin) => origin.trim())
-    : ['http://localhost:3000'];
+    : ['*'];
 
   app.enableCors({
     origin: (origin, callback) => {
@@ -33,8 +33,8 @@ async function bootstrap() {
     credentials: true,
   });
 
-
-   const config = new DocumentBuilder()
+  if(process.env.NODE_ENV === 'development'){
+    const config = new DocumentBuilder()
     .setTitle('Cats example')
     .setDescription('The cats API description')
     .setVersion('1.0')
@@ -42,8 +42,24 @@ async function bootstrap() {
     .build();
   const documentFactory = () => SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('api', app, documentFactory);
+}
+
+
+
+
 
   app.use(cookieParser());
+
+
+//   const {
+//   invalidCsrfTokenError, // This is provided purely for convenience if you plan on creating your own middleware.
+//   generateToken, // Use this in your routes to generate and provide a CSRF hash, along with a token cookie and token.
+//   validateRequest, // Also a convenience if you plan on making your own middleware.
+//   doubleCsrfProtection, // This is the default CSRF protection middleware.
+// } = doubleCsrf({
+//   cookieName: 'csrfToken',
+// });
+// app.use(doubleCsrfProtection);
   await app.listen(3005);
 }
 bootstrap();
