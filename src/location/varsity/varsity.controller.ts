@@ -1,5 +1,19 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 import { VarsityService } from './varsity.service';
 import { CreateVarsityDto } from './dto/create-varsity.dto';
 import { UpdateVarsityDto } from './dto/update-varsity.dto';
@@ -18,7 +32,10 @@ export class VarsityController {
   @Post()
   @RequirePermissions('VS_W')
   @ApiOperation({ summary: 'Create a new varsity' })
-  @ApiResponse({ status: 201, description: 'The varsity has been successfully created.' })
+  @ApiResponse({
+    status: 201,
+    description: 'The varsity has been successfully created.',
+  })
   @ApiResponse({ status: 409, description: 'Varsity name already exists.' })
   create(@Body() createVarsityDto: CreateVarsityDto) {
     return this.varsityService.create(createVarsityDto);
@@ -44,7 +61,10 @@ export class VarsityController {
   @Patch(':id')
   @RequirePermissions('VS_W')
   @ApiOperation({ summary: 'Update a varsity' })
-  @ApiResponse({ status: 200, description: 'The varsity has been successfully updated.' })
+  @ApiResponse({
+    status: 200,
+    description: 'The varsity has been successfully updated.',
+  })
   @ApiResponse({ status: 404, description: 'Varsity not found.' })
   @ApiResponse({ status: 409, description: 'New varsity name already exists.' })
   update(@Param('id') id: string, @Body() updateVarsityDto: UpdateVarsityDto) {
@@ -54,7 +74,10 @@ export class VarsityController {
   @Delete(':id')
   @RequirePermissions('VS_W')
   @ApiOperation({ summary: 'Delete a varsity' })
-  @ApiResponse({ status: 200, description: 'The varsity has been successfully deleted.' })
+  @ApiResponse({
+    status: 200,
+    description: 'The varsity has been successfully deleted.',
+  })
   @ApiResponse({ status: 404, description: 'Varsity not found.' })
   remove(@Param('id') id: string) {
     return this.varsityService.remove(+id);

@@ -7,6 +7,11 @@ COPY package*.json ./
 RUN npm ci
 
 COPY . .
+
+# Regenerate the Prisma client from this build context's schema so a stale
+# committed client in src/generated/prisma can never ship.
+RUN npx prisma generate
+
 RUN npm run build
 
 
@@ -35,9 +40,13 @@ COPY --from=builder /app/public ./public
 RUN chown -R nestjs:nodejs /app
 USER nestjs
 
-EXPOSE 3005
+# The worker has no HTTP port, so liveness is the heartbeat file it refreshes
+# every 15s only while it is running and Redis answers PING. Stale > 60s =
+# unhealthy. See the heartbeat block in processor.ts.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD node -e "const f=process.env.WORKER_HEARTBEAT_FILE||'/tmp/worker-heartbeat';const t=+require('fs').readFileSync(f,'utf8');process.exit(Date.now()-t<60000?0:1)"
 
-HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
-  CMD node -e "require('http').get('http://localhost:3005', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"
+# SIGTERM is forwarded to node (PID 1) so the graceful-shutdown handler runs.
+STOPSIGNAL SIGTERM
 
-CMD ["node", "dist/main.js"]
+CMD ["node", "dist/src/printing/file-process/processor.js"]

@@ -11,9 +11,9 @@ import { HttpModule } from '@nestjs/axios';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AuthGuard } from './auth.guard';
 import { PublicAuthGuard } from './public-auth.guard';
+import { MailModule } from '../mail/mail.module';
 
 import { RequirePermissionGuard } from './require-permission.guard';
-
 
 @Module({
   imports: [
@@ -22,9 +22,11 @@ import { RequirePermissionGuard } from './require-permission.guard';
       inject: [ConfigService],
       global: true,
       useFactory: (configService: ConfigService): JwtModuleOptions => {
-        const jwtSecret = configService.get<string>('JWT_SECRET') ||
+        const jwtSecret =
+          configService.get<string>('JWT_SECRET') ||
           'your-default-jwt-secret-key-change-this-in-production';
-        const jwtExpiration = (configService.get<string>('JWT_EXPIRATION_TIME') || '1h') as string;
+        const jwtExpiration =
+          configService.get<string>('JWT_EXPIRATION_TIME') || '1h';
 
         return {
           secret: jwtSecret,
@@ -38,10 +40,17 @@ import { RequirePermissionGuard } from './require-permission.guard';
     PrismaModule,
     HttpModule,
     ConfigModule,
-    UserModule
+    UserModule,
+    MailModule,
   ],
   controllers: [AuthController],
-  providers: [AuthService, RefreshTokenService, AuthGuard, PublicAuthGuard, RequirePermissionGuard],
-  exports: [AuthGuard, PublicAuthGuard, RequirePermissionGuard]
+  providers: [
+    AuthService,
+    RefreshTokenService,
+    AuthGuard,
+    PublicAuthGuard,
+    RequirePermissionGuard,
+  ],
+  exports: [AuthGuard, PublicAuthGuard, RequirePermissionGuard],
 })
-export class AuthModule { }
+export class AuthModule {}

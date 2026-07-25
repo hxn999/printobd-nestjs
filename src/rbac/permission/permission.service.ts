@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+} from '@nestjs/common';
 import { CreatePermissionDto } from './dto/create-permission.dto';
 import { UpdatePermissionDto } from './dto/update-permission.dto';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -15,7 +19,9 @@ export class PermissionService {
       });
     } catch (e) {
       if (e.code === 'P2002') {
-        throw new ConflictException(`Permission with code ${createPermissionDto.code} already exists`);
+        throw new ConflictException(
+          `Permission with code ${createPermissionDto.code} already exists`,
+        );
       }
       throw e;
     }

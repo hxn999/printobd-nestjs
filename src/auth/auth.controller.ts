@@ -16,9 +16,9 @@ import {
 import { AuthService } from './auth.service';
 import { Request, Response } from 'express';
 import { SigninDto } from './dto/signinDto';
-// import { CreateUserDto } from 'src/user/dto/createUserDto';
 import { PassresetDto } from './dto/passResetDto';
 import { PasswordChangeDto } from './dto/passwordChangeDto';
+import { ForgotPasswordDto } from './dto/forgotPasswordDto';
 import { AuthGuard } from './auth.guard';
 // import { User } from 'src/user/schemas/user.schema';
 import { UserPayload } from './auth.service';
@@ -31,14 +31,9 @@ export class AuthController {
 
   @Post('login')
   async login(@Res() res: Response, @Body() credentials: SigninDto) {
-    const identifier: string | undefined = credentials.email
-      ? credentials.email
-      : credentials.phone;
-    if (!identifier) throw new BadRequestException();
-    return this.authService.login(identifier, credentials.password, res);
+   
+    return this.authService.login(credentials.email, credentials.password, res);
   }
-
-
 
   @Delete('logout')
   async logOut(@Req() req: Request, @Res() res: Response) {
@@ -59,5 +54,31 @@ export class AuthController {
 
     const user = await this.authService.getCurrentUser(req.user.id);
     return user;
+  }
+
+  @Post('change-password')
+  @UseGuards(AuthGuard)
+  async changePassword(
+    @Req() req: RequestWithAuth,
+    @Body() dto: PasswordChangeDto,
+  ) {
+    if (!req.user || !req.user.id) {
+      throw new BadRequestException('User ID is missing from request');
+    }
+    return this.authService.changePassword(req.user.id, dto);
+  }
+
+  @Post('forgot-password')
+  async forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.authService.forgotPassword(dto.email);
+  }
+
+  @Post('reset-password')
+  async resetPassword(
+    @Query('token') token: string,
+    @Body() dto: PassresetDto,
+  ) {
+    if (!token) throw new BadRequestException('Token is required');
+    return this.authService.resetPassword(token, dto.password);
   }
 }

@@ -70,7 +70,7 @@ export async function sendOtpEmail(to: string, otp: string) {
 `;
 
   // 1. Create transporter
-  let transporter = nodemailer.createTransport({
+  const transporter = nodemailer.createTransport({
     host: 'smtp.zoho.com',
     port: 465,
     secure: true,
@@ -81,7 +81,7 @@ export async function sendOtpEmail(to: string, otp: string) {
   });
 
   // 2. Send mail
-  let info = await transporter.sendMail({
+  const info = await transporter.sendMail({
     from: '"Mindscape" <noreply@mindscapebd.org>',
     to: to,
     subject: 'Your OTP for Mindscape bd',

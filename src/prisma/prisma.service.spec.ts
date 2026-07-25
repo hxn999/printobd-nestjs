@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { PrismaService } from './prisma.service';
+import { autoMock } from '../test/auto-mock';
 
 describe('PrismaService', () => {
   let service: PrismaService;
@@ -7,7 +8,9 @@ describe('PrismaService', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [PrismaService],
-    }).compile();
+    })
+      .useMocker(autoMock)
+      .compile();
 
     service = module.get<PrismaService>(PrismaService);
   });

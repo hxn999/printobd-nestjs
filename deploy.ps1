@@ -1,0 +1,645 @@
+<#
+.SYNOPSIS
+  One-command build -> test -> push -> migrate -> deploy for printobd-nestjs.
+
+.DESCRIPTION
+  Ten fail-fast stages, all driven from this PC:
+
+    1  Preflight      tooling, config, git state, prod guard rails
+    2  Static gate    lint, typecheck, unit tests
+    3  Build          API + worker images, tagged <env>-<sha>
+    4  Container test throwaway Postgres/Redis, migrate, smoke the real images
+    5  Push           non-interactive Docker Hub login + push
+    6  Migrate        prisma migrate deploy against the target Neon database
+    7  Sync           scp compose files to EC2 (never .env)
+    8  Snapshot       record the currently running tag for rollback
+    9  Roll           compose pull + up -d for this environment's stack
+   10  Verify         poll https://<API_HOST>/health, auto-rollback on failure
+
+  Nothing is pushed unless stages 2-4 pass, so a broken build never reaches
+  Docker Hub, let alone the server.
+
+  Requires Windows PowerShell 5.1 or later.
+
+.PARAMETER Environment
+  dev or prod. Selects the compose project (printobd-dev / printobd-prod), the
+  image tag prefix, the Neon database and the hostname. May be abbreviated -Env.
+
+.PARAMETER DryRun
+  Print every command that would run and change nothing.
+
+.PARAMETER SkipTests
+  Skip stages 2 and 4. Emergency use only - it removes the entire safety net.
+
+.PARAMETER Rollback
+  Redeploy the last known-good tag for this environment and stop. Builds,
+  tests, pushes and migrations are all skipped.
+
+.EXAMPLE
+  .\deploy.ps1 -Env dev
+  .\deploy.ps1 -Env prod -DryRun
+  .\deploy.ps1 -Env prod -Rollback
+#>
+
+[CmdletBinding()]
+param(
+  [Parameter(Mandatory = $true)]
+  [ValidateSet('dev', 'prod')]
+  [Alias('Env')]
+  [string]$Environment,
+
+  [switch]$DryRun,
+  [switch]$SkipTests,
+  [switch]$Rollback
+)
+
+$ErrorActionPreference = 'Stop'
+
+$RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location $RepoRoot
+
+# ── Output helpers ────────────────────────────────────────────────────────────
+
+$script:StageNo = 0
+function Write-Stage([string]$Title) {
+  $script:StageNo++
+  Write-Host ''
+  Write-Host ('-' * 72) -ForegroundColor DarkCyan
+  Write-Host ("  {0}  {1}" -f $script:StageNo, $Title) -ForegroundColor Cyan
+  Write-Host ('-' * 72) -ForegroundColor DarkCyan
+}
+function Write-Info([string]$m) { Write-Host "   $m" -ForegroundColor Gray }
+function Write-Ok([string]$m) { Write-Host "   OK   $m" -ForegroundColor Green }
+function Write-Warn2([string]$m) { Write-Host "   !    $m" -ForegroundColor Yellow }
+function Fail([string]$m) {
+  Write-Host ''
+  Write-Host "   FAILED: $m" -ForegroundColor Red
+  Write-Host ''
+  exit 1
+}
+
+<#
+  Runs a native executable, echoing the command first. Output streams to the
+  console (so you see lint/test/build progress). Honours -DryRun. Throws unless
+  -AllowFailure. $LASTEXITCODE is left intact for the caller.
+#>
+function Invoke-Step {
+  param(
+    [Parameter(Mandatory = $true)][string]$Exe,
+    [Parameter(Mandatory = $true)][string[]]$Arguments,
+    [string]$ErrorMessage = '',
+    [switch]$AllowFailure,
+    [switch]$AlwaysRun   # run even under -DryRun (read-only probes)
+  )
+  Write-Host "   > $Exe $($Arguments -join ' ')" -ForegroundColor DarkGray
+  if ($DryRun -and -not $AlwaysRun) { return }
+
+  & $Exe @Arguments
+  if ($LASTEXITCODE -ne 0 -and -not $AllowFailure) {
+    if ($ErrorMessage -eq '') { $ErrorMessage = "$Exe exited with code $LASTEXITCODE" }
+    Fail $ErrorMessage
+  }
+}
+
+<#
+  Runs a native command, discarding all output, and returns its exit code.
+
+  Windows PowerShell 5.1 wraps every stderr line from a native exe in an
+  ErrorRecord, which under $ErrorActionPreference='Stop' aborts the script with
+  a NativeCommandError stack trace instead of our own message. Dropping to
+  'Continue' for the duration keeps the failure ours to report.
+#>
+function Invoke-Quiet {
+  param(
+    [Parameter(Mandatory = $true)][string]$Exe,
+    [Parameter(Mandatory = $true)][string[]]$Arguments
+  )
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    & $Exe @Arguments 2>$null | Out-Null
+    return $LASTEXITCODE
+  }
+  finally { $ErrorActionPreference = $previous }
+}
+
+# Captures stdout as a string instead of streaming it. For `ssh ... echo` probes.
+# Same stderr caveat as Invoke-Quiet, hence the same guard.
+function Invoke-Capture {
+  param(
+    [Parameter(Mandatory = $true)][string]$Exe,
+    [Parameter(Mandatory = $true)][string[]]$Arguments
+  )
+  Write-Host "   > $Exe $($Arguments -join ' ')" -ForegroundColor DarkGray
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $out = & $Exe @Arguments 2>$null
+    return (($out | Out-String).Trim())
+  }
+  finally { $ErrorActionPreference = $previous }
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  1  Preflight
+# ═══════════════════════════════════════════════════════════════════════════
+
+Write-Stage 'Preflight'
+
+if ($DryRun) { Write-Warn2 'DRY RUN - no image, registry, database or host will be touched.' }
+
+$configPath = Join-Path $RepoRoot 'deploy.config.ps1'
+if (-not (Test-Path $configPath)) {
+  Fail 'deploy.config.ps1 not found. Copy deploy.config.example.ps1 to deploy.config.ps1 and fill it in.'
+}
+. $configPath
+
+foreach ($required in 'DOCKERHUB_USER', 'DOCKERHUB_TOKEN', 'EC2_HOST', 'EC2_USER', 'SSH_KEY', 'REMOTE_DIR', 'ENVIRONMENTS') {
+  if (-not (Test-Path "Variable:\$required")) {
+    Fail "deploy.config.ps1 does not define `$$required."
+  }
+  $value = Get-Variable -Name $required -ValueOnly
+  if ($null -eq $value -or ($value -is [string] -and $value.Trim() -eq '')) {
+    Fail "deploy.config.ps1 leaves `$$required empty."
+  }
+}
+
+if (-not $ENVIRONMENTS.ContainsKey($Environment)) {
+  Fail "deploy.config.ps1 has no `$ENVIRONMENTS entry for '$Environment'."
+}
+$EnvConfig = $ENVIRONMENTS[$Environment]
+foreach ($k in 'API_HOST', 'DIRECT_URL') {
+  if (-not $EnvConfig.ContainsKey($k) -or [string]::IsNullOrWhiteSpace($EnvConfig[$k])) {
+    Fail "deploy.config.ps1: `$ENVIRONMENTS['$Environment']['$k'] is missing or empty."
+  }
+}
+$ApiHost = $EnvConfig['API_HOST']
+
+foreach ($tool in 'docker', 'git', 'ssh', 'scp', 'npm', 'npx') {
+  if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
+    Fail "'$tool' is not on PATH."
+  }
+}
+Write-Ok 'docker, git, ssh, scp, npm, npx present'
+
+if ((Invoke-Quiet -Exe 'docker' -Arguments @('info')) -ne 0) {
+  Fail 'Docker daemon is not reachable. Start Docker Desktop and wait for it to report "Engine running", then retry.'
+}
+if ((Invoke-Quiet -Exe 'docker' -Arguments @('compose', 'version')) -ne 0) {
+  Fail "This script needs Compose v2 ('docker compose'), which your Docker install does not provide."
+}
+Write-Ok 'Docker daemon + Compose v2 reachable'
+
+if (-not (Test-Path $SSH_KEY)) { Fail "SSH key not found at $SSH_KEY" }
+Write-Ok "SSH key present ($SSH_KEY)"
+
+$Sha = (& git rev-parse --short HEAD).Trim()
+$Branch = (& git rev-parse --abbrev-ref HEAD).Trim()
+$Dirty = @(& git status --porcelain).Count -gt 0
+$Tag = "$Environment-$Sha"
+$LatestTag = "$Environment-latest"
+
+Write-Info "branch=$Branch  commit=$Sha  tag=$Tag  host=$ApiHost"
+
+if ($Dirty) {
+  Write-Warn2 'Working tree has uncommitted changes - the image will not correspond to any commit.'
+  if ($Environment -eq 'prod' -and -not $DryRun -and -not $Rollback) {
+    Fail 'Refusing to build a production image from a dirty working tree. Commit or stash first.'
+  }
+}
+
+if ($Environment -eq 'prod' -and -not $DryRun -and -not $Rollback) {
+  if ($Branch -ne 'main') {
+    Fail "Production deploys must come from 'main' (currently on '$Branch')."
+  }
+  Write-Host ''
+  Write-Host "   About to deploy $Tag to PRODUCTION ($ApiHost)." -ForegroundColor Yellow
+  $answer = Read-Host '   Type "deploy prod" to continue'
+  if ($answer -ne 'deploy prod') { Fail 'Cancelled.' }
+}
+
+$SshArgs = @('-i', $SSH_KEY, '-o', 'StrictHostKeyChecking=accept-new', '-o', 'ConnectTimeout=15', "$EC2_USER@$EC2_HOST")
+$ScpArgs = @('-i', $SSH_KEY, '-o', 'StrictHostKeyChecking=accept-new', '-o', 'ConnectTimeout=15')
+$Project = "printobd-$Environment"
+
+$probe = Invoke-Capture -Exe 'ssh' -Arguments ($SshArgs + @('echo ssh-ok'))
+if ($probe -notmatch 'ssh-ok') { Fail "Cannot SSH to $EC2_USER@$EC2_HOST - got: $probe" }
+Write-Ok "SSH to $EC2_USER@$EC2_HOST"
+
+# ── Shared deploy primitives ──────────────────────────────────────────────────
+
+# Every compose invocation on the host needs the same four variables; keeping
+# them in one place stops deploy and rollback from ever drifting apart.
+function Get-RemoteComposeCommand([string]$RollTag, [string]$Subcommand) {
+  $vars = "STACK=$Environment IMAGE_TAG=$RollTag API_HOST=$ApiHost DOCKERHUB_USER=$DOCKERHUB_USER"
+  return "cd $REMOTE_DIR && $vars docker compose -p $Project -f docker-compose.app.yml $Subcommand"
+}
+
+function Invoke-Roll([string]$RollTag) {
+  $pull = Get-RemoteComposeCommand $RollTag 'pull --quiet'
+  $up = Get-RemoteComposeCommand $RollTag 'up -d --remove-orphans'
+  Invoke-Step -Exe 'ssh' -Arguments ($SshArgs + @("$pull && $up")) -ErrorMessage "compose up failed for tag $RollTag"
+}
+
+function Test-Health([int]$TimeoutSeconds = 120) {
+  if ($DryRun) {
+    Write-Info "would poll https://$ApiHost/health for up to ${TimeoutSeconds}s"
+    return $true
+  }
+
+  Write-Info "polling https://$ApiHost/health (up to ${TimeoutSeconds}s)"
+  $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+  $lastError = 'no attempt made'
+
+  while ((Get-Date) -lt $deadline) {
+    try {
+      $resp = Invoke-WebRequest -Uri "https://$ApiHost/health" -TimeoutSec 10 -UseBasicParsing
+      if ($resp.StatusCode -eq 200) {
+        $body = $resp.Content | ConvertFrom-Json
+        if ($body.status -eq 'ok') {
+          Write-Host ''
+          Write-Ok "https://$ApiHost/health -> ok (database + redis up)"
+          return $true
+        }
+        $lastError = "body.status=$($body.status)"
+      }
+      else {
+        $lastError = "HTTP $($resp.StatusCode)"
+      }
+    }
+    catch {
+      $lastError = $_.Exception.Message
+    }
+    Write-Host '.' -NoNewline -ForegroundColor DarkGray
+    Start-Sleep -Seconds 5
+  }
+
+  Write-Host ''
+  Write-Warn2 "health check never went green. Last result: $lastError"
+  return $false
+}
+
+function Get-LastGoodTag {
+  $t = Invoke-Capture -Exe 'ssh' -Arguments ($SshArgs + @("cat $REMOTE_DIR/.last-good-$Environment 2>/dev/null || true"))
+  return $t.Trim()
+}
+
+# ── Rollback short-circuit ────────────────────────────────────────────────────
+
+if ($Rollback) {
+  Write-Stage "Rollback $Environment"
+  $lastGood = Get-LastGoodTag
+  if ([string]::IsNullOrWhiteSpace($lastGood)) {
+    Fail "No $REMOTE_DIR/.last-good-$Environment on the host - nothing to roll back to."
+  }
+  Write-Info "restoring $lastGood"
+  Invoke-Roll $lastGood
+  if (-not (Test-Health)) { Fail "Rollback to $lastGood did not become healthy. Inspect the host." }
+  Write-Host ''
+  Write-Host "   Rolled $Environment back to $lastGood" -ForegroundColor Green
+  exit 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  2  Static gate
+# ═══════════════════════════════════════════════════════════════════════════
+
+Write-Stage 'Static gate - lint, typecheck, unit tests'
+
+if ($SkipTests) {
+  Write-Warn2 'SKIPPED (-SkipTests). You are deploying unverified code.'
+}
+else {
+  # Lint is report-only by default: the codebase carries ~720 pre-existing
+  # ESLint errors (mostly formatting, `npm run lint` auto-fixes the bulk), and
+  # a gate that fails on day one just trains everyone to pass -SkipTests. Clear
+  # the backlog, then set $STRICT_LINT = $true in deploy.config.ps1 to enforce.
+  $strictLint = $false
+  if (Test-Path 'Variable:\STRICT_LINT') { $strictLint = [bool](Get-Variable -Name 'STRICT_LINT' -ValueOnly) }
+
+  if ($strictLint) {
+    Invoke-Step -Exe 'npm' -Arguments @('run', 'lint:ci') -ErrorMessage 'ESLint reported problems.'
+    Write-Ok 'lint (enforced)'
+  }
+  else {
+    Invoke-Step -Exe 'npm' -Arguments @('run', 'lint:ci') -AllowFailure
+    if ($LASTEXITCODE -ne 0) { Write-Warn2 'lint reported problems (not blocking - see $STRICT_LINT in deploy.config.ps1)' }
+    else { Write-Ok 'lint' }
+  }
+
+  # These two are hard gates and are expected to stay green.
+  Invoke-Step -Exe 'npm' -Arguments @('run', 'typecheck') -ErrorMessage 'TypeScript reported errors.'
+  Write-Ok 'typecheck'
+  Invoke-Step -Exe 'npm' -Arguments @('test', '--', '--silent') -ErrorMessage 'Unit tests failed.'
+  Write-Ok 'unit tests'
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  3  Build
+# ═══════════════════════════════════════════════════════════════════════════
+
+Write-Stage "Build images ($Tag)"
+
+$ApiImage = "$DOCKERHUB_USER/printo"
+$WorkerImage = "$DOCKERHUB_USER/worker"
+
+$env:DOCKER_BUILDKIT = '1'
+
+# Warm the layer cache from the previous <env>-latest. This keeps the worker's
+# ~1 GB LibreOffice layer out of every rebuild. Best-effort: the very first
+# build has no such tag yet, so failure here is expected and ignored.
+Invoke-Step -Exe 'docker' -Arguments @('pull', '--quiet', "${ApiImage}:$LatestTag") -AllowFailure -AlwaysRun
+Invoke-Step -Exe 'docker' -Arguments @('pull', '--quiet', "${WorkerImage}:$LatestTag") -AllowFailure -AlwaysRun
+
+# --load is required when the active buildx builder uses the `docker-container`
+# driver (Docker Desktop's default): without it the result stays in the build
+# cache and stage 4 would run the PREVIOUS image. It is harmless on the plain
+# `docker` driver.
+Invoke-Step -Exe 'docker' -Arguments @(
+  'build', '-f', 'Dockerfile',
+  '--load',
+  '--build-arg', 'BUILDKIT_INLINE_CACHE=1',
+  '--cache-from', "${ApiImage}:$LatestTag",
+  '-t', "${ApiImage}:$Tag",
+  '-t', "${ApiImage}:$LatestTag",
+  '.'
+) -ErrorMessage 'API image build failed.'
+Write-Ok "${ApiImage}:$Tag"
+
+Invoke-Step -Exe 'docker' -Arguments @(
+  'build', '-f', 'Dockerfile.worker',
+  '--load',
+  '--build-arg', 'BUILDKIT_INLINE_CACHE=1',
+  '--cache-from', "${WorkerImage}:$LatestTag",
+  '-t', "${WorkerImage}:$Tag",
+  '-t', "${WorkerImage}:$LatestTag",
+  '.'
+) -ErrorMessage 'Worker image build failed.'
+Write-Ok "${WorkerImage}:$Tag"
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  4  Container test
+# ═══════════════════════════════════════════════════════════════════════════
+
+Write-Stage 'Container test - real images, throwaway Postgres + Redis'
+
+$TestFile = @('-f', 'docker-compose.test.yml')
+$TestDbUrl = 'postgresql://printobd:printobd@localhost:5433/printobd_test'
+
+function Stop-TestStack {
+  Write-Info 'tearing down the test stack'
+  Invoke-Quiet -Exe 'docker' -Arguments (@('compose') + $TestFile + @('down', '-v', '--remove-orphans')) | Out-Null
+}
+
+# A container may not exist yet on the first poll, so this must tolerate failure.
+function Get-DockerInspect([string]$Container, [string]$Format) {
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $v = & docker inspect -f $Format $Container 2>$null
+    return (($v | Out-String).Trim())
+  }
+  finally { $ErrorActionPreference = $previous }
+}
+
+# Polls a container's healthcheck, failing fast (with logs) if it exits first.
+function Wait-ContainerHealthy {
+  param([string]$Container, [string]$Service, [int]$TimeoutSeconds)
+
+  $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+  while ((Get-Date) -lt $deadline) {
+    if ((Get-DockerInspect $Container '{{.State.Running}}') -eq 'false') {
+      Write-Host ''
+      & docker compose @TestFile logs --tail 80 $Service
+      Fail "The '$Service' container exited during startup (logs above; a failed env validation is the usual cause)."
+    }
+    if ((Get-DockerInspect $Container '{{.State.Health.Status}}') -eq 'healthy') { return }
+    Write-Host '.' -NoNewline -ForegroundColor DarkGray
+    Start-Sleep -Seconds 3
+  }
+  Write-Host ''
+  & docker compose @TestFile logs --tail 80 $Service
+  Fail "The '$Service' container never became healthy within ${TimeoutSeconds}s."
+}
+
+if ($SkipTests) {
+  Write-Warn2 'SKIPPED (-SkipTests). Unverified images will be pushed.'
+}
+elseif ($DryRun) {
+  Write-Info 'would: compose up postgres/redis -> prisma migrate deploy -> compose up api/worker -> npm run test:e2e -> compose down -v'
+}
+else {
+  $env:IMAGE_TAG = $Tag
+  $env:DOCKERHUB_USER = $DOCKERHUB_USER
+
+  try {
+    Stop-TestStack   # clear anything an aborted previous run left behind
+
+    Invoke-Step -Exe 'docker' -Arguments (@('compose') + $TestFile + @('up', '-d', 'postgres', 'redis')) `
+      -ErrorMessage 'Could not start the test Postgres/Redis.'
+
+    Write-Info 'waiting for postgres + redis'
+    Wait-ContainerHealthy -Container 'printobd-test-postgres-1' -Service 'postgres' -TimeoutSeconds 90
+    Wait-ContainerHealthy -Container 'printobd-test-redis-1' -Service 'redis' -TimeoutSeconds 60
+    Write-Host ''
+    Write-Ok 'postgres + redis healthy'
+
+    # Migrations run from the host toolchain: the runtime images deliberately
+    # ship without the Prisma CLI. Because the harness starts from an EMPTY
+    # database every run, this also proves the full migration history still
+    # applies cleanly before stage 6 touches Neon.
+    $env:DATABASE_URL = $TestDbUrl
+    Invoke-Step -Exe 'npx' -Arguments @('prisma', 'migrate', 'deploy') `
+      -ErrorMessage 'Migrations failed against the throwaway database.'
+    Write-Ok 'prisma migrate deploy (from empty)'
+
+    Invoke-Step -Exe 'docker' -Arguments (@('compose') + $TestFile + @('up', '-d', 'api', 'worker')) `
+      -ErrorMessage 'Could not start the api/worker containers.'
+
+    Write-Info 'waiting for the API healthcheck'
+    Wait-ContainerHealthy -Container 'printobd-test-api-1' -Service 'api' -TimeoutSeconds 120
+    Write-Host ''
+    Write-Ok 'api container healthy (/health green inside the container)'
+
+    # The worker refreshes its heartbeat only while it is running AND Redis
+    # answers PING, so 'healthy' here means it really is consuming the queue.
+    Write-Info 'waiting for the worker heartbeat'
+    Wait-ContainerHealthy -Container 'printobd-test-worker-1' -Service 'worker' -TimeoutSeconds 90
+    Write-Host ''
+    Write-Ok 'worker connected to Redis and consuming'
+
+    $env:E2E_BASE_URL = 'http://localhost:3105'
+    Invoke-Step -Exe 'npm' -Arguments @('run', 'test:e2e') `
+      -ErrorMessage 'End-to-end smoke test failed against the built image.'
+    Write-Ok 'e2e smoke test'
+  }
+  finally {
+    Stop-TestStack
+    Remove-Item Env:\E2E_BASE_URL -ErrorAction SilentlyContinue
+    Remove-Item Env:\DATABASE_URL -ErrorAction SilentlyContinue
+    Remove-Item Env:\IMAGE_TAG -ErrorAction SilentlyContinue
+  }
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  5  Push
+# ═══════════════════════════════════════════════════════════════════════════
+
+Write-Stage 'Push to Docker Hub'
+
+if ($DryRun) {
+  Write-Info "would: docker login -u $DOCKERHUB_USER --password-stdin"
+  Write-Info "would: docker push ${ApiImage}:$Tag and :$LatestTag"
+  Write-Info "would: docker push ${WorkerImage}:$Tag and :$LatestTag"
+}
+else {
+  # --password-stdin keeps the token out of the process table and shell history.
+  $DOCKERHUB_TOKEN | & docker login -u $DOCKERHUB_USER --password-stdin
+  if ($LASTEXITCODE -ne 0) { Fail 'Docker Hub login failed. Check $DOCKERHUB_TOKEN in deploy.config.ps1.' }
+  Write-Ok "logged in as $DOCKERHUB_USER"
+
+  foreach ($ref in "${ApiImage}:$Tag", "${ApiImage}:$LatestTag", "${WorkerImage}:$Tag", "${WorkerImage}:$LatestTag") {
+    Invoke-Step -Exe 'docker' -Arguments @('push', $ref) -ErrorMessage "Failed to push $ref"
+  }
+  Write-Ok 'all four tags pushed'
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  6  Migrate
+# ═══════════════════════════════════════════════════════════════════════════
+
+Write-Stage "Migrate the $Environment database (Neon)"
+
+# Neon is publicly reachable, so migrations run from here - no SSH hop, and the
+# runtime images stay free of the Prisma CLI. DIRECT_URL is the UNPOOLED string;
+# `migrate deploy` must not go through PgBouncer.
+if ($DryRun) {
+  Write-Info 'would: npx prisma migrate status, then npx prisma migrate deploy'
+}
+else {
+  $env:DATABASE_URL = $EnvConfig['DIRECT_URL']
+  try {
+    Write-Info 'current migration status:'
+    & npx prisma migrate status
+    $statusCode = $LASTEXITCODE
+
+    if ($Environment -eq 'prod' -and $statusCode -ne 0) {
+      Write-Host ''
+      Write-Warn2 'The production database is behind the migration history (see above).'
+      $answer = Read-Host '   Type "migrate" to apply these migrations to PRODUCTION'
+      if ($answer -ne 'migrate') { Fail 'Cancelled before migrating production.' }
+    }
+
+    Invoke-Step -Exe 'npx' -Arguments @('prisma', 'migrate', 'deploy') `
+      -ErrorMessage 'Migration failed. The stack was NOT rolled - the previous version is still serving traffic.'
+    Write-Ok 'database schema up to date'
+  }
+  finally {
+    Remove-Item Env:\DATABASE_URL -ErrorAction SilentlyContinue
+  }
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  7  Sync compose files
+# ═══════════════════════════════════════════════════════════════════════════
+
+Write-Stage 'Sync compose files to EC2'
+
+Write-Info 'This is how compose changes reach the server: edit the YAML here, redeploy, done.'
+Write-Info '.env.dev / .env.prod on the host are never read or overwritten.'
+
+Invoke-Step -Exe 'ssh' -Arguments ($SshArgs + @("mkdir -p $REMOTE_DIR"))
+Invoke-Step -Exe 'scp' -Arguments ($ScpArgs + @(
+    'docker-compose.app.yml',
+    'docker-compose.edge.yml',
+    "${EC2_USER}@${EC2_HOST}:$REMOTE_DIR/"
+  )) -ErrorMessage 'Failed to copy the compose files to the host.'
+Write-Ok "docker-compose.app.yml + docker-compose.edge.yml -> $REMOTE_DIR"
+
+# The stack cannot start without its env file, and a missing one is far clearer
+# reported here than as a container crash-loop two stages later.
+if (-not $DryRun) {
+  $envCheck = Invoke-Capture -Exe 'ssh' -Arguments ($SshArgs + @("test -f $REMOTE_DIR/.env.$Environment && echo present || echo missing"))
+  if ($envCheck -notmatch 'present') {
+    Fail "$REMOTE_DIR/.env.$Environment does not exist on the host. Create it from .env.$Environment.example - see docs/deployment.md."
+  }
+  Write-Ok ".env.$Environment present on the host"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  8  Snapshot the current tag
+# ═══════════════════════════════════════════════════════════════════════════
+
+Write-Stage 'Record rollback point'
+
+$PreviousTag = ''
+if ($DryRun) {
+  Write-Info "would read $REMOTE_DIR/.last-good-$Environment"
+}
+else {
+  $PreviousTag = Get-LastGoodTag
+  if ([string]::IsNullOrWhiteSpace($PreviousTag)) {
+    $PreviousTag = ''
+    Write-Warn2 'No known-good tag recorded yet - this looks like the first deploy of this environment, so stage 10 will have nothing to roll back to.'
+  }
+  else {
+    Write-Ok "last known-good: $PreviousTag"
+  }
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  9  Roll the stack
+# ═══════════════════════════════════════════════════════════════════════════
+
+Write-Stage "Deploy $Tag to $Project"
+
+if ($DryRun) {
+  Write-Info ('would: ' + (Get-RemoteComposeCommand $Tag 'pull --quiet'))
+  Write-Info ('would: ' + (Get-RemoteComposeCommand $Tag 'up -d --remove-orphans'))
+}
+else {
+  Invoke-Roll $Tag
+  Invoke-Step -Exe 'ssh' -Arguments ($SshArgs + @('docker image prune -f')) -AllowFailure
+  Write-Ok "stack $Project now running $Tag"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 10  Verify, or roll back
+# ═══════════════════════════════════════════════════════════════════════════
+
+Write-Stage 'Verify deployment'
+
+if (Test-Health -TimeoutSeconds 120) {
+  if (-not $DryRun) {
+    Invoke-Step -Exe 'ssh' -Arguments ($SshArgs + @("echo $Tag > $REMOTE_DIR/.last-good-$Environment")) -AllowFailure
+  }
+  Write-Host ''
+  Write-Host ('=' * 72) -ForegroundColor Green
+  Write-Host "  Deployed $Tag to $Environment" -ForegroundColor Green
+  Write-Host "  https://$ApiHost/health" -ForegroundColor Green
+  Write-Host ('=' * 72) -ForegroundColor Green
+  Write-Host ''
+  exit 0
+}
+
+# Health never went green - surface the evidence, then restore.
+Write-Host ''
+Write-Warn2 "Deployment of $Tag is unhealthy. Last 200 log lines from the stack:"
+Invoke-Step -Exe 'ssh' -Arguments ($SshArgs + @((Get-RemoteComposeCommand $Tag 'logs --tail 200'))) -AllowFailure
+
+if ($PreviousTag -eq '') {
+  Fail "No known-good tag to roll back to. $Environment is left running the failed $Tag - fix forward, or bring the stack down manually."
+}
+
+Write-Warn2 "Rolling back to $PreviousTag"
+Invoke-Roll $PreviousTag
+
+if (Test-Health -TimeoutSeconds 120) {
+  Write-Host ''
+  Write-Host "   Rolled back to $PreviousTag. $Environment is healthy again; $Tag was NOT deployed." -ForegroundColor Yellow
+  Write-Warn2 'Note: stage 6 already applied migrations. If the failure was migration-related, that schema change is still live.'
+  Write-Host ''
+  exit 1
+}
+
+Fail "Rollback to $PreviousTag ALSO failed its health check. $Environment is DOWN - intervene on the host now."

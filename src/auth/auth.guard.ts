@@ -31,20 +31,15 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException('Access token is missing');
     }
 
-
     try {
       const payload: UserPayload = await this.jwtService.verifyAsync(token);
       // 💡 We're assigning the payload to the request object here
       // so that we can access it in our route handlers
       request['user'] = payload;
-
-     
-   
-      
     } catch {
       if (isPublic) {
-      return true; // Skip authentication
-    }
+        return true; // Skip authentication
+      }
       throw new UnauthorizedException('Invalid or expired token');
     }
     return true;

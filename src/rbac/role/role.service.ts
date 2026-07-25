@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+} from '@nestjs/common';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -48,7 +52,9 @@ export class RoleService {
       });
     } catch (e) {
       if (e.code === 'P2002') {
-        throw new ConflictException(`Role with name ${roleData.name} or code ${roleData.code} already exists`);
+        throw new ConflictException(
+          `Role with name ${roleData.name} or code ${roleData.code} already exists`,
+        );
       }
       throw e;
     }
@@ -158,7 +164,9 @@ export class RoleService {
       });
     } catch (e) {
       if (e.code === 'P2002') {
-        throw new ConflictException(`Role with name ${roleData.name || role.name} or code ${roleData.code || role.code} already exists`);
+        throw new ConflictException(
+          `Role with name ${roleData.name || role.name} or code ${roleData.code || role.code} already exists`,
+        );
       }
       throw e;
     }

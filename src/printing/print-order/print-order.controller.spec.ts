@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { PrintOrderController } from './print-order.controller';
 import { PrintOrderService } from './print-order.service';
+import { autoMock } from '../../test/auto-mock';
 
 describe('PrintOrderController', () => {
   let controller: PrintOrderController;
@@ -9,7 +10,9 @@ describe('PrintOrderController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [PrintOrderController],
       providers: [PrintOrderService],
-    }).compile();
+    })
+      .useMocker(autoMock)
+      .compile();
 
     controller = module.get<PrintOrderController>(PrintOrderController);
   });

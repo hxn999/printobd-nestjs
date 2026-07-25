@@ -15,6 +15,10 @@ RUN npm ci
 # Copy source code
 COPY . .
 
+# Regenerate the Prisma client from the schema in this build context, so a
+# stale committed client in src/generated/prisma can never ship.
+RUN npx prisma generate
+
 # Build the application
 RUN npm run build
 
@@ -32,7 +36,7 @@ RUN addgroup -g 1001 -S nodejs && \
 COPY package*.json ./
 
 # Install only production dependencies
-RUN npm ci --only=production && \
+RUN npm ci --omit=dev && \
     npm cache clean --force
 
 # Copy built application from builder stage
@@ -50,10 +54,10 @@ USER nestjs
 # Expose port
 EXPOSE 3005
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
-    CMD node -e "require('http').get('http://localhost:3005', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"
+# Health check — /health verifies Postgres + Redis, not just that HTTP is up.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+    CMD node -e "require('http').get('http://127.0.0.1:3005/health',(r)=>{process.exit(r.statusCode===200?0:1)}).on('error',()=>process.exit(1))"
 
 # Start the application
-CMD ["node", "dist/main.js"]
+CMD ["node", "dist/src/main.js"]
 

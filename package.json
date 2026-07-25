@@ -9,15 +9,23 @@
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
-    "start:dev": "nest start --watch",
+    "dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
-    "start:prod": "node dist/main",
+    "start:prod": "node dist/src/main",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
+    "lint:ci": "eslint \"{src,apps,libs,test}/**/*.ts\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json"
+    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate:dev": "prisma migrate dev",
+    "prisma:migrate:deploy": "prisma migrate deploy",
+    "prisma:migrate:status": "prisma migrate status",
+    "deploy:dev": "powershell -ExecutionPolicy Bypass -File ./deploy.ps1 -Env dev",
+    "deploy:prod": "powershell -ExecutionPolicy Bypass -File ./deploy.ps1 -Env prod"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -47,6 +55,7 @@
     "cloudinary": "^2.8.0",
     "cookie-parser": "^1.4.7",
     "csrf-csrf": "^4.0.3",
+    "dotenv": "^17.2.3",
     "helmet": "^8.1.0",
     "mongoose": "^8.18.2",
     "multer": "^2.1.1",
@@ -99,6 +108,9 @@
     ],
     "rootDir": "src",
     "testRegex": ".*\\.spec\\.ts$",
+    "modulePaths": [
+      "<rootDir>/.."
+    ],
     "transform": {
       "^.+\\.(t|j)s$": "ts-jest"
     },

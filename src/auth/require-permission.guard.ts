@@ -15,17 +15,16 @@ export class RequirePermissionGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
-     context.getHandler(),
-     context.getClass(),
-   ]);
-   if (isPublic) {
-     return true; // Skip authentication
-   }
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (isPublic) {
+      return true; // Skip authentication
+    }
     const requiredPermissions = this.reflector.getAllAndOverride<string[]>(
       PERMISSIONS_KEY,
       [context.getHandler(), context.getClass()],
     );
-
 
     if (!requiredPermissions || requiredPermissions.length === 0) {
       return true;
@@ -39,7 +38,7 @@ export class RequirePermissionGuard implements CanActivate {
 
     const hasPermission = requiredPermissions.every((permission) => {
       if (user.permissions.includes(permission)) return true;
-      
+
       // If the permission is X_R or X_W, and the user has X_RW, allow access
       if (permission.includes('_')) {
         const [base, type] = permission.split('_');
@@ -47,7 +46,7 @@ export class RequirePermissionGuard implements CanActivate {
           return user.permissions.includes(`${base}_RW`);
         }
       }
-      
+
       return false;
     });
 

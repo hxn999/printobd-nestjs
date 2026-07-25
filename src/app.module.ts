@@ -18,13 +18,15 @@ import { PermissionModule } from './rbac/permission/permission.module';
 import { FileProcessModule } from './printing/file-process/file-process.module';
 import { R2Module } from './r2/r2.module';
 import { BullModule } from '@nestjs/bullmq';
+import { redisConnection } from './lib/redis.config';
+import { validateEnv } from './config/env.validation';
 
 @Module({
   imports: [
     UserModule,
     AuthModule,
     HttpModule,
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     PaymentsModule,
     HealthModule,
     PrismaModule,
@@ -38,16 +40,10 @@ import { BullModule } from '@nestjs/bullmq';
     FileProcessModule,
     R2Module,
     BullModule.forRoot({
-      connection: {
-        host: 'localhost',
-        port: 6379,
-      },
+      connection: redisConnection,
     }),
-
-   
-
   ],
   controllers: [AppController],
   providers: [AppService],
 })
-export class AppModule { }
+export class AppModule {}

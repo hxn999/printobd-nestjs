@@ -16,6 +16,9 @@ const RATE_CARD: Record<RateCardKey, number[]> = {
   COLOR_DOUBLE_SIDED: [2.5, 4.5, 7.5],
 };
 
+/** Flat platform fee (Tk) charged once per order, on top of print costs. */
+export const PLATFORM_FEE = 1;
+
 /** Map ink coverage percentage to rate tier index (0, 1, or 2). */
 function coverageTier(coveragePct: number): 0 | 1 | 2 {
   if (coveragePct <= 10) return 0;
@@ -79,13 +82,17 @@ export function calculateCostWithCoverages({
 
   if (selectedIndices.length === 0) return 0;
 
+  // Coverages arrive as 0–1 fractions (e.g. 0.1627); convert to a rounded
+  // 0–100 percentage here so coverageTier()'s 10/50 thresholds apply correctly.
+  const coveragePercents = coverages.map((c) => Math.round(c * 100));
+
   // 2. Group pages into physical slides (pagesPerSlide pages per physical side)
   const physicalSidesCoverages: number[] = [];
   for (let i = 0; i < selectedIndices.length; i += pagesPerSlide) {
     const group = selectedIndices.slice(i, i + pagesPerSlide);
     let totalCov = 0;
     for (const idx of group) {
-      const cov = coverages[idx] ?? null;
+      const cov = coveragePercents[idx] ?? null;
       totalCov += cov ?? 100; // default to full coverage if unknown
     }
     physicalSidesCoverages.push(totalCov / pagesPerSlide);

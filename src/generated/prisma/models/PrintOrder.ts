@@ -30,12 +30,14 @@ export type PrintOrderAvgAggregateOutputType = {
   id: number | null
   userId: number | null
   printerId: number | null
+  platformFee: number | null
 }
 
 export type PrintOrderSumAggregateOutputType = {
   id: number | null
   userId: number | null
   printerId: number | null
+  platformFee: number | null
 }
 
 export type PrintOrderMinAggregateOutputType = {
@@ -45,6 +47,7 @@ export type PrintOrderMinAggregateOutputType = {
   printerId: number | null
   name: string | null
   status: $Enums.PrintOrderStatus | null
+  platformFee: number | null
   createdAt: Date | null
 }
 
@@ -55,6 +58,7 @@ export type PrintOrderMaxAggregateOutputType = {
   printerId: number | null
   name: string | null
   status: $Enums.PrintOrderStatus | null
+  platformFee: number | null
   createdAt: Date | null
 }
 
@@ -65,6 +69,7 @@ export type PrintOrderCountAggregateOutputType = {
   printerId: number
   name: number
   status: number
+  platformFee: number
   createdAt: number
   _all: number
 }
@@ -74,12 +79,14 @@ export type PrintOrderAvgAggregateInputType = {
   id?: true
   userId?: true
   printerId?: true
+  platformFee?: true
 }
 
 export type PrintOrderSumAggregateInputType = {
   id?: true
   userId?: true
   printerId?: true
+  platformFee?: true
 }
 
 export type PrintOrderMinAggregateInputType = {
@@ -89,6 +96,7 @@ export type PrintOrderMinAggregateInputType = {
   printerId?: true
   name?: true
   status?: true
+  platformFee?: true
   createdAt?: true
 }
 
@@ -99,6 +107,7 @@ export type PrintOrderMaxAggregateInputType = {
   printerId?: true
   name?: true
   status?: true
+  platformFee?: true
   createdAt?: true
 }
 
@@ -109,6 +118,7 @@ export type PrintOrderCountAggregateInputType = {
   printerId?: true
   name?: true
   status?: true
+  platformFee?: true
   createdAt?: true
   _all?: true
 }
@@ -206,6 +216,7 @@ export type PrintOrderGroupByOutputType = {
   printerId: number
   name: string
   status: $Enums.PrintOrderStatus
+  platformFee: number
   createdAt: Date
   _count: PrintOrderCountAggregateOutputType | null
   _avg: PrintOrderAvgAggregateOutputType | null
@@ -239,6 +250,7 @@ export type PrintOrderWhereInput = {
   printerId?: Prisma.IntFilter<"PrintOrder"> | number
   name?: Prisma.StringFilter<"PrintOrder"> | string
   status?: Prisma.EnumPrintOrderStatusFilter<"PrintOrder"> | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFilter<"PrintOrder"> | number
   createdAt?: Prisma.DateTimeFilter<"PrintOrder"> | Date | string
   user?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
   printer?: Prisma.XOR<Prisma.PrinterScalarRelationFilter, Prisma.PrinterWhereInput>
@@ -253,6 +265,7 @@ export type PrintOrderOrderByWithRelationInput = {
   printerId?: Prisma.SortOrder
   name?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  platformFee?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   user?: Prisma.UserOrderByWithRelationInput
   printer?: Prisma.PrinterOrderByWithRelationInput
@@ -270,6 +283,7 @@ export type PrintOrderWhereUniqueInput = Prisma.AtLeast<{
   printerId?: Prisma.IntFilter<"PrintOrder"> | number
   name?: Prisma.StringFilter<"PrintOrder"> | string
   status?: Prisma.EnumPrintOrderStatusFilter<"PrintOrder"> | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFilter<"PrintOrder"> | number
   createdAt?: Prisma.DateTimeFilter<"PrintOrder"> | Date | string
   user?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
   printer?: Prisma.XOR<Prisma.PrinterScalarRelationFilter, Prisma.PrinterWhereInput>
@@ -284,6 +298,7 @@ export type PrintOrderOrderByWithAggregationInput = {
   printerId?: Prisma.SortOrder
   name?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  platformFee?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.PrintOrderCountOrderByAggregateInput
   _avg?: Prisma.PrintOrderAvgOrderByAggregateInput
@@ -302,6 +317,7 @@ export type PrintOrderScalarWhereWithAggregatesInput = {
   printerId?: Prisma.IntWithAggregatesFilter<"PrintOrder"> | number
   name?: Prisma.StringWithAggregatesFilter<"PrintOrder"> | string
   status?: Prisma.EnumPrintOrderStatusWithAggregatesFilter<"PrintOrder"> | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntWithAggregatesFilter<"PrintOrder"> | number
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"PrintOrder"> | Date | string
 }
 
@@ -309,6 +325,7 @@ export type PrintOrderCreateInput = {
   anonId?: string | null
   name: string
   status?: $Enums.PrintOrderStatus
+  platformFee?: number
   createdAt?: Date | string
   user?: Prisma.UserCreateNestedOneWithoutPrintOrdersInput
   printer: Prisma.PrinterCreateNestedOneWithoutPrintOrdersInput
@@ -323,6 +340,7 @@ export type PrintOrderUncheckedCreateInput = {
   printerId: number
   name: string
   status?: $Enums.PrintOrderStatus
+  platformFee?: number
   createdAt?: Date | string
   prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
@@ -332,6 +350,7 @@ export type PrintOrderUpdateInput = {
   anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   user?: Prisma.UserUpdateOneWithoutPrintOrdersNestedInput
   printer?: Prisma.PrinterUpdateOneRequiredWithoutPrintOrdersNestedInput
@@ -346,6 +365,7 @@ export type PrintOrderUncheckedUpdateInput = {
   printerId?: Prisma.IntFieldUpdateOperationsInput | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
@@ -358,6 +378,7 @@ export type PrintOrderCreateManyInput = {
   printerId: number
   name: string
   status?: $Enums.PrintOrderStatus
+  platformFee?: number
   createdAt?: Date | string
 }
 
@@ -365,6 +386,7 @@ export type PrintOrderUpdateManyMutationInput = {
   anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -375,6 +397,7 @@ export type PrintOrderUncheckedUpdateManyInput = {
   printerId?: Prisma.IntFieldUpdateOperationsInput | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -395,6 +418,7 @@ export type PrintOrderCountOrderByAggregateInput = {
   printerId?: Prisma.SortOrder
   name?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  platformFee?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -402,6 +426,7 @@ export type PrintOrderAvgOrderByAggregateInput = {
   id?: Prisma.SortOrder
   userId?: Prisma.SortOrder
   printerId?: Prisma.SortOrder
+  platformFee?: Prisma.SortOrder
 }
 
 export type PrintOrderMaxOrderByAggregateInput = {
@@ -411,6 +436,7 @@ export type PrintOrderMaxOrderByAggregateInput = {
   printerId?: Prisma.SortOrder
   name?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  platformFee?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -421,6 +447,7 @@ export type PrintOrderMinOrderByAggregateInput = {
   printerId?: Prisma.SortOrder
   name?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  platformFee?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -428,6 +455,7 @@ export type PrintOrderSumOrderByAggregateInput = {
   id?: Prisma.SortOrder
   userId?: Prisma.SortOrder
   printerId?: Prisma.SortOrder
+  platformFee?: Prisma.SortOrder
 }
 
 export type PrintOrderScalarRelationFilter = {
@@ -562,6 +590,7 @@ export type PrintOrderCreateWithoutUserInput = {
   anonId?: string | null
   name: string
   status?: $Enums.PrintOrderStatus
+  platformFee?: number
   createdAt?: Date | string
   printer: Prisma.PrinterCreateNestedOneWithoutPrintOrdersInput
   prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
@@ -574,6 +603,7 @@ export type PrintOrderUncheckedCreateWithoutUserInput = {
   printerId: number
   name: string
   status?: $Enums.PrintOrderStatus
+  platformFee?: number
   createdAt?: Date | string
   prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
@@ -615,6 +645,7 @@ export type PrintOrderScalarWhereInput = {
   printerId?: Prisma.IntFilter<"PrintOrder"> | number
   name?: Prisma.StringFilter<"PrintOrder"> | string
   status?: Prisma.EnumPrintOrderStatusFilter<"PrintOrder"> | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFilter<"PrintOrder"> | number
   createdAt?: Prisma.DateTimeFilter<"PrintOrder"> | Date | string
 }
 
@@ -622,6 +653,7 @@ export type PrintOrderCreateWithoutPrinterInput = {
   anonId?: string | null
   name: string
   status?: $Enums.PrintOrderStatus
+  platformFee?: number
   createdAt?: Date | string
   user?: Prisma.UserCreateNestedOneWithoutPrintOrdersInput
   prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
@@ -634,6 +666,7 @@ export type PrintOrderUncheckedCreateWithoutPrinterInput = {
   anonId?: string | null
   name: string
   status?: $Enums.PrintOrderStatus
+  platformFee?: number
   createdAt?: Date | string
   prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
@@ -669,6 +702,7 @@ export type PrintOrderCreateWithoutPrintsInput = {
   anonId?: string | null
   name: string
   status?: $Enums.PrintOrderStatus
+  platformFee?: number
   createdAt?: Date | string
   user?: Prisma.UserCreateNestedOneWithoutPrintOrdersInput
   printer: Prisma.PrinterCreateNestedOneWithoutPrintOrdersInput
@@ -682,6 +716,7 @@ export type PrintOrderUncheckedCreateWithoutPrintsInput = {
   printerId: number
   name: string
   status?: $Enums.PrintOrderStatus
+  platformFee?: number
   createdAt?: Date | string
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
 }
@@ -706,6 +741,7 @@ export type PrintOrderUpdateWithoutPrintsInput = {
   anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   user?: Prisma.UserUpdateOneWithoutPrintOrdersNestedInput
   printer?: Prisma.PrinterUpdateOneRequiredWithoutPrintOrdersNestedInput
@@ -719,6 +755,7 @@ export type PrintOrderUncheckedUpdateWithoutPrintsInput = {
   printerId?: Prisma.IntFieldUpdateOperationsInput | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
 }
@@ -727,6 +764,7 @@ export type PrintOrderCreateWithoutPaymentsInput = {
   anonId?: string | null
   name: string
   status?: $Enums.PrintOrderStatus
+  platformFee?: number
   createdAt?: Date | string
   user?: Prisma.UserCreateNestedOneWithoutPrintOrdersInput
   printer: Prisma.PrinterCreateNestedOneWithoutPrintOrdersInput
@@ -740,6 +778,7 @@ export type PrintOrderUncheckedCreateWithoutPaymentsInput = {
   printerId: number
   name: string
   status?: $Enums.PrintOrderStatus
+  platformFee?: number
   createdAt?: Date | string
   prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
 }
@@ -764,6 +803,7 @@ export type PrintOrderUpdateWithoutPaymentsInput = {
   anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   user?: Prisma.UserUpdateOneWithoutPrintOrdersNestedInput
   printer?: Prisma.PrinterUpdateOneRequiredWithoutPrintOrdersNestedInput
@@ -777,6 +817,7 @@ export type PrintOrderUncheckedUpdateWithoutPaymentsInput = {
   printerId?: Prisma.IntFieldUpdateOperationsInput | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
 }
@@ -787,6 +828,7 @@ export type PrintOrderCreateManyUserInput = {
   printerId: number
   name: string
   status?: $Enums.PrintOrderStatus
+  platformFee?: number
   createdAt?: Date | string
 }
 
@@ -794,6 +836,7 @@ export type PrintOrderUpdateWithoutUserInput = {
   anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   printer?: Prisma.PrinterUpdateOneRequiredWithoutPrintOrdersNestedInput
   prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
@@ -806,6 +849,7 @@ export type PrintOrderUncheckedUpdateWithoutUserInput = {
   printerId?: Prisma.IntFieldUpdateOperationsInput | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
@@ -817,6 +861,7 @@ export type PrintOrderUncheckedUpdateManyWithoutUserInput = {
   printerId?: Prisma.IntFieldUpdateOperationsInput | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -826,6 +871,7 @@ export type PrintOrderCreateManyPrinterInput = {
   anonId?: string | null
   name: string
   status?: $Enums.PrintOrderStatus
+  platformFee?: number
   createdAt?: Date | string
 }
 
@@ -833,6 +879,7 @@ export type PrintOrderUpdateWithoutPrinterInput = {
   anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   user?: Prisma.UserUpdateOneWithoutPrintOrdersNestedInput
   prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
@@ -845,6 +892,7 @@ export type PrintOrderUncheckedUpdateWithoutPrinterInput = {
   anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
@@ -856,6 +904,7 @@ export type PrintOrderUncheckedUpdateManyWithoutPrinterInput = {
   anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -906,6 +955,7 @@ export type PrintOrderSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   printerId?: boolean
   name?: boolean
   status?: boolean
+  platformFee?: boolean
   createdAt?: boolean
   user?: boolean | Prisma.PrintOrder$userArgs<ExtArgs>
   printer?: boolean | Prisma.PrinterDefaultArgs<ExtArgs>
@@ -921,6 +971,7 @@ export type PrintOrderSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ex
   printerId?: boolean
   name?: boolean
   status?: boolean
+  platformFee?: boolean
   createdAt?: boolean
   user?: boolean | Prisma.PrintOrder$userArgs<ExtArgs>
   printer?: boolean | Prisma.PrinterDefaultArgs<ExtArgs>
@@ -933,6 +984,7 @@ export type PrintOrderSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ex
   printerId?: boolean
   name?: boolean
   status?: boolean
+  platformFee?: boolean
   createdAt?: boolean
   user?: boolean | Prisma.PrintOrder$userArgs<ExtArgs>
   printer?: boolean | Prisma.PrinterDefaultArgs<ExtArgs>
@@ -945,10 +997,11 @@ export type PrintOrderSelectScalar = {
   printerId?: boolean
   name?: boolean
   status?: boolean
+  platformFee?: boolean
   createdAt?: boolean
 }
 
-export type PrintOrderOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "anonId" | "printerId" | "name" | "status" | "createdAt", ExtArgs["result"]["printOrder"]>
+export type PrintOrderOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "anonId" | "printerId" | "name" | "status" | "platformFee" | "createdAt", ExtArgs["result"]["printOrder"]>
 export type PrintOrderInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.PrintOrder$userArgs<ExtArgs>
   printer?: boolean | Prisma.PrinterDefaultArgs<ExtArgs>
@@ -980,6 +1033,7 @@ export type $PrintOrderPayload<ExtArgs extends runtime.Types.Extensions.Internal
     printerId: number
     name: string
     status: $Enums.PrintOrderStatus
+    platformFee: number
     createdAt: Date
   }, ExtArgs["result"]["printOrder"]>
   composites: {}
@@ -1414,6 +1468,7 @@ export interface PrintOrderFieldRefs {
   readonly printerId: Prisma.FieldRef<"PrintOrder", 'Int'>
   readonly name: Prisma.FieldRef<"PrintOrder", 'String'>
   readonly status: Prisma.FieldRef<"PrintOrder", 'PrintOrderStatus'>
+  readonly platformFee: Prisma.FieldRef<"PrintOrder", 'Int'>
   readonly createdAt: Prisma.FieldRef<"PrintOrder", 'DateTime'>
 }
     

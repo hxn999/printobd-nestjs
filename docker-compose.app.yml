@@ -1,0 +1,100 @@
+# One parameterized stack definition used by BOTH environments.
+#
+# deploy.ps1 scp's this file to the EC2 host and runs it twice over, once per
+# environment, with a different compose project name:
+#
+#   STACK=dev  IMAGE_TAG=dev-a1b2c3d  API_HOST=dev-api.printobd.com \
+#     docker compose -p printobd-dev  -f docker-compose.app.yml up -d
+#
+#   STACK=prod IMAGE_TAG=prod-a1b2c3d API_HOST=api.printobd.com \
+#     docker compose -p printobd-prod -f docker-compose.app.yml up -d
+#
+# The project name is what isolates the environments: it namespaces container
+# names, the `internal` network and the `redis_data` volume, so dev and prod
+# share nothing but the host kernel and the Traefik edge. Their databases are
+# separate Neon projects, configured via .env.dev / .env.prod on the host.
+#
+# `.env.${STACK}` is NOT shipped by the pipeline — those files are maintained
+# directly on the host. See docs/deployment.md.
+
+services:
+  api:
+    image: ${DOCKERHUB_USER}/printo:${IMAGE_TAG}
+    container_name: printo-${STACK}
+    restart: unless-stopped
+    env_file:
+      - .env.${STACK}
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - web
+      - internal
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=web"
+      # Router/service keys are ${STACK}-suffixed so dev and prod do not
+      # collide in Traefik's configuration namespace.
+      - "traefik.http.routers.printo-${STACK}.rule=Host(`${API_HOST}`)"
+      - "traefik.http.routers.printo-${STACK}.entrypoints=websecure"
+      - "traefik.http.routers.printo-${STACK}.tls.certresolver=myresolver"
+      - "traefik.http.services.printo-${STACK}.loadbalancer.server.port=3005"
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  worker:
+    image: ${DOCKERHUB_USER}/worker:${IMAGE_TAG}
+    container_name: worker-${STACK}
+    restart: unless-stopped
+    env_file:
+      - .env.${STACK}
+    depends_on:
+      redis:
+        condition: service_healthy
+    # Not on `web`: the worker has no HTTP surface and must not be routable.
+    networks:
+      - internal
+    # LibreOffice + Ghostscript are memory-hungry; without a cap one runaway
+    # conversion can OOM the whole box and take the other environment down.
+    mem_limit: 1g
+    logging: *logging
+
+  redis:
+    image: redis:alpine
+    container_name: redis-${STACK}
+    restart: unless-stopped
+    command:
+      [
+        "redis-server",
+        "--appendonly",
+        "yes",
+        "--maxmemory",
+        "256mb",
+        "--maxmemory-policy",
+        "noeviction",
+      ]
+    volumes:
+      - redis_data:/data
+    # Deliberately NOT published to the host: the previous compose exposed
+    # 6379 with no password. Only this stack's containers can reach it.
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    logging: *logging
+
+volumes:
+  # Namespaced by project → printobd-dev_redis_data / printobd-prod_redis_data.
+  redis_data:
+
+networks:
+  web:
+    external: true
+    name: web
+  internal:

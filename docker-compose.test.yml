@@ -1,0 +1,70 @@
+# Local verification harness — never deployed.
+#
+# `deploy.ps1` stage 4 runs the *freshly built* images against a throwaway
+# Postgres and Redis before anything is pushed to Docker Hub. Ports are shifted
+# off the defaults (5433/6380/3105) so this can run alongside a normal local
+# dev setup without colliding.
+#
+#   docker compose -f docker-compose.test.yml up -d
+#   docker compose -f docker-compose.test.yml down -v      # -v: drop the DB
+#
+# IMAGE_TAG / DOCKERHUB_USER are supplied by deploy.ps1; the defaults below let
+# you run the harness by hand against the last local build.
+
+name: printobd-test
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: printobd
+      POSTGRES_PASSWORD: printobd
+      POSTGRES_DB: printobd_test
+    ports:
+      # Published so `prisma migrate deploy` can run from the host toolchain
+      # (the prod images deliberately ship without the Prisma CLI).
+      - "5433:5432"
+    # No volume: every run starts from an empty database, so a migration that
+    # only works against existing data fails here rather than in prod.
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U printobd -d printobd_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:alpine
+    command: ["redis-server", "--appendonly", "no"]
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    image: ${DOCKERHUB_USER:-hxn101}/printo:${IMAGE_TAG:-dev-latest}
+    env_file: [.env.test]
+    environment:
+      DATABASE_URL: postgresql://printobd:printobd@postgres:5432/printobd_test
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    ports:
+      - "3105:3005"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  worker:
+    image: ${DOCKERHUB_USER:-hxn101}/worker:${IMAGE_TAG:-dev-latest}
+    env_file: [.env.test]
+    environment:
+      DATABASE_URL: postgresql://printobd:printobd@postgres:5432/printobd_test
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }

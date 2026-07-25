@@ -6,6 +6,6 @@ import { PrismaModule } from 'src/prisma/prisma.module';
 @Module({
   controllers: [PrintingPointController],
   providers: [PrintingPointService],
-  imports:[PrismaModule]
+  imports: [PrismaModule],
 })
 export class PrintingPointModule {}

@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { PermissionController } from './permission.controller';
 import { PermissionService } from './permission.service';
+import { autoMock } from '../../test/auto-mock';
 
 describe('PermissionController', () => {
   let controller: PermissionController;
@@ -9,7 +10,9 @@ describe('PermissionController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [PermissionController],
       providers: [PermissionService],
-    }).compile();
+    })
+      .useMocker(autoMock)
+      .compile();
 
     controller = module.get<PermissionController>(PermissionController);
   });

@@ -30,6 +30,7 @@ model User {
   printOrders         PrintOrder[]
   paymentTransactions PaymentTransaction[]
   refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
 }
 
 model RefreshToken {
@@ -37,6 +38,16 @@ model RefreshToken {
   userId    Int
   tokenHash String
   revoked   Boolean  @default(false)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PasswordResetToken {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  tokenHash String
   expiresAt DateTime
   createdAt DateTime @default(now())
 
@@ -131,6 +142,7 @@ model PrintOrder {
   printerId Int
   name      String
   status    PrintOrderStatus @default(RECEIVED)
+  platformFee Int            @default(1)
   createdAt DateTime         @default(now())
 
   user    User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -185,7 +197,7 @@ model PaymentTransaction {
   printOrder   PrintOrder? @relation(fields: [printOrderId], references: [id], onDelete: SetNull)
 
   kind    PaymentKind
-  gateway String      @default("SSLCOMMERZ")
+  gateway String      @default("AAMARPAY")
 
   amount   Decimal @db.Decimal(12, 2)
   currency String  @default("BDT")

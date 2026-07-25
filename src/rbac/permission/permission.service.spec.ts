@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { PermissionService } from './permission.service';
+import { autoMock } from '../../test/auto-mock';
 
 describe('PermissionService', () => {
   let service: PermissionService;
@@ -7,7 +8,9 @@ describe('PermissionService', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [PermissionService],
-    }).compile();
+    })
+      .useMocker(autoMock)
+      .compile();
 
     service = module.get<PermissionService>(PermissionService);
   });

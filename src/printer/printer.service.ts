@@ -1,4 +1,8 @@
-import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { CreatePrinterDto } from './dto/create-printer.dto';
 import { UpdatePrinterDto } from './dto/update-printer.dto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -14,7 +18,9 @@ export class PrinterService {
           where: { id: createPrinterDto.printingPointId },
         });
         if (!ppExists) {
-          throw new NotFoundException(`Printing Point with ID ${createPrinterDto.printingPointId} not found`);
+          throw new NotFoundException(
+            `Printing Point with ID ${createPrinterDto.printingPointId} not found`,
+          );
         }
 
         if (createPrinterDto.connectedUserId) {
@@ -22,7 +28,9 @@ export class PrinterService {
             where: { id: createPrinterDto.connectedUserId },
           });
           if (!userExists) {
-            throw new NotFoundException(`User with ID ${createPrinterDto.connectedUserId} not found`);
+            throw new NotFoundException(
+              `User with ID ${createPrinterDto.connectedUserId} not found`,
+            );
           }
         }
 
@@ -75,7 +83,9 @@ export class PrinterService {
             where: { id: updatePrinterDto.printingPointId },
           });
           if (!ppExists) {
-            throw new NotFoundException(`Printing Point with ID ${updatePrinterDto.printingPointId} not found`);
+            throw new NotFoundException(
+              `Printing Point with ID ${updatePrinterDto.printingPointId} not found`,
+            );
           }
         }
 
@@ -84,7 +94,9 @@ export class PrinterService {
             where: { id: updatePrinterDto.connectedUserId },
           });
           if (!userExists) {
-            throw new NotFoundException(`User with ID ${updatePrinterDto.connectedUserId} not found`);
+            throw new NotFoundException(
+              `User with ID ${updatePrinterDto.connectedUserId} not found`,
+            );
           }
         }
 
@@ -95,7 +107,9 @@ export class PrinterService {
       });
     } catch (e) {
       if (e.code === 'P2002') {
-        throw new ConflictException(`Printer unique constraint violation (printingPointId or connectedUserId)`);
+        throw new ConflictException(
+          `Printer unique constraint violation (printingPointId or connectedUserId)`,
+        );
       }
       throw e;
     }

@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { RoleController } from './role.controller';
 import { RoleService } from './role.service';
+import { autoMock } from '../../test/auto-mock';
 
 describe('RoleController', () => {
   let controller: RoleController;
@@ -9,7 +10,9 @@ describe('RoleController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [RoleController],
       providers: [RoleService],
-    }).compile();
+    })
+      .useMocker(autoMock)
+      .compile();
 
     controller = module.get<RoleController>(RoleController);
   });

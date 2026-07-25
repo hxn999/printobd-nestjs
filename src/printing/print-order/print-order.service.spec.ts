@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { PrintOrderService } from './print-order.service';
+import { autoMock } from '../../test/auto-mock';
 
 describe('PrintOrderService', () => {
   let service: PrintOrderService;
@@ -7,7 +8,9 @@ describe('PrintOrderService', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [PrintOrderService],
-    }).compile();
+    })
+      .useMocker(autoMock)
+      .compile();
 
     service = module.get<PrintOrderService>(PrintOrderService);
   });

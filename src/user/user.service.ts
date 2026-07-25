@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+} from '@nestjs/common';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserQueryDto } from './dto/user-query.dto';
@@ -11,43 +15,43 @@ export class UserService {
   constructor(private prisma: PrismaService) {}
 
   async create(createUserDto: CreateUserDto) {
-  const { roleIds, ...userData } = createUserDto;
+    const { roleIds, ...userData } = createUserDto;
 
-  const hashedPassword = await bcrypt.hash(userData.password, 10);
+    const hashedPassword = await bcrypt.hash(userData.password, 10);
 
-  try {
-    return await this.prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({
-        data: {
-          ...userData,
-          password: hashedPassword,
-        },
-      });
-
-      if (roleIds?.length) {
-        await tx.userRole.createMany({
-          data: roleIds.map((id) => ({
-            userId: user.id,
-            roleId: id,
-          })),
-          skipDuplicates: true,
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const user = await tx.user.create({
+          data: {
+            ...userData,
+            password: hashedPassword,
+          },
         });
-      }
 
-      return tx.user.findUnique({
-        where: { id: user.id },
-        include: {
-          roles: true,
-        },
+        if (roleIds?.length) {
+          await tx.userRole.createMany({
+            data: roleIds.map((id) => ({
+              userId: user.id,
+              roleId: id,
+            })),
+            skipDuplicates: true,
+          });
+        }
+
+        return tx.user.findUnique({
+          where: { id: user.id },
+          include: {
+            roles: true,
+          },
+        });
       });
-    });
-  } catch (e) {
-    if (e.code === "P2002") {
-      throw new ConflictException("Email already exists");
+    } catch (e) {
+      if (e.code === 'P2002') {
+        throw new ConflictException('Email already exists');
+      }
+      throw e;
     }
-    throw e;
   }
-}
 
   async findAll(query: UserQueryDto) {
     const { page = 1, limit = 10, email, fullName, isActive } = query;

@@ -1,4 +1,8 @@
-import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { CreateVarsityDto } from './dto/create-varsity.dto';
 import { UpdateVarsityDto } from './dto/update-varsity.dto';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -14,7 +18,9 @@ export class VarsityService {
       });
     } catch (e) {
       if (e.code === 'P2002') {
-        throw new ConflictException(`Varsity with name ${createVarsityDto.name} already exists`);
+        throw new ConflictException(
+          `Varsity with name ${createVarsityDto.name} already exists`,
+        );
       }
       throw e;
     }
@@ -53,7 +59,9 @@ export class VarsityService {
         where: { name: updateVarsityDto.name, id: { not: id } },
       });
       if (existing) {
-        throw new ConflictException(`Varsity with name ${updateVarsityDto.name} already exists`);
+        throw new ConflictException(
+          `Varsity with name ${updateVarsityDto.name} already exists`,
+        );
       }
     }
 

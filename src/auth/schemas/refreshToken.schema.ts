@@ -5,7 +5,6 @@ export type RefreshTokenDocument = HydratedDocument<RefreshToken>;
 
 @Schema({ timestamps: true })
 export class RefreshToken {
-
   @Prop({ required: true })
   userId: Types.ObjectId;
 
@@ -17,7 +16,6 @@ export class RefreshToken {
 
   @Prop({ default: false })
   revoked: boolean;
-
 }
 
 export const RefreshTokenSchema = SchemaFactory.createForClass(RefreshToken);

@@ -1,4 +1,13 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  UseGuards,
+} from '@nestjs/common';
 import { PrinterService } from './printer.service';
 import { CreatePrinterDto } from './dto/create-printer.dto';
 import { UpdatePrinterDto } from './dto/update-printer.dto';
@@ -6,7 +15,12 @@ import { AuthGuard } from '../auth/auth.guard';
 import { RequirePermissionGuard } from '../auth/require-permission.guard';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 
-import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+} from '@nestjs/swagger';
 
 @ApiTags('Printer')
 @ApiBearerAuth()
@@ -18,9 +32,16 @@ export class PrinterController {
   @Post()
   @RequirePermissions('PR_W')
   @ApiOperation({ summary: 'Create a new printer' })
-  @ApiResponse({ status: 201, description: 'The printer has been successfully created.' })
+  @ApiResponse({
+    status: 201,
+    description: 'The printer has been successfully created.',
+  })
   @ApiResponse({ status: 400, description: 'Bad Request.' })
-  @ApiResponse({ status: 409, description: 'Conflict - Duplicate printer name or printing point already has a printer.' })
+  @ApiResponse({
+    status: 409,
+    description:
+      'Conflict - Duplicate printer name or printing point already has a printer.',
+  })
   create(@Body() createPrinterDto: CreatePrinterDto) {
     return this.printerService.create(createPrinterDto);
   }
@@ -45,7 +66,10 @@ export class PrinterController {
   @Patch(':id')
   @RequirePermissions('PR_W')
   @ApiOperation({ summary: 'Update a printer' })
-  @ApiResponse({ status: 200, description: 'The printer has been successfully updated.' })
+  @ApiResponse({
+    status: 200,
+    description: 'The printer has been successfully updated.',
+  })
   @ApiResponse({ status: 404, description: 'Printer not found.' })
   update(@Param('id') id: string, @Body() updatePrinterDto: UpdatePrinterDto) {
     return this.printerService.update(+id, updatePrinterDto);
@@ -54,7 +78,10 @@ export class PrinterController {
   @Delete(':id')
   @RequirePermissions('PR_W')
   @ApiOperation({ summary: 'Delete a printer' })
-  @ApiResponse({ status: 200, description: 'The printer has been successfully deleted.' })
+  @ApiResponse({
+    status: 200,
+    description: 'The printer has been successfully deleted.',
+  })
   @ApiResponse({ status: 404, description: 'Printer not found.' })
   remove(@Param('id') id: string) {
     return this.printerService.remove(+id);

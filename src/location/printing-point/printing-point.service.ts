@@ -1,4 +1,8 @@
-import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { CreatePrintingPointDto } from './dto/create-printing-point.dto';
 import { UpdatePrintingPointDto } from './dto/update-printing-point.dto';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -14,7 +18,9 @@ export class PrintingPointService {
           where: { id: createPrintingPointDto.varsityId },
         });
         if (!varsityExists) {
-          throw new NotFoundException(`Varsity with ID ${createPrintingPointDto.varsityId} not found`);
+          throw new NotFoundException(
+            `Varsity with ID ${createPrintingPointDto.varsityId} not found`,
+          );
         }
 
         return await tx.printingPoint.create({
@@ -23,7 +29,9 @@ export class PrintingPointService {
       });
     } catch (e) {
       if (e.code === 'P2002') {
-        throw new ConflictException(`Printing Point with name ${createPrintingPointDto.name} already exists`);
+        throw new ConflictException(
+          `Printing Point with name ${createPrintingPointDto.name} already exists`,
+        );
       }
       throw e;
     }
@@ -62,7 +70,9 @@ export class PrintingPointService {
             where: { id: updatePrintingPointDto.varsityId },
           });
           if (!varsityExists) {
-            throw new NotFoundException(`Varsity with ID ${updatePrintingPointDto.varsityId} not found`);
+            throw new NotFoundException(
+              `Varsity with ID ${updatePrintingPointDto.varsityId} not found`,
+            );
           }
         }
 
@@ -73,7 +83,9 @@ export class PrintingPointService {
       });
     } catch (e) {
       if (e.code === 'P2002') {
-        throw new ConflictException(`Printing Point with name ${updatePrintingPointDto.name} already exists`);
+        throw new ConflictException(
+          `Printing Point with name ${updatePrintingPointDto.name} already exists`,
+        );
       }
       throw e;
     }

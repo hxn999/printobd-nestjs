@@ -2,7 +2,7 @@ import { MulterOptions } from '@nestjs/platform-express/multer/interfaces/multer
 import { diskStorage, memoryStorage } from 'multer';
 import { extname } from 'path';
 
-export const multerConfig:MulterOptions = {
+export const multerConfig: MulterOptions = {
   // storage: diskStorage({
   //   destination: './uploads',
   //   filename: (req, file, callback) => {
@@ -12,14 +12,17 @@ export const multerConfig:MulterOptions = {
   //     callback(null, filename);
   //   }
   // }),
-  storage:memoryStorage(),
+  storage: memoryStorage(),
   fileFilter: (req, file, callback) => {
     if (!file.originalname.match(/\.(jpg|jpeg|png|pdf)$/)) {
-      return callback(new Error('Only image and PDF files are allowed!'), false);
+      return callback(
+        new Error('Only image and PDF files are allowed!'),
+        false,
+      );
     }
     callback(null, true);
   },
   limits: {
     fileSize: 5 * 1024 * 1024, // 5MB limit
-  }
+  },
 };

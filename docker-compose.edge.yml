@@ -1,0 +1,65 @@
+# Edge router — deployed once, never touched by an app deploy.
+#
+#   docker network create web           # one-time, shared by every stack
+#   docker compose -p printobd-edge -f docker-compose.edge.yml up -d
+#
+# Traefik discovers the dev/prod stacks through the Docker socket and the
+# external `web` network, so rolling an app stack never restarts TLS.
+
+name: printobd-edge
+
+services:
+  traefik:
+    image: traefik:v3.6.10
+    container_name: traefik
+    restart: unless-stopped
+    command:
+      - --api.dashboard=false
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      # Only containers on `web` are routable; the per-stack `internal`
+      # networks (Redis, worker) stay invisible to the edge.
+      - --providers.docker.network=web
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --certificatesresolvers.myresolver.acme.httpchallenge=true
+      - --certificatesresolvers.myresolver.acme.httpchallenge.entrypoint=web
+      - --certificatesresolvers.myresolver.acme.email=hasibul.code.aws@gmail.com
+      - --certificatesresolvers.myresolver.acme.storage=/letsencrypt/acme.json
+      - --accesslog=true
+      - --log.level=INFO
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik/acme.json:/letsencrypt/acme.json
+    networks:
+      - web
+
+  # A separate application parked on the same host. It is NOT part of the
+  # printobd build/deploy cycle — it lives here only so that one `edge` project
+  # owns everything the printobd stacks do not, and rolling printobd never
+  # orphans it. Update its tag by hand.
+  miskbd:
+    image: hxn101/misk:v1
+    container_name: miskbd
+    restart: unless-stopped
+    env_file:
+      - .env.miskbd
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=web"
+      - "traefik.http.routers.miskbd.rule=Host(`api.miskbd.com`)"
+      - "traefik.http.routers.miskbd.entrypoints=websecure"
+      - "traefik.http.routers.miskbd.tls.certresolver=myresolver"
+      - "traefik.http.services.miskbd.loadbalancer.server.port=3005"
+    networks:
+      - web
+
+networks:
+  web:
+    external: true
+    name: web

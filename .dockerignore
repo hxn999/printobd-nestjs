@@ -9,12 +9,10 @@ dist
 build
 *.tsbuildinfo
 
-# Environment files
+# Environment files — never bake secrets into an image; they come from
+# compose `env_file:` at runtime.
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env.*
 
 # IDE
 .vscode
@@ -52,12 +50,15 @@ logs
 .tmp
 .temp
 uploads
-public/images
 
 # Docker
-Dockerfile
-docker-compose.yml
+# NOTE: prisma/ and public/images/ are deliberately NOT ignored — the builder
+# stage runs `prisma generate`, and the runtime stage serves public/images.
+Dockerfile*
+docker-compose*.yml
 .dockerignore
+deploy.ps1
+deploy.config.ps1
 
 # CI/CD
 .github

@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { FileProcessService } from './file-process.service';
+import { autoMock } from '../../test/auto-mock';
 
 describe('FileProcessService', () => {
   let service: FileProcessService;
@@ -7,7 +8,9 @@ describe('FileProcessService', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [FileProcessService],
-    }).compile();
+    })
+      .useMocker(autoMock)
+      .compile();
 
     service = module.get<FileProcessService>(FileProcessService);
   });

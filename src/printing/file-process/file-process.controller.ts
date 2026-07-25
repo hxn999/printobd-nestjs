@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   Post,
@@ -11,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { FileProcessService } from './file-process.service';
+import { FileProcessStatusDto } from './dto/file-process-status.dto';
 
 @Controller('file-process')
 export class FileProcessController {
@@ -18,13 +20,19 @@ export class FileProcessController {
 
   @Post()
   @UseInterceptors(FileInterceptor('file'))
-  create(@UploadedFile() file: Express.Multer.File, @Query('anonId') anonId?: string) {
+  create(
+    @UploadedFile() file: Express.Multer.File,
+    @Query('anonId') anonId?: string,
+  ) {
     return this.fileProcessService.create(file, anonId);
   }
 
   @Get()
-  findAll() {
-    return this.fileProcessService.findAll();
+  findAll(
+    @Query('page') page: number = 1,
+    @Query('limit') limit: number = 10,
+  ) {
+    return this.fileProcessService.findAll(+page, +limit);
   }
 
   @Get(':id')
@@ -42,9 +50,10 @@ export class FileProcessController {
     return this.fileProcessService.remove(+id);
   }
 
-
-
-
+  @Post('status')
+  getStatus(@Body() dto: FileProcessStatusDto) {
+    return this.fileProcessService.findManyByIds(dto.fileProcessIds);
+  }
 
   // @Post('/test')
   // test(@Query('name') name: string, @Query('a') a: number, @Query('b') b: number) {

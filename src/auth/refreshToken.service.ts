@@ -10,7 +10,9 @@ export class RefreshTokenService {
   async createToken(userId: number, expiresInDays = 30) {
     const rawToken = crypto.randomBytes(64).toString('hex');
     const tokenHash = await bcrypt.hash(rawToken, 10);
-    const expiresAt = new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000);
+    const expiresAt = new Date(
+      Date.now() + expiresInDays * 24 * 60 * 60 * 1000,
+    );
 
     const created = await this.prisma.refreshToken.create({
       data: {
@@ -27,12 +29,15 @@ export class RefreshTokenService {
 
   async validateAndRotate(cookieValue: string) {
     const [idStr, raw] = cookieValue.split('.');
-    if (!idStr || !raw) throw new UnauthorizedException('Malformed refresh token');
+    if (!idStr || !raw)
+      throw new UnauthorizedException('Malformed refresh token');
     const id = parseInt(idStr, 10);
 
     const record = await this.prisma.refreshToken.findUnique({ where: { id } });
-    if (!record || record.revoked) throw new UnauthorizedException('Token invalid');
-    if (record.expiresAt < new Date()) throw new UnauthorizedException('Token expired');
+    if (!record || record.revoked)
+      throw new UnauthorizedException('Token invalid');
+    if (record.expiresAt < new Date())
+      throw new UnauthorizedException('Token expired');
 
     const match = await bcrypt.compare(raw, record.tokenHash);
     if (!match) {
