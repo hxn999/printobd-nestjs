@@ -2,7 +2,7 @@
 /dist
 /node_modules
 /build
-/ec2
+# /ec2
 # Logs
 logs
 *.log
