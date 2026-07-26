@@ -43,21 +43,21 @@ services:
   # printobd build/deploy cycle — it lives here only so that one `edge` project
   # owns everything the printobd stacks do not, and rolling printobd never
   # orphans it. Update its tag by hand.
-  miskbd:
-    image: hxn101/misk:v1
-    container_name: miskbd
-    restart: unless-stopped
-    env_file:
-      - .env.miskbd
-    labels:
-      - "traefik.enable=true"
-      - "traefik.docker.network=web"
-      - "traefik.http.routers.miskbd.rule=Host(`api.miskbd.com`)"
-      - "traefik.http.routers.miskbd.entrypoints=websecure"
-      - "traefik.http.routers.miskbd.tls.certresolver=myresolver"
-      - "traefik.http.services.miskbd.loadbalancer.server.port=3005"
-    networks:
-      - web
+  # miskbd:
+  #   image: hxn101/misk:v1
+  #   container_name: miskbd
+  #   restart: unless-stopped
+  #   env_file:
+  #     - .env.miskbd
+  #   labels:
+  #     - "traefik.enable=true"
+  #     - "traefik.docker.network=web"
+  #     - "traefik.http.routers.miskbd.rule=Host(`api.miskbd.com`)"
+  #     - "traefik.http.routers.miskbd.entrypoints=websecure"
+  #     - "traefik.http.routers.miskbd.tls.certresolver=myresolver"
+  #     - "traefik.http.services.miskbd.loadbalancer.server.port=3005"
+  #   networks:
+  #     - web
 
 networks:
   web:
