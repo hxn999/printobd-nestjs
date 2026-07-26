@@ -64,3 +64,6 @@ mail.mjs
 
 # Local deploy credentials (Docker Hub token, EC2 host, SSH key path, Neon URLs)
 deploy.config.ps1
+
+# Copies of the hand-maintained files that live on the EC2 host — real secrets
+ec2/
