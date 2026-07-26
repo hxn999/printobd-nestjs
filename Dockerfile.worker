@@ -9,36 +9,59 @@ RUN npm ci
 COPY . .
 
 # Regenerate the Prisma client from this build context's schema so a stale
-# committed client in src/generated/prisma can never ship.
-RUN npx prisma generate
+# committed client in src/generated/prisma can never ship. Run through the npm
+# script, not `npx`: npx falls back to fetching prisma from the registry when
+# the local binary is missing, which turns a broken install into a confusing
+# network failure instead of an immediate one.
+RUN npm run prisma:generate
 
 RUN npm run build
 
 
-# Stage 2: Production
+# Stage 2: Production dependencies
+# Separate stage so the prod node_modules layer is invalidated by
+# package-lock.json alone — never by a source edit.
+FROM node:20-slim AS deps
+
+WORKDIR /app
+
+COPY package*.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+
+
+# Stage 3: Production
 FROM node:20-slim AS production
 
 WORKDIR /app
 
-# Install system dependencies (needed for worker!)
-RUN apt-get update && apt-get install -y \
+# The worker shells out to `libreoffice` (Office -> PDF) and `gs` (PDF ->
+# grayscale PNG). The -nogui LibreOffice packages convert the same Writer/Calc/
+# Impress formats without pulling in X11, GTK or the JRE, and
+# --no-install-recommends keeps out the language packs — together roughly a
+# third of the size of the `libreoffice` metapackage.
+RUN apt-get update && apt-get install -y --no-install-recommends \
     ghostscript \
-    libreoffice \
-    fonts-dejavu \
+    libreoffice-writer-nogui \
+    libreoffice-calc-nogui \
+    libreoffice-impress-nogui \
+    fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 # Create non-root user
 RUN groupadd -g 1001 nodejs && \
     useradd -u 1001 -g nodejs -m nestjs
 
-COPY package*.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+# Copy already owned by the runtime user: a trailing `chown -R /app` would
+# duplicate every file — node_modules included — into a second layer.
+COPY --from=deps --chown=nestjs:nodejs /app/node_modules ./node_modules
+COPY --chown=nestjs:nodejs package*.json ./
+COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
+COPY --from=builder --chown=nestjs:nodejs /app/public ./public
 
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/public ./public
-
-RUN chown -R nestjs:nodejs /app
 USER nestjs
+
+# LibreOffice writes its user profile under $HOME on first run.
+ENV HOME=/home/nestjs
 
 # The worker has no HTTP port, so liveness is the heartbeat file it refreshes
 # every 15s only while it is running and Redis answers PING. Stale > 60s =
