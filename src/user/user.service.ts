@@ -110,9 +110,16 @@ export class UserService {
     };
   }
 
+  /**
+   * The only two callers of the password hash: login (auth.service.ts) needs
+   * it to `bcrypt.compare` against, so this one explicitly opts back into it
+   * against the global omit (#18) rather than the hash silently vanishing
+   * and breaking auth.
+   */
   async findByEmail(email: string) {
     return this.prisma.user.findUnique({
       where: { email },
+      omit: { password: false },
       include: {
         roles: {
           include: {
@@ -128,6 +135,55 @@ export class UserService {
           },
         },
       },
+    });
+  }
+
+  /**
+   * change-password's other consumer of the hash. Deliberately separate from
+   * `findOne`, which is also what `GET /user/:id` returns straight to the
+   * client — the split is what stops the password hash and the
+   * client-facing read from ever being the same query again (#18).
+   */
+  async findOneWithPassword(id: number) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      omit: { password: false },
+    });
+    if (!user) {
+      throw new NotFoundException(`User with ID ${id} not found`);
+    }
+    return user;
+  }
+
+  /**
+   * #26: after `LOCKOUT_THRESHOLD` consecutive bad passwords, lock the
+   * account for `LOCKOUT_MINUTES` rather than letting a brute force run
+   * unbounded. Only ever called for an account that already exists — an
+   * unknown email has no row to track attempts on.
+   */
+  static readonly LOCKOUT_THRESHOLD = 5;
+  static readonly LOCKOUT_MINUTES = 15;
+
+  async recordFailedLogin(userId: number): Promise<void> {
+    const user = await this.prisma.user.update({
+      where: { id: userId },
+      data: { failedLoginAttempts: { increment: 1 } },
+    });
+
+    if (user.failedLoginAttempts >= UserService.LOCKOUT_THRESHOLD) {
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          lockedUntil: new Date(Date.now() + UserService.LOCKOUT_MINUTES * 60 * 1000),
+        },
+      });
+    }
+  }
+
+  async resetFailedLogins(userId: number): Promise<void> {
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { failedLoginAttempts: 0, lockedUntil: null },
     });
   }
 
@@ -163,13 +219,14 @@ export class UserService {
     return Array.from(permissions);
   }
 
+  /**
+   * #31: `UpdateUserDto` no longer carries `password`/`isActive` — those go
+   * through `adminResetPassword`/`updateStatus`, so there is no deactivation
+   * edge to detect here any more (see `updateStatus`).
+   */
   async update(id: number, updateUserDto: UpdateUserDto) {
     const { roleIds, ...userData } = updateUserDto;
     const user = await this.findOne(id); // Ensures user exists
-
-    if (userData.password) {
-      userData.password = await bcrypt.hash(userData.password, 10);
-    }
 
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -209,6 +266,47 @@ export class UserService {
       }
       throw e;
     }
+  }
+
+  /**
+   * #31: the only path that may flip `isActive` — separated from the general
+   * PATCH so activation/deactivation is a deliberate, logged action rather
+   * than one field among an arbitrary edit.
+   */
+  async updateStatus(id: number, isActive: boolean) {
+    const user = await this.findOne(id);
+    const isDeactivating = isActive === false && user.isActive !== false;
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({
+        where: { id },
+        data: { isActive },
+      });
+
+      if (isDeactivating) {
+        await tx.refreshToken.updateMany({
+          where: { userId: id, revoked: false },
+          data: { revoked: true },
+        });
+      }
+
+      return updated;
+    });
+  }
+
+  /** Sets an already-hashed password. Used by self-service change/reset (auth.service.ts) and admin reset below. */
+  async setPasswordHash(id: number, hashedPassword: string) {
+    return this.prisma.user.update({
+      where: { id },
+      data: { password: hashedPassword },
+    });
+  }
+
+  /** #31: admin-initiated password reset — its own endpoint, not a `password` field on the general PATCH. */
+  async adminResetPassword(id: number, newPassword: string) {
+    await this.findOne(id); // Ensures user exists
+    const hashed = await bcrypt.hash(newPassword, 10);
+    return this.setPasswordHash(id, hashed);
   }
 
   async remove(id: number) {

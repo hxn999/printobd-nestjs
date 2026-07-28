@@ -1,0 +1,38 @@
+%% PrintoBD — 2. NestJS Module Graph
+%% Source: docs/architecture.md — paste into https://mermaid.live
+graph TD
+    APP["AppModule"]
+
+    APP --> CONFIG["ConfigModule.forRoot<br/>isGlobal, validate: validateEnv"]
+    APP --> BULL["BullModule.forRoot<br/>connection: redisConnection"]
+    APP --> HTTP["HttpModule"]
+
+    APP --> AUTH["AuthModule"]
+    APP --> USER["UserModule"]
+    APP --> PRISMA["PrismaModule (global)"]
+    APP --> PAY["PaymentsModule"]
+    APP --> HEALTH["HealthModule"]
+    APP --> VARSITY["VarsityModule"]
+    APP --> PPOINT["PrintingPointModule"]
+    APP --> PRINTER["PrinterModule"]
+    APP --> PRINT["PrintModule"]
+    APP --> PORDER["PrintOrderModule"]
+    APP --> ROLE["RoleModule"]
+    APP --> PERM["PermissionModule"]
+    APP --> FPROC["FileProcessModule"]
+    APP --> R2M["R2Module"]
+
+    AUTH --> USER
+    AUTH --> JWT["JwtModule.registerAsync<br/>JWT_SECRET / JWT_EXPIRATION_TIME"]
+    AUTH -. "MailModule commented out<br/>(SMTP disconnected)" .-> MAIL["MailModule"]
+
+    PORDER --> PAY
+    PORDER --> COST["lib/cost.ts<br/>calculateCostWithCoverages"]
+    FPROC --> R2M
+    FPROC --> QUEUE["BullModule.registerQueue<br/>'file-process'"]
+    HEALTH --> QUEUE
+    PAY --> AAMAR["AamarPayProvider"]
+
+    PRISMA --> DB[("PostgreSQL")]
+
+    style MAIL stroke-dasharray: 5 5

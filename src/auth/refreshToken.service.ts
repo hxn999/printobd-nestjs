@@ -5,6 +5,8 @@ import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class RefreshTokenService {
+  private dummyHashPromise?: Promise<string>;
+
   constructor(private prisma: PrismaService) {}
 
   async createToken(userId: number, expiresInDays = 30) {
@@ -51,13 +53,52 @@ export class RefreshTokenService {
     return this.createToken(record.userId);
   }
 
-  async revoke(idStr: string) {
-    const id = parseInt(idStr, 10);
-    if (isNaN(id)) return;
+  /**
+   * Revoke one session, identified by the *whole* cookie value.
+   *
+   * There is deliberately no method that revokes by id alone. The previous
+   * `revoke(idStr)` did `update({ where: { id } })` with no hash check, so
+   * `Cookie: refresh_token=417.anything` logged out user 417 and iterating the
+   * id space was mass session denial. The secret half is now verified against
+   * the stored hash before anything is written.
+   *
+   * Returns whether a session was actually revoked. Logout ignores the result
+   * and clears the caller's cookies either way, so this is not an oracle.
+   */
+  async revokeByCookieValue(cookieValue: string): Promise<boolean> {
+    const [idStr, raw] = cookieValue.split('.');
+    if (!idStr || !raw) return false;
+
+    // Digits only: parseInt would happily read '417abc' as 417.
+    if (!/^\d+$/.test(idStr)) return false;
+    const id = Number.parseInt(idStr, 10);
+    if (!Number.isSafeInteger(id)) return false;
+
+    const record = await this.prisma.refreshToken.findUnique({ where: { id } });
+    if (!record) {
+      // Compare against a throwaway hash so an absent id costs the same as a
+      // present one — otherwise response time enumerates live token ids.
+      await bcrypt.compare(raw, await this.dummyHash());
+      return false;
+    }
+
+    const match = await bcrypt.compare(raw, record.tokenHash);
+    if (!match) return false;
+
     await this.prisma.refreshToken.update({
       where: { id },
       data: { revoked: true },
     });
+    return true;
+  }
+
+  /** Lazily built once per process; the value itself is never checkable. */
+  private dummyHash(): Promise<string> {
+    this.dummyHashPromise ??= bcrypt.hash(
+      crypto.randomBytes(32).toString('hex'),
+      10,
+    );
+    return this.dummyHashPromise;
   }
 
   async revokeAllForUser(userId: number) {

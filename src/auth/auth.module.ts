@@ -11,7 +11,8 @@ import { HttpModule } from '@nestjs/axios';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AuthGuard } from './auth.guard';
 import { PublicAuthGuard } from './public-auth.guard';
-import { MailModule } from '../mail/mail.module';
+// SMTP disconnected — re-add to restore password reset emails.
+// import { MailModule } from '../mail/mail.module';
 
 import { RequirePermissionGuard } from './require-permission.guard';
 
@@ -22,11 +23,17 @@ import { RequirePermissionGuard } from './require-permission.guard';
       inject: [ConfigService],
       global: true,
       useFactory: (configService: ConfigService): JwtModuleOptions => {
-        const jwtSecret =
-          configService.get<string>('JWT_SECRET') ||
-          'your-default-jwt-secret-key-change-this-in-production';
-        const jwtExpiration =
-          configService.get<string>('JWT_EXPIRATION_TIME') || '1h';
+        // No `||` fallbacks. A hardcoded default secret makes every token
+        // forgeable by anyone who can read this repo, and the fallback only
+        // ever fires in the case where you least want it to: a
+        // misconfigured environment. Both keys are in REQUIRED, so
+        // validateEnv() has already failed the boot if either is missing;
+        // getOrThrow is the second line of defence if the config module is
+        // ever refactored out from under this.
+        const jwtSecret = configService.getOrThrow<string>('JWT_SECRET');
+        const jwtExpiration = configService.getOrThrow<string>(
+          'JWT_EXPIRATION_TIME',
+        );
 
         return {
           secret: jwtSecret,
@@ -41,7 +48,7 @@ import { RequirePermissionGuard } from './require-permission.guard';
     HttpModule,
     ConfigModule,
     UserModule,
-    MailModule,
+    // MailModule, // SMTP disconnected — re-add to restore password reset emails.
   ],
   controllers: [AuthController],
   providers: [

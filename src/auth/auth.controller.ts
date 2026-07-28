@@ -8,7 +8,6 @@ import {
   HttpStatus,
   Param,
   Post,
-  Query,
   Req,
   Res,
   UseGuards,
@@ -22,6 +21,7 @@ import { ForgotPasswordDto } from './dto/forgotPasswordDto';
 import { AuthGuard } from './auth.guard';
 // import { User } from 'src/user/schemas/user.schema';
 import { UserPayload } from './auth.service';
+import { Throttle } from '@nestjs/throttler';
 
 export type RequestWithAuth = Request & { user: UserPayload };
 
@@ -30,6 +30,7 @@ export class AuthController {
   constructor(private authService: AuthService) {}
 
   @Post('login')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   async login(@Res() res: Response, @Body() credentials: SigninDto) {
    
     return this.authService.login(credentials.email, credentials.password, res);
@@ -41,6 +42,7 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   async refreshAccessToken(@Req() req: Request, @Res() res: Response) {
     return this.authService.refreshAccessToken(req, res);
   }
@@ -69,16 +71,14 @@ export class AuthController {
   }
 
   @Post('forgot-password')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   async forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.authService.forgotPassword(dto.email);
   }
 
   @Post('reset-password')
-  async resetPassword(
-    @Query('token') token: string,
-    @Body() dto: PassresetDto,
-  ) {
-    if (!token) throw new BadRequestException('Token is required');
-    return this.authService.resetPassword(token, dto.password);
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  async resetPassword(@Body() dto: PassresetDto) {
+    return this.authService.resetPassword(dto.token, dto.password);
   }
 }

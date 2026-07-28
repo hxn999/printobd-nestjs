@@ -1,0 +1,150 @@
+%% PrintoBD — 3. Class Diagram: Controllers, Services, Guards
+%% Source: docs/architecture.md — paste into https://mermaid.live
+classDiagram
+    direction LR
+
+    class AuthController {
+        +login(res, SigninDto)
+        +logOut(req, res)
+        +refreshAccessToken(req, res)
+        +getCurrentUser(req) AuthGuard
+        +changePassword(req, dto) AuthGuard
+        +forgotPassword(dto)
+        +resetPassword(token, dto)
+    }
+
+    class AuthService {
+        -isProduction: boolean
+        +login(email, password, res)
+        +logout(req, res)
+        +refreshAccessToken(req, res)
+        +getCurrentUser(userId)
+        +changePassword(userId, dto)
+        +forgotPassword(email)
+        +resetPassword(token, newPassword)
+        -getCookieOptions(expires)
+    }
+
+    class RefreshTokenService {
+        +createToken(userId, expiresInDays=30)
+        +validateAndRotate(cookieValue)
+        +revoke(idStr)
+        +revokeAllForUser(userId)
+    }
+
+    class AuthGuard {
+        <<CanActivate>>
+        +canActivate(ctx) boolean
+        -extractTokenFromHeader(req) cookies.accessToken
+    }
+
+    class PublicAuthGuard {
+        <<CanActivate>>
+        +canActivate(ctx) always true
+    }
+
+    class RequirePermissionGuard {
+        <<CanActivate>>
+        +canActivate(ctx) boolean
+    }
+
+    note for RequirePermissionGuard "X_RW satisfies X_R and X_W"
+
+    class UserService {
+        +create(dto) bcrypt hash + roles
+        +findAll(query)
+        +findOne(id)
+        +findByEmail(email)
+        +getUserPermissions(userId) string[]
+        +update(id, dto)
+        +remove(id)
+    }
+
+    class FileProcessController {
+        +create(file, anonId?)
+        +findAll(page, limit)
+        +findOne(id)
+        +getStatus(dto) POST /status
+        +update(id) / remove(id)
+    }
+
+    class FileProcessService {
+        -fileProcessQueue: Queue
+        +create(file, anonId) upload→row→enqueue
+        +findManyByIds(ids)
+    }
+
+    class R2Service {
+        -s3: S3Client
+        +uploadFile(file, key) publicUrl
+    }
+
+    class PrintOrderController {
+        +create(dto) PublicAuthGuard
+        +findAll() / findOne(id)
+        +findByAnonId(anonId)
+        +findPrinterOrders(req) AuthGuard
+        +updateStatus(req, dto) AuthGuard
+    }
+
+    class PrintOrderService {
+        +create(dto) validate→cost→tx→pay
+        +findAll(page, limit)
+        +findByAnonId(anonId)
+        +findPrinterOrders(userId)
+        +updateStatuses(userId, dto)
+    }
+
+    class PaymentsController {
+        +initialize(dto) POST /payments/init
+        +paymentSuccess(body, res)
+        +failedPayment(body, res)
+        +canceledPayment(body, res)
+        +aamarPayIPN(body)
+        -flattenPayload(body)
+    }
+
+    class PaymentsService {
+        +createPaymentSession(params)
+        +validateAndFinalize(tranId, payload)
+        +updatePaymentFromPayload(id, payload, status)
+        +handleFailed(tranId, payload)
+        +handleCancelled(tranId, payload)
+    }
+
+    class AamarPayProvider {
+        +storeId / signatureKey / baseUrl / searchUrl
+        +createSession(postBody)
+        +searchTransaction(requestId)
+    }
+
+    class PrismaService {
+        <<OnModuleInit>>
+        +onModuleInit() $connect
+    }
+
+    class HealthController {
+        +check() database + redis
+    }
+
+    AuthController --> AuthService
+    AuthService --> UserService
+    AuthService --> RefreshTokenService
+    AuthService --> PrismaService
+    AuthGuard ..> AuthService : UserPayload
+    RequirePermissionGuard ..> AuthService : UserPayload
+
+    FileProcessController --> FileProcessService
+    FileProcessService --> R2Service
+    FileProcessService --> PrismaService
+
+    PrintOrderController --> PrintOrderService
+    PrintOrderService --> PaymentsService
+    PrintOrderService --> PrismaService
+
+    PaymentsController --> PaymentsService
+    PaymentsService --> AamarPayProvider
+    PaymentsService --> PrismaService
+
+    UserService --> PrismaService
+    HealthController --> PrismaService

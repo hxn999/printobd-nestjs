@@ -1,0 +1,12 @@
+%% PrintoBD — 7c. State Machine: PrintOrder.status
+%% Source: docs/architecture.md — paste into https://mermaid.live
+%% Note: PrintOrder transitions are NOT enforced server-side — updateStatuses
+%% writes whatever status the DTO carries after verifying printer ownership.
+stateDiagram-v2
+    direction LR
+    state "PrintOrder.status" as PO {
+        [*] --> RECEIVED : created (and re-set on payment SUCCESS)
+        RECEIVED --> PRINTED : operator bulk update
+        PRINTED --> SENT : operator bulk update
+        SENT --> [*]
+    }

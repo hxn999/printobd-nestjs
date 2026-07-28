@@ -90,7 +90,9 @@ export const UserScalarFieldEnum = {
   password: 'password',
   isActive: 'isActive',
   createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
+  updatedAt: 'updatedAt',
+  failedLoginAttempts: 'failedLoginAttempts',
+  lockedUntil: 'lockedUntil'
 } as const
 
 export type UserScalarFieldEnum = (typeof UserScalarFieldEnum)[keyof typeof UserScalarFieldEnum]
@@ -218,9 +220,12 @@ export type PrintScalarFieldEnum = (typeof PrintScalarFieldEnum)[keyof typeof Pr
 
 export const FileProcessScalarFieldEnum = {
   id: 'id',
+  userId: 'userId',
   anonId: 'anonId',
   jobId: 'jobId',
+  fileKey: 'fileKey',
   fileUrl: 'fileUrl',
+  fileName: 'fileName',
   inkCoveragePct: 'inkCoveragePct',
   totalPages: 'totalPages',
   status: 'status',

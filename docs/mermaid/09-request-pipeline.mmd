@@ -1,0 +1,39 @@
+%% PrintoBD — 9. Request Pipeline and Authorization
+%% Source: docs/architecture.md — paste into https://mermaid.live
+%% Auth token model: access token = JWT in an httpOnly 'accessToken' cookie
+%% (15 min). Refresh token = httpOnly 'refresh_token' cookie holding
+%% "<rowId>.<64-byte-hex>", stored bcrypt-hashed, rotated on every /auth/refresh
+%% (old row deleted, new one issued). A hash mismatch is treated as reuse and
+%% revokes every token for that user. In production, cookies are secure,
+%% sameSite=lax, domain=.miskbd.com.
+%% Permission codes: {MODULE}_{R|W|RW} — PP printing point, PR printer,
+%% VS varsity, US user, RL role, PM payment, PO print order, PT print.
+%% X_RW implicitly grants X_R and X_W.
+flowchart TD
+    REQ["HTTP request"] --> CORS["CORS<br/>prod: CORS_ORIGINS allowlist<br/>dev: allow all"]
+    CORS --> CP["cookie-parser"]
+    CP --> CSRF["doubleCsrf — commented out"]
+    CSRF --> VP["Global ValidationPipe<br/>transform: true"]
+    VP --> ROUTE{Route guards}
+
+    ROUTE -- "no guard" --> H["Handler<br/>(e.g. /file-process, GET /print-order)"]
+    ROUTE -- "PublicAuthGuard" --> PAG["Decode accessToken cookie if present;<br/>never rejects → req.user optional"]
+    ROUTE -- "AuthGuard" --> AG{"accessToken cookie<br/>valid JWT?"}
+    ROUTE -- "AuthGuard + RequirePermissionGuard" --> AG
+
+    AG -- no --> U401["401 Unauthorized"]
+    AG -- yes --> SETU["req.user = {id, permissions[]}"]
+    SETU --> RPG{"@RequirePermissions present?"}
+    RPG -- no --> H
+    RPG -- "yes" --> CHK{"every code satisfied?<br/>exact match OR base_RW"}
+    CHK -- no --> F403["403 Insufficient permissions"]
+    CHK -- yes --> H
+    PAG --> H
+
+    H --> SVC["Service layer"]
+    SVC --> PRISMA["PrismaService → Postgres"]
+    SVC --> BULLQ["BullMQ → Redis"]
+    SVC --> S3["R2Service → S3 API"]
+    SVC --> APAY["AamarPayProvider → fetch"]
+
+    style CSRF stroke-dasharray: 5 5

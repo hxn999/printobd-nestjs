@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseIntPipe,
   Post,
   Query,
   Req,
@@ -14,9 +15,21 @@ import { PrintOrderService } from './print-order.service';
 import { CreatePrintOrderDto } from './dto/create-print-order.dto';
 import { PublicAuthGuard } from 'src/auth/public-auth.guard';
 import { AuthGuard } from 'src/auth/auth.guard';
+import { RequirePermissionGuard } from 'src/auth/require-permission.guard';
+import { RequirePermissions } from 'src/auth/decorators/require-permissions.decorator';
 import { Request } from 'express';
 import { BulkUpdateOrderStatusDto } from './dto/update-order-status.dto';
+import { Owner } from 'src/common/decorators/owner.decorator';
+import { OwnerContext } from 'src/common/owner-context';
 
+/**
+ * An order carries a customer's documents, their prices and their delivery
+ * details, so nothing here is unauthenticated and nothing here is unscoped.
+ *
+ * Every route sources its identity from `@Owner()` — a guard-verified JWT or the
+ * httpOnly guest cookie. `userId`/`anonId` in a body or a query string are not
+ * consulted anywhere; that was docs/hardening-plan.md #7.
+ */
 @Controller('print-order')
 export class PrintOrderController {
   constructor(private readonly printOrderService: PrintOrderService) {}
@@ -24,30 +37,36 @@ export class PrintOrderController {
   /**
    * POST /print-order
    * Creates a print order, calculates cost, initiates payment.
-   * Supports both authenticated users (via cookie JWT) and anonymous users (anonId).
+   * Works for a signed-in user (cookie JWT) and for a guest (guest-session
+   * cookie, issued by GuestSessionMiddleware).
    */
   @UseGuards(PublicAuthGuard)
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  create(@Body() createPrintOrderDto: CreatePrintOrderDto) {
-    return this.printOrderService.create(createPrintOrderDto);
+  create(
+    @Body() createPrintOrderDto: CreatePrintOrderDto,
+    @Owner() owner: OwnerContext,
+  ) {
+    return this.printOrderService.create(createPrintOrderDto, owner);
   }
 
+  /** Cross-tenant listing. Administrative — every customer's orders. */
   @Get()
-  findAll(
-    @Query('page') page: number = 1,
-    @Query('limit') limit: number = 10,
-  ) {
+  @UseGuards(AuthGuard, RequirePermissionGuard)
+  @RequirePermissions('PO_R')
+  findAll(@Query('page') page: number = 1, @Query('limit') limit: number = 10) {
     return this.printOrderService.findAll(+page, +limit);
   }
 
+  /** The caller's own orders — the listing a normal client actually wants. */
   @Get('my-prints')
-  findByAnonId(
-    @Query('anonId') anonId: string,
+  @UseGuards(PublicAuthGuard)
+  findMine(
+    @Owner() owner: OwnerContext,
     @Query('page') page: number = 1,
     @Query('limit') limit: number = 10,
   ) {
-    return this.printOrderService.findByAnonId(anonId, +page, +limit);
+    return this.printOrderService.findMine(owner, +page, +limit);
   }
 
   @UseGuards(AuthGuard)
@@ -63,17 +82,14 @@ export class PrintOrderController {
 
   @UseGuards(AuthGuard)
   @Post('update-status')
-  updateStatus(
-    @Req() req: Request,
-    @Body() dto: BulkUpdateOrderStatusDto,
-  ) {
+  updateStatus(@Req() req: Request, @Body() dto: BulkUpdateOrderStatusDto) {
     const userId = (req as any).user.id;
     return this.printOrderService.updateStatuses(userId, dto);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.printOrderService.findOne(+id);
+  @UseGuards(PublicAuthGuard)
+  findOne(@Param('id', ParseIntPipe) id: number, @Owner() owner: OwnerContext) {
+    return this.printOrderService.findOne(id, owner);
   }
-
 }

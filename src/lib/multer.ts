@@ -1,28 +1,55 @@
+import { BadRequestException } from '@nestjs/common';
 import { MulterOptions } from '@nestjs/platform-express/multer/interfaces/multer-options.interface';
-import { diskStorage, memoryStorage } from 'multer';
-import { extname } from 'path';
+import { memoryStorage } from 'multer';
+import {
+  ALLOWED_UPLOAD_EXTENSIONS,
+  hasAllowedUploadExtension,
+} from 'src/printing/file-process/upload-validation';
+
+/**
+ * Upload limits for `POST /file-process`.
+ *
+ * This object used to be exported and never referenced — `FileInterceptor('file')`
+ * was called with no options and there was no `MulterModule.register`, so in
+ * practice there was NO size limit and NO type filter at all. It is now passed
+ * explicitly at the interceptor (see file-process.controller.ts).
+ *
+ * `fileFilter` is a cheap first pass on the filename only; multer runs it before
+ * the body is buffered, so the real content check (magic bytes) happens in
+ * FileProcessService.create once the buffer exists.
+ */
+
+/** Default cap. Printing jobs are routinely larger than the 5 MB this file used to claim. */
+const DEFAULT_MAX_UPLOAD_MB = 25;
+
+function maxUploadBytes(): number {
+  const configured = Number(process.env.MAX_UPLOAD_MB);
+  const mb =
+    Number.isFinite(configured) && configured > 0
+      ? configured
+      : DEFAULT_MAX_UPLOAD_MB;
+  return Math.floor(mb * 1024 * 1024);
+}
 
 export const multerConfig: MulterOptions = {
-  // storage: diskStorage({
-  //   destination: './uploads',
-  //   filename: (req, file, callback) => {
-  //     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-  //     const ext = extname(file.originalname);
-  //     const filename = `${file.fieldname}-${uniqueSuffix}${ext}`;
-  //     callback(null, filename);
-  //   }
-  // }),
   storage: memoryStorage(),
-  fileFilter: (req, file, callback) => {
-    if (!file.originalname.match(/\.(jpg|jpeg|png|pdf)$/)) {
+  fileFilter: (_req, file, callback) => {
+    if (!hasAllowedUploadExtension(file.originalname)) {
       return callback(
-        new Error('Only image and PDF files are allowed!'),
+        new BadRequestException(
+          `Unsupported file type. Allowed: ${ALLOWED_UPLOAD_EXTENSIONS.join(', ')}`,
+        ),
         false,
       );
     }
     callback(null, true);
   },
   limits: {
-    fileSize: 5 * 1024 * 1024, // 5MB limit
+    fileSize: maxUploadBytes(),
+    // One file, one field, no filename longer than this. Bounds what multer will
+    // buffer before any of our code runs.
+    files: 1,
+    fields: 4,
+    fieldNameSize: 100,
   },
 };

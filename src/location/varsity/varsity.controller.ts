@@ -7,6 +7,7 @@ import {
   Param,
   Delete,
   UseGuards,
+  ParseIntPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -54,8 +55,8 @@ export class VarsityController {
   @ApiOperation({ summary: 'Get a varsity by ID' })
   @ApiResponse({ status: 200, description: 'The varsity details.' })
   @ApiResponse({ status: 404, description: 'Varsity not found.' })
-  findOne(@Param('id') id: string) {
-    return this.varsityService.findOne(+id);
+  findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.varsityService.findOne(id);
   }
 
   @Patch(':id')
@@ -67,8 +68,8 @@ export class VarsityController {
   })
   @ApiResponse({ status: 404, description: 'Varsity not found.' })
   @ApiResponse({ status: 409, description: 'New varsity name already exists.' })
-  update(@Param('id') id: string, @Body() updateVarsityDto: UpdateVarsityDto) {
-    return this.varsityService.update(+id, updateVarsityDto);
+  update(@Param('id', ParseIntPipe) id: number, @Body() updateVarsityDto: UpdateVarsityDto) {
+    return this.varsityService.update(id, updateVarsityDto);
   }
 
   @Delete(':id')
@@ -79,7 +80,7 @@ export class VarsityController {
     description: 'The varsity has been successfully deleted.',
   })
   @ApiResponse({ status: 404, description: 'Varsity not found.' })
-  remove(@Param('id') id: string) {
-    return this.varsityService.remove(+id);
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.varsityService.remove(id);
   }
 }

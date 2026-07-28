@@ -1,0 +1,31 @@
+%% PrintoBD — 10. Worker Runtime (component view)
+%% Source: docs/architecture.md — paste into https://mermaid.live
+%% Why pixel counting, not `gs inkcov`: inkcov reports average ink *density*
+%% per CMYK channel, so a page washed in light grey and a page with one black
+%% dot misreport badly. computeAreaCoverage measures true inked *area* — the
+%% fraction of pixels darker than WHITE_THRESHOLD (240) at RASTER_DPI (150) —
+%% which is what the tiered rate card is meant to price.
+flowchart TB
+    subgraph container["worker container — Dockerfile.worker"]
+        BOOT["bootstrap<br/>dotenv (local only) → validateEnv() → fail fast"]
+        WRK["BullMQ Worker 'file-process'<br/>concurrency: 2"]
+        PRC["processJob(job)"]
+        GS["Ghostscript<br/>-sDEVICE=pnggray -r150"]
+        LO["LibreOffice --headless<br/>--convert-to pdf"]
+        SH["sharp<br/>grayscale raw buffer"]
+        HB["heartbeat every 15s<br/>worker.isRunning() && redis PING<br/>→ write WORKER_HEARTBEAT_FILE"]
+        SD["SIGTERM/SIGINT handler<br/>worker.close() drains active jobs<br/>→ prisma.$disconnect()"]
+        PC["PrismaClient (PrismaPg adapter)"]
+    end
+
+    REDIS[("Redis")] <--> WRK
+    WRK --> PRC
+    PRC -- "office" --> LO --> GS
+    PRC -- "pdf" --> GS --> SH
+    PRC -- "image" --> SH
+    SH --> COUNT["computeAreaCoverage:<br/>fraction of pixels < 240"]
+    COUNT --> PC --> DB[("Postgres")]
+    BOOT --> WRK
+    HB --> DOCKER["Docker HEALTHCHECK<br/>stale > 60s ⇒ restart"]
+    WRK -.-> HB
+    WRK -.-> SD

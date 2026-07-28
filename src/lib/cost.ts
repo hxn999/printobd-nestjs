@@ -10,10 +10,10 @@ type RateCardKey =
   | 'COLOR_DOUBLE_SIDED';
 
 const RATE_CARD: Record<RateCardKey, number[]> = {
-  B_W_SINGLE_SIDED: [2.0, 4.0, 6.0],
-  B_W_DOUBLE_SIDED: [1.5, 3.5, 5.5],
-  COLOR_SINGLE_SIDED: [3.0, 5.0, 8.0],
-  COLOR_DOUBLE_SIDED: [2.5, 4.5, 7.5],
+  B_W_SINGLE_SIDED: [2.0, 2.0, 2.0],
+  B_W_DOUBLE_SIDED: [2.0, 2.0, 2.0],
+  COLOR_SINGLE_SIDED: [3.0, 3.0, 3.0],
+  COLOR_DOUBLE_SIDED: [3.0, 3.0, 3.0],
 };
 
 /** Flat platform fee (Tk) charged once per order, on top of print costs. */

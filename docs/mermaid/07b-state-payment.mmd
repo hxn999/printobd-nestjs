@@ -1,0 +1,15 @@
+%% PrintoBD — 7b. State Machine: PaymentTransaction.status
+%% Source: docs/architecture.md — paste into https://mermaid.live
+stateDiagram-v2
+    direction LR
+    state "PaymentTransaction.status" as PT {
+        [*] --> INITIATED : row created with tranId
+        INITIATED --> PENDING : aamarPay returned payment_url
+        INITIATED --> FAILED : createSession threw
+        PENDING --> SUCCESS : verified (pay_status=successful<br/>or status_code=2) + amount match
+        PENDING --> INVALID : tranId mismatch or amount drift > 1.0
+        PENDING --> FAILED : POST /payments/fail
+        PENDING --> CANCELLED : POST /payments/cancel
+        SUCCESS --> REFUNDED : enum only — no code path
+        SUCCESS --> SUCCESS : replay → "Already processed"
+    }

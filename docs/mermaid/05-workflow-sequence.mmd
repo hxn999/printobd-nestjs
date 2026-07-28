@@ -1,0 +1,89 @@
+%% PrintoBD — 5. End-to-End Workflow: Upload to Order to Pay to Print
+%% Source: docs/architecture.md — paste into https://mermaid.live
+sequenceDiagram
+    autonumber
+    actor U as User (anon or logged in)
+    participant FE as Frontend
+    participant API as NestJS API
+    participant R2 as Cloudflare R2
+    participant DB as PostgreSQL
+    participant Q as Redis / BullMQ
+    participant W as Worker (Ghostscript + LibreOffice + sharp)
+    participant AP as aamarPay
+    actor OP as Printing-point operator
+
+    rect rgb(242,246,252)
+    Note over U,W: Phase 1 — file upload & ink-coverage analysis (async)
+    U->>FE: pick file
+    FE->>API: POST /file-process?anonId=… (multipart)
+    API->>R2: PutObject uploads/{jobId}-{name}
+    R2-->>API: public URL
+    API->>DB: INSERT FileProcess (status=PROCESSING)
+    API->>Q: queue.add('process-file', {fileUrl, id})
+    Note right of API: enqueue failure → row set FAILED,<br/>503 ServiceUnavailable
+    API-->>FE: {id, queueJobId, status}
+    Q-->>W: dequeue (concurrency 2)
+    W->>R2: fetch(fileUrl) → /tmp
+    alt PDF
+        W->>W: gs -sDEVICE=pnggray -r150 → page-NNN.png
+        W->>W: sharp raw → count px < 240 per page
+    else Image
+        W->>W: flatten white → grayscale → count px
+    else Office
+        W->>W: libreoffice --headless --convert-to pdf
+        W->>W: then the PDF pipeline above
+    end
+    W->>DB: UPDATE FileProcess {inkCoveragePct[], totalPages, status=DONE}
+    Note right of W: any throw → status=FAILED, tmp files unlinked
+    FE->>API: POST /file-process/status {fileProcessIds}
+    API-->>FE: poll until DONE
+    end
+
+    rect rgb(246,243,236)
+    Note over U,AP: Phase 2 — order creation & pricing
+    U->>FE: choose printer, copies, colour, sides, page range
+    FE->>API: POST /print-order (CreatePrintOrderDto)
+    API->>DB: SELECT FileProcess WHERE id IN (…)
+    alt any missing
+        API-->>FE: 404 FileProcess records not found
+    else any status != DONE
+        API-->>FE: 400 file is still processing
+    end
+    API->>API: calculateCostWithCoverages() per print
+    API->>DB: TX — INSERT PrintOrder + nested Prints (status=RECEIVED)
+    end
+
+    rect rgb(240,246,240)
+    Note over API,AP: Phase 3 — payment
+    API->>DB: INSERT PaymentTransaction (status=INITIATED, tranId=UUID)
+    API->>AP: POST createSession (store_id, signature_key, success/fail/cancel URLs)
+    AP-->>API: {payment_url}
+    API->>DB: UPDATE PaymentTransaction {gatewayPageUrl, status=PENDING}
+    API-->>FE: {orderId, paymentId, tranId, gateway_url}
+    FE->>U: redirect to gateway_url
+    U->>AP: pay
+    AP->>API: POST /payments/success (and/or /payments/ipn)
+    API->>AP: GET searchTransaction(tranId)  — server-to-server re-verify
+    AP-->>API: authoritative record
+    API->>API: assert tranId match & |amount diff| <= 1.0
+    alt verified successful
+        API->>DB: PaymentTransaction status=SUCCESS, paidAt=now
+        API->>DB: PrintOrder status=RECEIVED
+        API-->>U: 302 FRONTEND_URL/your-prints?status=success
+    else mismatch
+        API->>DB: status=INVALID
+        API-->>U: 302 …?status=failed&reason=…
+    else declined / cancelled
+        API->>DB: status=FAILED | CANCELLED
+        API-->>U: 302 …?status=failed|cancelled
+    end
+    end
+
+    rect rgb(250,244,248)
+    Note over OP,DB: Phase 4 — fulfilment
+    OP->>API: GET /print-order/my-printer-orders (AuthGuard)
+    API->>DB: printer by connectedUserId, then orders WHERE payments.some(SUCCESS)
+    API-->>OP: paid orders only
+    OP->>API: POST /print-order/update-status (bulk)
+    API->>DB: verify ownership → TX update RECEIVED → PRINTED → SENT
+    end

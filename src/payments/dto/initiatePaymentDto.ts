@@ -1,21 +1,20 @@
 import {
   IsString,
   IsNotEmpty,
-  IsNumber,
   IsEmail,
   IsPhoneNumber,
+  IsInt,
+  IsOptional,
   Min,
 } from 'class-validator';
 
 export class InitiatePaymentDto {
-  @IsNumber()
-  @IsNotEmpty()
+  // There is deliberately no `amount` and no `currency` here. The charged amount
+  // is recomputed server-side from this order's line items plus its platform fee
+  // (docs/hardening-plan.md #6). Re-adding either field re-opens the hole.
+  @IsInt()
   @Min(1)
-  readonly amount: number;
-
-  @IsString()
-  @IsNotEmpty()
-  readonly currency: string;
+  readonly printOrderId: number;
 
   @IsString()
   @IsNotEmpty()
@@ -30,5 +29,6 @@ export class InitiatePaymentDto {
   readonly cus_phone: string;
 
   @IsString()
-  readonly cus_add1: string;
+  @IsOptional()
+  readonly cus_add1?: string;
 }

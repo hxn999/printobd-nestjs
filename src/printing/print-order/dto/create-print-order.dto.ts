@@ -61,15 +61,16 @@ export class CreatePrintDto {
   pagesPerSlide?: number = 1;
 }
 
+/**
+ * Deliberately carries no `userId` and no `anonId`.
+ *
+ * Both used to be here and were written straight to the row, so a caller could
+ * attach an order to any account or any guest session (docs/hardening-plan.md
+ * #7). Ownership now comes from `@Owner()` — a verified JWT or the httpOnly
+ * guest cookie — and nothing else. Re-adding either field re-opens the hole;
+ * `print-order.service.spec.ts` asserts they are absent.
+ */
 export class CreatePrintOrderDto {
-  @IsInt()
-  @IsOptional()
-  userId?: number;
-
-  @IsString()
-  @IsOptional()
-  anonId?: string;
-
   @IsInt()
   @Min(1)
   printerId: number;

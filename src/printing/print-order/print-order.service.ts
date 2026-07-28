@@ -5,13 +5,17 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import * as crypto from 'crypto';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { calculateCostWithCoverages, PLATFORM_FEE } from 'src/lib/cost';
 import { CreatePrintOrderDto } from './dto/create-print-order.dto';
 import { PaymentsService } from 'src/payments/payments.service';
 import { BulkUpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { ForbiddenException } from '@nestjs/common';
+import { Prisma } from 'src/generated/prisma/client';
+import { OwnerContext } from 'src/common/owner-context';
+
+/** Hard ceiling on page size so `?limit=1000000` cannot dump the table. */
+const MAX_PAGE_SIZE = 100;
 
 @Injectable()
 export class PrintOrderService {
@@ -23,17 +27,93 @@ export class PrintOrderService {
     private readonly paymentsService: PaymentsService,
   ) {}
 
-  async create(dto: CreatePrintOrderDto) {
-    // ─── 1. Fetch & validate all FileProcess records ──────────────────────────
-    const fileProcessIds = dto.prints.map((p) => p.fileProcessId);
+  /**
+   * Owner scoping. Mirrors FileProcessService.ownerFilter and
+   * PrintService.ownerFilter — an authenticated caller matches on `userId`, a
+   * guest matches only *unclaimed* orders carrying their `anonId`, and no
+   * identity at all is a refusal rather than an unfiltered query.
+   */
+  private ownerFilter(owner: OwnerContext): Prisma.PrintOrderWhereInput {
+    if (owner.userId) {
+      return { userId: owner.userId };
+    }
+    if (owner.anonId) {
+      return { userId: null, anonId: owner.anonId };
+    }
+    throw new ForbiddenException('Sign in to access orders');
+  }
 
+  /**
+   * The owner columns to stamp on a new order. An authenticated caller wins and
+   * clears `anonId`, so a client cannot put a second identity on the row and
+   * later read it back through the guest path.
+   */
+  private ownershipToStamp(owner: OwnerContext) {
+    if (owner.userId) {
+      return { userId: owner.userId, anonId: null };
+    }
+    if (owner.anonId) {
+      return { userId: null, anonId: owner.anonId };
+    }
+    throw new ForbiddenException('Sign in to place an order');
+  }
+
+  /** Everything a caller may see: their own orders, plus what they print. */
+  private visibleFilter(owner: OwnerContext): Prisma.PrintOrderWhereInput {
+    const mine = this.ownerFilter(owner);
+    if (!owner.userId) {
+      return mine;
+    }
+    // Same clause as findPrinterOrders / FileProcessService.isPrinterForFile:
+    // a shop sees an order only once it is actually paid.
+    return {
+      OR: [
+        mine,
+        {
+          printer: { connectedUserId: owner.userId },
+          payments: { some: { status: 'SUCCESS' } },
+        },
+      ],
+    };
+  }
+
+  private clampPaging(page: number, limit: number) {
+    const safePage = Number.isFinite(page) && page > 0 ? Math.floor(page) : 1;
+    const safeLimit =
+      Number.isFinite(limit) && limit > 0
+        ? Math.min(Math.floor(limit), MAX_PAGE_SIZE)
+        : 10;
+    return { safePage, safeLimit, skip: (safePage - 1) * safeLimit };
+  }
+
+  async create(dto: CreatePrintOrderDto, owner: OwnerContext) {
+    // Refuse an ownerless order before doing any work. `dto` has no userId /
+    // anonId to fall back on any more — see the DTO docblock (#7).
+    const ownership = this.ownershipToStamp(owner);
+
+    // ─── 1. Fetch & validate all FileProcess records ──────────────────────────
+    // Duplicate ids in one order are legitimate, so compare against the distinct
+    // set — otherwise two prints of the same file look like a missing record.
+    const fileProcessIds = [...new Set(dto.prints.map((p) => p.fileProcessId))];
+
+    // Owner-scoped: a caller may only build an order out of *their own* uploads.
+    // Unscoped, this took another user's fileProcessId happily — and #4's narrow
+    // select notwithstanding, the resulting order carried their page count, their
+    // price and a printer-side path to their document.
     const fileProcesses = await this.prisma.fileProcess.findMany({
-      where: { id: { in: fileProcessIds } },
+      where: {
+        id: { in: fileProcessIds },
+        ...(ownership.userId
+          ? { userId: ownership.userId }
+          : { userId: null, anonId: ownership.anonId }),
+      },
     });
 
     if (fileProcesses.length !== fileProcessIds.length) {
       const foundIds = fileProcesses.map((fp) => fp.id);
       const missing = fileProcessIds.filter((id) => !foundIds.includes(id));
+      // Deliberately the same message whether the row is absent or belongs to
+      // someone else: a distinct 403 would confirm the id exists.
       throw new NotFoundException(
         `FileProcess records not found: ${missing.join(', ')}`,
       );
@@ -68,21 +148,31 @@ export class PrintOrderService {
       return { ...p, cost: Math.round(cost) };
     });
 
-    const totalWithFee = totalCost + PLATFORM_FEE;
+    // Sum the *rounded* per-print costs — those are the values that get
+    // persisted, and PaymentsService prices the order off the persisted rows.
+    // Summing the unrounded costs instead would drift from the charged amount
+    // by a fraction of a Tk per print and trip the cross-check below.
+    const totalWithFee =
+      printsWithCost.reduce((sum, p) => sum + p.cost, 0) + PLATFORM_FEE;
 
     this.logger.log(
-      `Calculated total cost: ${totalCost} Tk + ${PLATFORM_FEE} Tk platform fee = ${totalWithFee} Tk for ${dto.prints.length} print(s)`,
+      `Calculated total cost: ${totalWithFee - PLATFORM_FEE} Tk + ${PLATFORM_FEE} Tk platform fee = ${totalWithFee} Tk for ${dto.prints.length} print(s) (unrounded ${totalCost} Tk)`,
     );
 
     // ─── 3. Atomically create PrintOrder + all Prints ─────────────────────────
     const order = await this.prisma.$transaction(async (tx) => {
       const createdOrder = await tx.printOrder.create({
         data: {
-          userId: dto.userId ?? null,
-          anonId: dto.anonId ?? null,
+          // From the session, never the body (#7).
+          ...ownership,
           printerId: dto.printerId,
           name: dto.name,
-          status: 'RECEIVED',
+          // Born unfulfillable. Only PaymentsService.validateAndFinalize may
+          // promote this to RECEIVED, and only after server-to-server
+          // verification. Creating it as RECEIVED — the same state a paid order
+          // reaches — meant a client that ignored `gateway_page_url` below got a
+          // fulfillable order for free.
+          status: 'AWAITING_PAYMENT',
           platformFee: PLATFORM_FEE,
           prints: {
             create: printsWithCost.map((p) => ({
@@ -112,11 +202,13 @@ export class PrintOrderService {
     let paymentData: any = null;
     try {
       paymentData = await this.paymentsService.createPaymentSession({
-        userId: dto.userId,
+        owner,
         printOrderId: order.id,
-        amount: totalWithFee,
+        // Not the charged amount — PaymentsService recomputes that from the
+        // persisted order. This is the cross-check: if the two disagree the
+        // session is refused rather than either number being trusted.
+        expectedAmount: totalWithFee,
         kind: 'ONE_TIME',
-        currency: 'BDT',
         gateway: 'AAMARPAY', // Default or could be passed from DTO
         customerInfo: {
           name: dto.name,
@@ -143,12 +235,17 @@ export class PrintOrderService {
     };
   }
 
+  /**
+   * Unscoped, cross-tenant listing — administrative only. The caller must hold
+   * `PO_R`; see PrintOrderController.
+   */
   async findAll(page: number = 1, limit: number = 10) {
-    const skip = (page - 1) * limit;
+    const { safePage, safeLimit, skip } = this.clampPaging(page, limit);
+
     const [data, total] = await Promise.all([
       this.prisma.printOrder.findMany({
         skip,
-        take: limit,
+        take: safeLimit,
         include: { prints: true, payments: true },
         orderBy: { createdAt: 'desc' },
       }),
@@ -159,40 +256,53 @@ export class PrintOrderService {
       data,
       meta: {
         total,
-        page,
-        limit,
-        totalPages: Math.ceil(total / limit),
+        page: safePage,
+        limit: safeLimit,
+        totalPages: Math.ceil(total / safeLimit),
       },
     };
   }
 
-  findOne(id: number) {
-    return this.prisma.printOrder.findUnique({
-      where: { id },
+  async findOne(id: number, owner: OwnerContext) {
+    const record = await this.prisma.printOrder.findFirst({
+      where: { id, ...this.visibleFilter(owner) },
       include: { prints: true, payments: true },
     });
+
+    // 404 rather than 403 on a foreign id: a 403 would confirm the row exists.
+    if (!record) {
+      throw new NotFoundException(`PrintOrder ${id} not found`);
+    }
+    return record;
   }
 
-  async findByAnonId(anonId: string, page: number = 1, limit: number = 10) {
-    const skip = (page - 1) * limit;
+  /**
+   * The caller's own orders. Replaces `findByAnonId(anonId)`, which took the
+   * anonId straight off the query string and so listed anybody's orders to
+   * anybody who could guess one (#7).
+   */
+  async findMine(owner: OwnerContext, page: number = 1, limit: number = 10) {
+    const { safePage, safeLimit, skip } = this.clampPaging(page, limit);
+    const where = this.ownerFilter(owner);
+
     const [data, total] = await Promise.all([
       this.prisma.printOrder.findMany({
-        where: { anonId },
+        where,
         skip,
-        take: limit,
+        take: safeLimit,
         include: { prints: true },
         orderBy: { createdAt: 'desc' },
       }),
-      this.prisma.printOrder.count({ where: { anonId } }),
+      this.prisma.printOrder.count({ where }),
     ]);
 
     return {
       data,
       meta: {
         total,
-        page,
-        limit,
-        totalPages: Math.ceil(total / limit),
+        page: safePage,
+        limit: safeLimit,
+        totalPages: Math.ceil(total / safeLimit),
       },
     };
   }
@@ -207,8 +317,12 @@ export class PrintOrderService {
     }
 
     const skip = (page - 1) * limit;
+    // Two independent conditions must *both* fail before an unpaid job reaches a
+    // shop: a verified SUCCESS payment must exist, and the order must have left
+    // AWAITING_PAYMENT. The redundancy is the point.
     const where = {
       printerId: printer.id,
+      status: { not: 'AWAITING_PAYMENT' as const },
       payments: {
         some: {
           status: 'SUCCESS' as const,
@@ -254,7 +368,7 @@ export class PrintOrderService {
       where: {
         id: { in: orderIds },
       },
-      select: { id: true, printerId: true },
+      select: { id: true, printerId: true, status: true },
     });
 
     if (orders.length !== orderIds.length) {
@@ -265,6 +379,16 @@ export class PrintOrderService {
     if (unowned.length > 0) {
       throw new ForbiddenException(
         `You do not have permission to update orders: ${unowned.map((o) => o.id).join(', ')}`,
+      );
+    }
+
+    // An unpaid order must not be walkable to PRINTED/SENT. The DTO's enum has
+    // no AWAITING_PAYMENT member, so the only remaining way to launder one was
+    // through this endpoint. All-or-nothing, like the ownership check above.
+    const unpaid = orders.filter((o) => o.status === 'AWAITING_PAYMENT');
+    if (unpaid.length > 0) {
+      throw new ForbiddenException(
+        `Orders are awaiting payment and cannot be updated: ${unpaid.map((o) => o.id).join(', ')}`,
       );
     }
 

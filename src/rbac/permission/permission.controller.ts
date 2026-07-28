@@ -8,6 +8,7 @@ import {
   Delete,
   Query,
   UseGuards,
+  ParseIntPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -31,7 +32,7 @@ export class PermissionController {
   constructor(private readonly permissionService: PermissionService) {}
 
   @Post()
-  @RequirePermissions('PR_W')
+  @RequirePermissions('PN_W')
   @ApiOperation({ summary: 'Create a new permission' })
   @ApiResponse({
     status: 201,
@@ -43,7 +44,7 @@ export class PermissionController {
   }
 
   @Get()
-  @RequirePermissions('PR_R')
+  @RequirePermissions('PN_R')
   @ApiOperation({ summary: 'Get all permissions' })
   @ApiResponse({ status: 200, description: 'List of permissions.' })
   findAll(@Query() query: PaginationQueryDto) {
@@ -51,16 +52,16 @@ export class PermissionController {
   }
 
   @Get(':id')
-  @RequirePermissions('PR_R')
+  @RequirePermissions('PN_R')
   @ApiOperation({ summary: 'Get a permission by ID' })
   @ApiResponse({ status: 200, description: 'The permission details.' })
   @ApiResponse({ status: 404, description: 'Permission not found.' })
-  findOne(@Param('id') id: string) {
-    return this.permissionService.findOne(+id);
+  findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.permissionService.findOne(id);
   }
 
   @Patch(':id')
-  @RequirePermissions('PR_W')
+  @RequirePermissions('PN_W')
   @ApiOperation({ summary: 'Update a permission' })
   @ApiResponse({
     status: 200,
@@ -72,21 +73,21 @@ export class PermissionController {
     description: 'New permission code already exists.',
   })
   update(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body() updatePermissionDto: UpdatePermissionDto,
   ) {
-    return this.permissionService.update(+id, updatePermissionDto);
+    return this.permissionService.update(id, updatePermissionDto);
   }
 
   @Delete(':id')
-  @RequirePermissions('PR_W')
+  @RequirePermissions('PN_W')
   @ApiOperation({ summary: 'Delete a permission' })
   @ApiResponse({
     status: 200,
     description: 'The permission has been successfully deleted.',
   })
   @ApiResponse({ status: 404, description: 'Permission not found.' })
-  remove(@Param('id') id: string) {
-    return this.permissionService.remove(+id);
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.permissionService.remove(id);
   }
 }

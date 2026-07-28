@@ -10,6 +10,7 @@
 */
 
 export const PrintOrderStatus = {
+  AWAITING_PAYMENT: 'AWAITING_PAYMENT',
   RECEIVED: 'RECEIVED',
   PRINTED: 'PRINTED',
   SENT: 'SENT'

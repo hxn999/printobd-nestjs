@@ -7,6 +7,7 @@ import {
   Param,
   Delete,
   UseGuards,
+  ParseIntPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -57,8 +58,8 @@ export class PrintingPointController {
   @ApiOperation({ summary: 'Get a printing point by ID' })
   @ApiResponse({ status: 200, description: 'The printing point details.' })
   @ApiResponse({ status: 404, description: 'Printing point not found.' })
-  findOne(@Param('id') id: string) {
-    return this.printingPointService.findOne(+id);
+  findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.printingPointService.findOne(id);
   }
 
   @Patch(':id')
@@ -77,10 +78,10 @@ export class PrintingPointController {
     description: 'New printing point name already exists.',
   })
   update(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body() updatePrintingPointDto: UpdatePrintingPointDto,
   ) {
-    return this.printingPointService.update(+id, updatePrintingPointDto);
+    return this.printingPointService.update(id, updatePrintingPointDto);
   }
 
   @Delete(':id')
@@ -91,7 +92,7 @@ export class PrintingPointController {
     description: 'The printing point has been successfully deleted.',
   })
   @ApiResponse({ status: 404, description: 'Printing point not found.' })
-  remove(@Param('id') id: string) {
-    return this.printingPointService.remove(+id);
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.printingPointService.remove(id);
   }
 }

@@ -1,0 +1,66 @@
+%% PrintoBD — 1. Deployment / Infrastructure Architecture
+%% Source: docs/architecture.md — paste into https://mermaid.live
+%% Isolation model: docker-compose.app.yml is a single parameterized stack
+%% deployed twice under different compose project names (printobd-dev,
+%% printobd-prod). The project name namespaces container names, the 'internal'
+%% network and the redis_data volume — dev and prod share only the host kernel
+%% and the Traefik edge. Only the api service joins the external 'web' network;
+%% the worker and Redis are unroutable from outside.
+graph TB
+    subgraph clients["Clients"]
+        BROWSER["Web frontend<br/>FRONTEND_URL"]
+        OPERATOR["Printing-point operator<br/>(printer-connected user)"]
+    end
+
+    subgraph external["External services"]
+        AAMARPAY["aamarPay gateway<br/>sandbox / live"]
+        R2[("Cloudflare R2<br/>bucket: R2_BUCKET")]
+        NEONDEV[("Neon Postgres<br/>dev project")]
+        NEONPROD[("Neon Postgres<br/>prod project")]
+    end
+
+    subgraph ec2["EC2 host"]
+        subgraph edge["compose project: printobd-edge"]
+            TRAEFIK["Traefik v3.6<br/>:80 → :443, ACME HTTP-01"]
+        end
+
+        subgraph devstack["compose project: printobd-dev — network 'internal'"]
+            APIDEV["api · printo-dev<br/>NestJS :3005"]
+            WORKDEV["worker · worker-dev<br/>BullMQ, mem_limit 1g"]
+            REDISDEV[("redis-dev<br/>appendonly, 256mb")]
+        end
+
+        subgraph prodstack["compose project: printobd-prod — network 'internal'"]
+            APIPROD["api · printo-prod<br/>NestJS :3005"]
+            WORKPROD["worker · worker-prod<br/>BullMQ, mem_limit 1g"]
+            REDISPROD[("redis-prod<br/>appendonly, 256mb")]
+        end
+    end
+
+    BROWSER --> TRAEFIK
+    OPERATOR --> TRAEFIK
+    AAMARPAY -- "success / fail / cancel / ipn" --> TRAEFIK
+
+    TRAEFIK -- "Host(dev-api.printobd.com)" --> APIDEV
+    TRAEFIK -- "Host(api.printobd.com)" --> APIPROD
+
+    APIDEV --> REDISDEV
+    WORKDEV --> REDISDEV
+    APIPROD --> REDISPROD
+    WORKPROD --> REDISPROD
+
+    APIDEV --> NEONDEV
+    WORKDEV --> NEONDEV
+    APIPROD --> NEONPROD
+    WORKPROD --> NEONPROD
+
+    APIDEV --> R2
+    APIPROD --> R2
+    WORKDEV -- "HTTPS GET file" --> R2
+    WORKPROD -- "HTTPS GET file" --> R2
+
+    APIDEV --> AAMARPAY
+    APIPROD --> AAMARPAY
+
+    classDef ext fill:#f5f0e8,stroke:#8a7a5c
+    class AAMARPAY,R2,NEONDEV,NEONPROD ext

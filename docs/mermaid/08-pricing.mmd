@@ -1,0 +1,18 @@
+%% PrintoBD — 8. Pricing Algorithm: lib/cost.ts
+%% Source: docs/architecture.md — paste into https://mermaid.live
+%% The rate card is tiered by ink coverage, but every tier currently holds the
+%% same value per colour mode — the tiering machinery is wired and inert.
+flowchart TD
+    A["calculateCostWithCoverages(<br/>totalPages, copies, sides, printColor,<br/>printPages, pagesPerSlide, pageRange, coverages)"] --> B{printPages}
+    B -- ALL --> C["selectedIndices = 0 … totalPages-1"]
+    B -- CUSTOM --> D["parse pageRange tokens:<br/>'a-b', 'a-', '-b', 'n'<br/>→ dedup, clamp to totalPages, sort"]
+    C --> E
+    D --> E{"selectedIndices empty?"}
+    E -- yes --> F["return 0"]
+    E -- no --> G["coveragePercents = coverages.map(c → round(c*100))"]
+    G --> H["chunk selectedIndices by pagesPerSlide<br/>→ physical side = mean coverage of its pages<br/>(unknown page ⇒ assume 100%)"]
+    H --> I["per side: coverageTier()<br/>≤10% → 0 · ≤50% → 1 · else 2"]
+    I --> J["rate = RATE_CARD[printColor_sides][tier]<br/>B_W = 2.0 Tk · COLOR = 3.0 Tk (all tiers)"]
+    J --> K["totalCost = Σ rate"]
+    K --> L["return totalCost × copies"]
+    L --> M["caller adds PLATFORM_FEE = 1 Tk once per order"]

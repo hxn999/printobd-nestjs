@@ -1,0 +1,47 @@
+%% PrintoBD — 12. API Surface, grouped by guard
+flowchart LR
+    ROOT["PrintoBD API"]
+
+    ROOT --> G0["No guard"]
+    ROOT --> G1["PublicAuthGuard<br/>(optional user)"]
+    ROOT --> G2["AuthGuard<br/>(JWT cookie required)"]
+    ROOT --> G3["AuthGuard + RequirePermissionGuard"]
+
+    subgraph unguarded["Unguarded — any caller"]
+        G0 --> A1["POST /auth/login<br/>sets accessToken + refresh_token cookies"]
+        G0 --> A2["DELETE /auth/logout<br/>revokes refresh token, clears cookies"]
+        G0 --> A3["POST /auth/refresh<br/>rotates refresh token, reissues access token"]
+        G0 --> A4["POST /auth/forgot-password<br/>creates sha256 reset token (email send DISABLED)"]
+        G0 --> A5["POST /auth/reset-password?token=<br/>consumes reset token"]
+        G0 --> F1["POST /file-process<br/>multipart upload to R2, then enqueue"]
+        G0 --> F2["POST /file-process/status<br/>batch poll by ids"]
+        G0 --> F3["GET / PATCH / DELETE /file-process/:id<br/>CRUD"]
+        G0 --> O1["GET /print-order/my-prints?anonId=<br/>anonymous order history"]
+        G0 --> O2["GET /print-order and /print-order/:id<br/>listing / detail"]
+        G0 --> P1["POST /payments/success | fail | cancel<br/>gateway browser callbacks, 302 to frontend"]
+        G0 --> P2["POST /payments/ipn<br/>server-to-server callback"]
+        G0 --> H1["GET /health<br/>Terminus: Postgres ping + Redis PING"]
+    end
+
+    subgraph optional["Optional auth"]
+        G1 --> O3["POST /print-order<br/>price, persist, open payment session"]
+        G1 --> P3["POST /payments/init<br/>standalone payment session"]
+    end
+
+    subgraph authed["Authenticated"]
+        G2 --> A6["GET /auth/me<br/>current user + permissions"]
+        G2 --> A7["POST /auth/change-password<br/>bcrypt compare + rehash"]
+        G2 --> O4["GET /print-order/my-printer-orders<br/>operator queue, paid orders only"]
+        G2 --> O5["POST /print-order/update-status<br/>bulk update, ownership-checked"]
+    end
+
+    subgraph rbac["Permission-gated CRUD"]
+        G3 --> C1["CRUD /printer — PR_R / PR_W"]
+        G3 --> C2["CRUD /printing-point — PP_R / PP_W"]
+        G3 --> C3["CRUD /varsity — VS_R / VS_W"]
+        G3 --> C4["CRUD /user — US_R / US_W"]
+        G3 --> C5["CRUD /role and /permission — RL_R / RL_W"]
+    end
+
+    classDef risk fill:#fbeaea,stroke:#b3524f
+    class F1,F2,F3,O1,O2 risk

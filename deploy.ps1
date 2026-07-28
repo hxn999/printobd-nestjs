@@ -332,6 +332,48 @@ else {
   Write-Ok 'typecheck'
   Invoke-Step -Exe 'npm' -Arguments @('test', '--', '--silent') -ErrorMessage 'Unit tests failed.'
   Write-Ok 'unit tests'
+
+  # Secret scan (docs/hardening-plan.md #38 — `ec2/` shipped real host
+  # credentials before being untracked; they're still in git history, and
+  # nothing previously stopped the next secret from being committed).
+  # Report-only like lint above: a hard gate on day one just trains everyone
+  # to pass -SkipTests, and gitleaks may not be on every dev machine yet.
+  if (Get-Command gitleaks -ErrorAction SilentlyContinue) {
+    Invoke-Step -Exe 'gitleaks' -Arguments @('detect', '--source', '.', '--no-banner', '--redact') -AllowFailure
+    if ($LASTEXITCODE -ne 0) { Write-Warn2 'gitleaks found possible secrets (not blocking yet - see docs/hardening-plan.md #38)' }
+    else { Write-Ok 'gitleaks' }
+  }
+  else {
+    Write-Warn2 'gitleaks not installed - skipping secret scan (https://github.com/gitleaks/gitleaks)'
+  }
+
+  # Schema-vs-migration drift (docs/hardening-plan.md #40). This is what would
+  # have caught #39 (a migration referencing "PaymentTransaction" while the
+  # schema maps the table to payment_transaction) before it ever reached Neon.
+  # Needs no database - it diffs the migrations folder against schema.prisma.
+  Invoke-Step -Exe 'npx' -Arguments @(
+    'prisma', 'migrate', 'diff',
+    '--from-migrations', './prisma/migrations',
+    '--to-schema-datamodel', './prisma/schema.prisma',
+    '--exit-code'
+  ) -ErrorMessage 'schema.prisma has drifted from the migration history - see prisma/MIGRATIONS.md#drift.'
+  Write-Ok 'schema matches migration history'
+
+  # Migration naming convention (docs/hardening-plan.md #41). Only checks
+  # folders this branch actually added - the six pre-existing "..._init"
+  # migrations are already applied and stay as-is (see prisma/MIGRATIONS.md).
+  $mergeBase = Invoke-Capture -Exe 'git' -Arguments @('merge-base', 'HEAD', 'origin/main')
+  if ([string]::IsNullOrWhiteSpace($mergeBase)) {
+    Write-Warn2 'no origin/main to diff against - skipping migration naming check'
+  }
+  else {
+    $addedMigrations = @(Invoke-Capture -Exe 'git' -Arguments @('diff', '--name-only', '--diff-filter=A', $mergeBase, '--', 'prisma/migrations/*/migration.sql')) -split "`n" | Where-Object { $_ -ne '' }
+    $genericAdds = $addedMigrations | Where-Object { $_ -match '/\d+_(init|update|fix|migration)/' }
+    if ($genericAdds) {
+      Fail "Generic migration name(s) added on this branch: $($genericAdds -join ', '). Use a descriptive suffix - see prisma/MIGRATIONS.md#naming."
+    }
+    Write-Ok 'no generically-named migrations added on this branch'
+  }
 }
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -452,6 +494,18 @@ else {
     Invoke-Step -Exe 'npx' -Arguments @('prisma', 'migrate', 'deploy') `
       -ErrorMessage 'Migrations failed against the throwaway database.'
     Write-Ok 'prisma migrate deploy (from empty)'
+
+    # Idempotency (docs/hardening-plan.md #43): migrate + seed again against
+    # the same database. Neither should error or change anything - a backfill
+    # migration or a seed that isn't safe to re-run would fail here instead
+    # of on the second `deploy.ps1` run against a real environment.
+    Invoke-Step -Exe 'npx' -Arguments @('prisma', 'migrate', 'deploy') `
+      -ErrorMessage 'Migrations are not idempotent - a second deploy against the same database failed. See prisma/MIGRATIONS.md#idempotency.'
+    Invoke-Step -Exe 'npx' -Arguments @('prisma', 'db', 'seed') `
+      -ErrorMessage 'Seed failed on first run against the throwaway database.'
+    Invoke-Step -Exe 'npx' -Arguments @('prisma', 'db', 'seed') `
+      -ErrorMessage 'Seed is not idempotent - running it twice failed. See prisma/MIGRATIONS.md#idempotency.'
+    Write-Ok 'migrate deploy + db seed are idempotent'
 
     Invoke-Step -Exe 'docker' -Arguments (@('compose') + $TestFile + @('up', '-d', 'api', 'worker')) `
       -ErrorMessage 'Could not start the api/worker containers.'

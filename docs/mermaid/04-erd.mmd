@@ -1,0 +1,112 @@
+%% PrintoBD — 4. Domain Model (Prisma ERD)
+%% Source: docs/architecture.md — paste into https://mermaid.live
+erDiagram
+    User ||--o{ UserRole : has
+    Role ||--o{ UserRole : "granted to"
+    Role ||--o{ RolePermission : has
+    Permission ||--o{ RolePermission : "granted via"
+    User ||--o{ RefreshToken : issues
+    User ||--o{ PasswordResetToken : issues
+
+    Varsity ||--o{ PrintingPoint : contains
+    PrintingPoint ||--o| Printer : "has one"
+    User ||--o| Printer : "operates (connectedUserId)"
+
+    User ||--o{ PrintOrder : places
+    Printer ||--o{ PrintOrder : fulfills
+    PrintOrder ||--o{ Print : "contains"
+    FileProcess ||--o| Print : "priced by (1:1)"
+    PrintOrder ||--o{ PaymentTransaction : "paid by"
+    User ||--o{ PaymentTransaction : pays
+
+    User {
+        int id PK
+        string email UK
+        string fullName
+        string password "bcrypt"
+        bool isActive
+    }
+    Role {
+        string name PK
+        string code UK
+        string description
+    }
+    Permission {
+        int id PK
+        string code UK "PP_R, PR_W, VS_RW…"
+        string module
+    }
+    RefreshToken {
+        int id PK
+        int userId FK
+        string tokenHash "bcrypt"
+        bool revoked
+        datetime expiresAt
+    }
+    PasswordResetToken {
+        int id PK
+        int userId FK
+        string tokenHash "sha256"
+        datetime expiresAt
+    }
+    Varsity {
+        int id PK
+        string name UK
+    }
+    PrintingPoint {
+        int id PK
+        int varsityId FK
+        string name UK
+    }
+    Printer {
+        int id PK
+        int printingPointId FK,UK
+        int connectedUserId FK,UK "nullable"
+        string name
+    }
+    PrintOrder {
+        int id PK
+        int userId FK "nullable"
+        string anonId "nullable UUID"
+        int printerId FK
+        string name
+        enum status "RECEIVED|PRINTED|SENT"
+        int platformFee
+        datetime createdAt
+    }
+    Print {
+        int id PK
+        int printOrderId FK
+        int fileProcessId FK,UK
+        int copies
+        enum sides "SINGLE|DOUBLE_SIDED"
+        enum printColor "B_W|COLOR"
+        enum printPages "ALL|CUSTOM"
+        string pageRange
+        int pagesPerSlide
+        int cost
+    }
+    FileProcess {
+        int id PK
+        string jobId UK "randomUUID"
+        string anonId
+        string fileUrl "R2 public URL"
+        float_arr inkCoveragePct "per page, 0–1"
+        int totalPages
+        enum status "PROCESSING|DONE|FAILED"
+    }
+    PaymentTransaction {
+        int id PK
+        int userId FK
+        int printOrderId FK
+        enum kind "ONE_TIME|SUBSCRIPTION"
+        string gateway "AAMARPAY"
+        decimal amount
+        string tranId UK
+        string gatewayPageUrl
+        enum status "INITIATED|PENDING|SUCCESS|FAILED|CANCELLED|INVALID|REFUNDED"
+        json initResponse
+        json callbackPayload
+        json validationResponse
+        datetime paidAt
+    }

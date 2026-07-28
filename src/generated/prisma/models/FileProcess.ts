@@ -28,21 +28,26 @@ export type AggregateFileProcess = {
 
 export type FileProcessAvgAggregateOutputType = {
   id: number | null
+  userId: number | null
   inkCoveragePct: number | null
   totalPages: number | null
 }
 
 export type FileProcessSumAggregateOutputType = {
   id: number | null
+  userId: number | null
   inkCoveragePct: number[]
   totalPages: number | null
 }
 
 export type FileProcessMinAggregateOutputType = {
   id: number | null
+  userId: number | null
   anonId: string | null
   jobId: string | null
+  fileKey: string | null
   fileUrl: string | null
+  fileName: string | null
   totalPages: number | null
   status: $Enums.FileProcessStatus | null
   createdAt: Date | null
@@ -51,9 +56,12 @@ export type FileProcessMinAggregateOutputType = {
 
 export type FileProcessMaxAggregateOutputType = {
   id: number | null
+  userId: number | null
   anonId: string | null
   jobId: string | null
+  fileKey: string | null
   fileUrl: string | null
+  fileName: string | null
   totalPages: number | null
   status: $Enums.FileProcessStatus | null
   createdAt: Date | null
@@ -62,9 +70,12 @@ export type FileProcessMaxAggregateOutputType = {
 
 export type FileProcessCountAggregateOutputType = {
   id: number
+  userId: number
   anonId: number
   jobId: number
+  fileKey: number
   fileUrl: number
+  fileName: number
   inkCoveragePct: number
   totalPages: number
   status: number
@@ -76,21 +87,26 @@ export type FileProcessCountAggregateOutputType = {
 
 export type FileProcessAvgAggregateInputType = {
   id?: true
+  userId?: true
   inkCoveragePct?: true
   totalPages?: true
 }
 
 export type FileProcessSumAggregateInputType = {
   id?: true
+  userId?: true
   inkCoveragePct?: true
   totalPages?: true
 }
 
 export type FileProcessMinAggregateInputType = {
   id?: true
+  userId?: true
   anonId?: true
   jobId?: true
+  fileKey?: true
   fileUrl?: true
+  fileName?: true
   totalPages?: true
   status?: true
   createdAt?: true
@@ -99,9 +115,12 @@ export type FileProcessMinAggregateInputType = {
 
 export type FileProcessMaxAggregateInputType = {
   id?: true
+  userId?: true
   anonId?: true
   jobId?: true
+  fileKey?: true
   fileUrl?: true
+  fileName?: true
   totalPages?: true
   status?: true
   createdAt?: true
@@ -110,9 +129,12 @@ export type FileProcessMaxAggregateInputType = {
 
 export type FileProcessCountAggregateInputType = {
   id?: true
+  userId?: true
   anonId?: true
   jobId?: true
+  fileKey?: true
   fileUrl?: true
+  fileName?: true
   inkCoveragePct?: true
   totalPages?: true
   status?: true
@@ -209,9 +231,12 @@ export type FileProcessGroupByArgs<ExtArgs extends runtime.Types.Extensions.Inte
 
 export type FileProcessGroupByOutputType = {
   id: number
+  userId: number | null
   anonId: string | null
   jobId: string
-  fileUrl: string
+  fileKey: string | null
+  fileUrl: string | null
+  fileName: string | null
   inkCoveragePct: number[]
   totalPages: number
   status: $Enums.FileProcessStatus
@@ -244,27 +269,35 @@ export type FileProcessWhereInput = {
   OR?: Prisma.FileProcessWhereInput[]
   NOT?: Prisma.FileProcessWhereInput | Prisma.FileProcessWhereInput[]
   id?: Prisma.IntFilter<"FileProcess"> | number
+  userId?: Prisma.IntNullableFilter<"FileProcess"> | number | null
   anonId?: Prisma.StringNullableFilter<"FileProcess"> | string | null
   jobId?: Prisma.StringFilter<"FileProcess"> | string
-  fileUrl?: Prisma.StringFilter<"FileProcess"> | string
+  fileKey?: Prisma.StringNullableFilter<"FileProcess"> | string | null
+  fileUrl?: Prisma.StringNullableFilter<"FileProcess"> | string | null
+  fileName?: Prisma.StringNullableFilter<"FileProcess"> | string | null
   inkCoveragePct?: Prisma.FloatNullableListFilter<"FileProcess">
   totalPages?: Prisma.IntFilter<"FileProcess"> | number
   status?: Prisma.EnumFileProcessStatusFilter<"FileProcess"> | $Enums.FileProcessStatus
   createdAt?: Prisma.DateTimeFilter<"FileProcess"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"FileProcess"> | Date | string
+  user?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
   print?: Prisma.XOR<Prisma.PrintNullableScalarRelationFilter, Prisma.PrintWhereInput> | null
 }
 
 export type FileProcessOrderByWithRelationInput = {
   id?: Prisma.SortOrder
+  userId?: Prisma.SortOrderInput | Prisma.SortOrder
   anonId?: Prisma.SortOrderInput | Prisma.SortOrder
   jobId?: Prisma.SortOrder
-  fileUrl?: Prisma.SortOrder
+  fileKey?: Prisma.SortOrderInput | Prisma.SortOrder
+  fileUrl?: Prisma.SortOrderInput | Prisma.SortOrder
+  fileName?: Prisma.SortOrderInput | Prisma.SortOrder
   inkCoveragePct?: Prisma.SortOrder
   totalPages?: Prisma.SortOrder
   status?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  user?: Prisma.UserOrderByWithRelationInput
   print?: Prisma.PrintOrderByWithRelationInput
 }
 
@@ -274,21 +307,28 @@ export type FileProcessWhereUniqueInput = Prisma.AtLeast<{
   AND?: Prisma.FileProcessWhereInput | Prisma.FileProcessWhereInput[]
   OR?: Prisma.FileProcessWhereInput[]
   NOT?: Prisma.FileProcessWhereInput | Prisma.FileProcessWhereInput[]
+  userId?: Prisma.IntNullableFilter<"FileProcess"> | number | null
   anonId?: Prisma.StringNullableFilter<"FileProcess"> | string | null
-  fileUrl?: Prisma.StringFilter<"FileProcess"> | string
+  fileKey?: Prisma.StringNullableFilter<"FileProcess"> | string | null
+  fileUrl?: Prisma.StringNullableFilter<"FileProcess"> | string | null
+  fileName?: Prisma.StringNullableFilter<"FileProcess"> | string | null
   inkCoveragePct?: Prisma.FloatNullableListFilter<"FileProcess">
   totalPages?: Prisma.IntFilter<"FileProcess"> | number
   status?: Prisma.EnumFileProcessStatusFilter<"FileProcess"> | $Enums.FileProcessStatus
   createdAt?: Prisma.DateTimeFilter<"FileProcess"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"FileProcess"> | Date | string
+  user?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
   print?: Prisma.XOR<Prisma.PrintNullableScalarRelationFilter, Prisma.PrintWhereInput> | null
 }, "id" | "jobId">
 
 export type FileProcessOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
+  userId?: Prisma.SortOrderInput | Prisma.SortOrder
   anonId?: Prisma.SortOrderInput | Prisma.SortOrder
   jobId?: Prisma.SortOrder
-  fileUrl?: Prisma.SortOrder
+  fileKey?: Prisma.SortOrderInput | Prisma.SortOrder
+  fileUrl?: Prisma.SortOrderInput | Prisma.SortOrder
+  fileName?: Prisma.SortOrderInput | Prisma.SortOrder
   inkCoveragePct?: Prisma.SortOrder
   totalPages?: Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -306,9 +346,12 @@ export type FileProcessScalarWhereWithAggregatesInput = {
   OR?: Prisma.FileProcessScalarWhereWithAggregatesInput[]
   NOT?: Prisma.FileProcessScalarWhereWithAggregatesInput | Prisma.FileProcessScalarWhereWithAggregatesInput[]
   id?: Prisma.IntWithAggregatesFilter<"FileProcess"> | number
+  userId?: Prisma.IntNullableWithAggregatesFilter<"FileProcess"> | number | null
   anonId?: Prisma.StringNullableWithAggregatesFilter<"FileProcess"> | string | null
   jobId?: Prisma.StringWithAggregatesFilter<"FileProcess"> | string
-  fileUrl?: Prisma.StringWithAggregatesFilter<"FileProcess"> | string
+  fileKey?: Prisma.StringNullableWithAggregatesFilter<"FileProcess"> | string | null
+  fileUrl?: Prisma.StringNullableWithAggregatesFilter<"FileProcess"> | string | null
+  fileName?: Prisma.StringNullableWithAggregatesFilter<"FileProcess"> | string | null
   inkCoveragePct?: Prisma.FloatNullableListFilter<"FileProcess">
   totalPages?: Prisma.IntWithAggregatesFilter<"FileProcess"> | number
   status?: Prisma.EnumFileProcessStatusWithAggregatesFilter<"FileProcess"> | $Enums.FileProcessStatus
@@ -319,20 +362,26 @@ export type FileProcessScalarWhereWithAggregatesInput = {
 export type FileProcessCreateInput = {
   anonId?: string | null
   jobId: string
-  fileUrl: string
+  fileKey?: string | null
+  fileUrl?: string | null
+  fileName?: string | null
   inkCoveragePct?: Prisma.FileProcessCreateinkCoveragePctInput | number[]
   totalPages?: number
   status?: $Enums.FileProcessStatus
   createdAt?: Date | string
   updatedAt?: Date | string
+  user?: Prisma.UserCreateNestedOneWithoutFileProcessesInput
   print?: Prisma.PrintCreateNestedOneWithoutFileProcessInput
 }
 
 export type FileProcessUncheckedCreateInput = {
   id?: number
+  userId?: number | null
   anonId?: string | null
   jobId: string
-  fileUrl: string
+  fileKey?: string | null
+  fileUrl?: string | null
+  fileName?: string | null
   inkCoveragePct?: Prisma.FileProcessCreateinkCoveragePctInput | number[]
   totalPages?: number
   status?: $Enums.FileProcessStatus
@@ -344,20 +393,26 @@ export type FileProcessUncheckedCreateInput = {
 export type FileProcessUpdateInput = {
   anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   jobId?: Prisma.StringFieldUpdateOperationsInput | string
-  fileUrl?: Prisma.StringFieldUpdateOperationsInput | string
+  fileKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   inkCoveragePct?: Prisma.FileProcessUpdateinkCoveragePctInput | number[]
   totalPages?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.EnumFileProcessStatusFieldUpdateOperationsInput | $Enums.FileProcessStatus
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  user?: Prisma.UserUpdateOneWithoutFileProcessesNestedInput
   print?: Prisma.PrintUpdateOneWithoutFileProcessNestedInput
 }
 
 export type FileProcessUncheckedUpdateInput = {
   id?: Prisma.IntFieldUpdateOperationsInput | number
+  userId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   jobId?: Prisma.StringFieldUpdateOperationsInput | string
-  fileUrl?: Prisma.StringFieldUpdateOperationsInput | string
+  fileKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   inkCoveragePct?: Prisma.FileProcessUpdateinkCoveragePctInput | number[]
   totalPages?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.EnumFileProcessStatusFieldUpdateOperationsInput | $Enums.FileProcessStatus
@@ -368,9 +423,12 @@ export type FileProcessUncheckedUpdateInput = {
 
 export type FileProcessCreateManyInput = {
   id?: number
+  userId?: number | null
   anonId?: string | null
   jobId: string
-  fileUrl: string
+  fileKey?: string | null
+  fileUrl?: string | null
+  fileName?: string | null
   inkCoveragePct?: Prisma.FileProcessCreateinkCoveragePctInput | number[]
   totalPages?: number
   status?: $Enums.FileProcessStatus
@@ -381,7 +439,9 @@ export type FileProcessCreateManyInput = {
 export type FileProcessUpdateManyMutationInput = {
   anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   jobId?: Prisma.StringFieldUpdateOperationsInput | string
-  fileUrl?: Prisma.StringFieldUpdateOperationsInput | string
+  fileKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   inkCoveragePct?: Prisma.FileProcessUpdateinkCoveragePctInput | number[]
   totalPages?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.EnumFileProcessStatusFieldUpdateOperationsInput | $Enums.FileProcessStatus
@@ -391,14 +451,27 @@ export type FileProcessUpdateManyMutationInput = {
 
 export type FileProcessUncheckedUpdateManyInput = {
   id?: Prisma.IntFieldUpdateOperationsInput | number
+  userId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   jobId?: Prisma.StringFieldUpdateOperationsInput | string
-  fileUrl?: Prisma.StringFieldUpdateOperationsInput | string
+  fileKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   inkCoveragePct?: Prisma.FileProcessUpdateinkCoveragePctInput | number[]
   totalPages?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.EnumFileProcessStatusFieldUpdateOperationsInput | $Enums.FileProcessStatus
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+}
+
+export type FileProcessListRelationFilter = {
+  every?: Prisma.FileProcessWhereInput
+  some?: Prisma.FileProcessWhereInput
+  none?: Prisma.FileProcessWhereInput
+}
+
+export type FileProcessOrderByRelationAggregateInput = {
+  _count?: Prisma.SortOrder
 }
 
 export type FileProcessScalarRelationFilter = {
@@ -416,9 +489,12 @@ export type FloatNullableListFilter<$PrismaModel = never> = {
 
 export type FileProcessCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
+  userId?: Prisma.SortOrder
   anonId?: Prisma.SortOrder
   jobId?: Prisma.SortOrder
+  fileKey?: Prisma.SortOrder
   fileUrl?: Prisma.SortOrder
+  fileName?: Prisma.SortOrder
   inkCoveragePct?: Prisma.SortOrder
   totalPages?: Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -428,15 +504,19 @@ export type FileProcessCountOrderByAggregateInput = {
 
 export type FileProcessAvgOrderByAggregateInput = {
   id?: Prisma.SortOrder
+  userId?: Prisma.SortOrder
   inkCoveragePct?: Prisma.SortOrder
   totalPages?: Prisma.SortOrder
 }
 
 export type FileProcessMaxOrderByAggregateInput = {
   id?: Prisma.SortOrder
+  userId?: Prisma.SortOrder
   anonId?: Prisma.SortOrder
   jobId?: Prisma.SortOrder
+  fileKey?: Prisma.SortOrder
   fileUrl?: Prisma.SortOrder
+  fileName?: Prisma.SortOrder
   totalPages?: Prisma.SortOrder
   status?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -445,9 +525,12 @@ export type FileProcessMaxOrderByAggregateInput = {
 
 export type FileProcessMinOrderByAggregateInput = {
   id?: Prisma.SortOrder
+  userId?: Prisma.SortOrder
   anonId?: Prisma.SortOrder
   jobId?: Prisma.SortOrder
+  fileKey?: Prisma.SortOrder
   fileUrl?: Prisma.SortOrder
+  fileName?: Prisma.SortOrder
   totalPages?: Prisma.SortOrder
   status?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -456,8 +539,51 @@ export type FileProcessMinOrderByAggregateInput = {
 
 export type FileProcessSumOrderByAggregateInput = {
   id?: Prisma.SortOrder
+  userId?: Prisma.SortOrder
   inkCoveragePct?: Prisma.SortOrder
   totalPages?: Prisma.SortOrder
+}
+
+export type FileProcessCreateNestedManyWithoutUserInput = {
+  create?: Prisma.XOR<Prisma.FileProcessCreateWithoutUserInput, Prisma.FileProcessUncheckedCreateWithoutUserInput> | Prisma.FileProcessCreateWithoutUserInput[] | Prisma.FileProcessUncheckedCreateWithoutUserInput[]
+  connectOrCreate?: Prisma.FileProcessCreateOrConnectWithoutUserInput | Prisma.FileProcessCreateOrConnectWithoutUserInput[]
+  createMany?: Prisma.FileProcessCreateManyUserInputEnvelope
+  connect?: Prisma.FileProcessWhereUniqueInput | Prisma.FileProcessWhereUniqueInput[]
+}
+
+export type FileProcessUncheckedCreateNestedManyWithoutUserInput = {
+  create?: Prisma.XOR<Prisma.FileProcessCreateWithoutUserInput, Prisma.FileProcessUncheckedCreateWithoutUserInput> | Prisma.FileProcessCreateWithoutUserInput[] | Prisma.FileProcessUncheckedCreateWithoutUserInput[]
+  connectOrCreate?: Prisma.FileProcessCreateOrConnectWithoutUserInput | Prisma.FileProcessCreateOrConnectWithoutUserInput[]
+  createMany?: Prisma.FileProcessCreateManyUserInputEnvelope
+  connect?: Prisma.FileProcessWhereUniqueInput | Prisma.FileProcessWhereUniqueInput[]
+}
+
+export type FileProcessUpdateManyWithoutUserNestedInput = {
+  create?: Prisma.XOR<Prisma.FileProcessCreateWithoutUserInput, Prisma.FileProcessUncheckedCreateWithoutUserInput> | Prisma.FileProcessCreateWithoutUserInput[] | Prisma.FileProcessUncheckedCreateWithoutUserInput[]
+  connectOrCreate?: Prisma.FileProcessCreateOrConnectWithoutUserInput | Prisma.FileProcessCreateOrConnectWithoutUserInput[]
+  upsert?: Prisma.FileProcessUpsertWithWhereUniqueWithoutUserInput | Prisma.FileProcessUpsertWithWhereUniqueWithoutUserInput[]
+  createMany?: Prisma.FileProcessCreateManyUserInputEnvelope
+  set?: Prisma.FileProcessWhereUniqueInput | Prisma.FileProcessWhereUniqueInput[]
+  disconnect?: Prisma.FileProcessWhereUniqueInput | Prisma.FileProcessWhereUniqueInput[]
+  delete?: Prisma.FileProcessWhereUniqueInput | Prisma.FileProcessWhereUniqueInput[]
+  connect?: Prisma.FileProcessWhereUniqueInput | Prisma.FileProcessWhereUniqueInput[]
+  update?: Prisma.FileProcessUpdateWithWhereUniqueWithoutUserInput | Prisma.FileProcessUpdateWithWhereUniqueWithoutUserInput[]
+  updateMany?: Prisma.FileProcessUpdateManyWithWhereWithoutUserInput | Prisma.FileProcessUpdateManyWithWhereWithoutUserInput[]
+  deleteMany?: Prisma.FileProcessScalarWhereInput | Prisma.FileProcessScalarWhereInput[]
+}
+
+export type FileProcessUncheckedUpdateManyWithoutUserNestedInput = {
+  create?: Prisma.XOR<Prisma.FileProcessCreateWithoutUserInput, Prisma.FileProcessUncheckedCreateWithoutUserInput> | Prisma.FileProcessCreateWithoutUserInput[] | Prisma.FileProcessUncheckedCreateWithoutUserInput[]
+  connectOrCreate?: Prisma.FileProcessCreateOrConnectWithoutUserInput | Prisma.FileProcessCreateOrConnectWithoutUserInput[]
+  upsert?: Prisma.FileProcessUpsertWithWhereUniqueWithoutUserInput | Prisma.FileProcessUpsertWithWhereUniqueWithoutUserInput[]
+  createMany?: Prisma.FileProcessCreateManyUserInputEnvelope
+  set?: Prisma.FileProcessWhereUniqueInput | Prisma.FileProcessWhereUniqueInput[]
+  disconnect?: Prisma.FileProcessWhereUniqueInput | Prisma.FileProcessWhereUniqueInput[]
+  delete?: Prisma.FileProcessWhereUniqueInput | Prisma.FileProcessWhereUniqueInput[]
+  connect?: Prisma.FileProcessWhereUniqueInput | Prisma.FileProcessWhereUniqueInput[]
+  update?: Prisma.FileProcessUpdateWithWhereUniqueWithoutUserInput | Prisma.FileProcessUpdateWithWhereUniqueWithoutUserInput[]
+  updateMany?: Prisma.FileProcessUpdateManyWithWhereWithoutUserInput | Prisma.FileProcessUpdateManyWithWhereWithoutUserInput[]
+  deleteMany?: Prisma.FileProcessScalarWhereInput | Prisma.FileProcessScalarWhereInput[]
 }
 
 export type FileProcessCreateNestedOneWithoutPrintInput = {
@@ -487,22 +613,101 @@ export type EnumFileProcessStatusFieldUpdateOperationsInput = {
   set?: $Enums.FileProcessStatus
 }
 
-export type FileProcessCreateWithoutPrintInput = {
+export type FileProcessCreateWithoutUserInput = {
   anonId?: string | null
   jobId: string
-  fileUrl: string
+  fileKey?: string | null
+  fileUrl?: string | null
+  fileName?: string | null
   inkCoveragePct?: Prisma.FileProcessCreateinkCoveragePctInput | number[]
   totalPages?: number
   status?: $Enums.FileProcessStatus
   createdAt?: Date | string
   updatedAt?: Date | string
+  print?: Prisma.PrintCreateNestedOneWithoutFileProcessInput
+}
+
+export type FileProcessUncheckedCreateWithoutUserInput = {
+  id?: number
+  anonId?: string | null
+  jobId: string
+  fileKey?: string | null
+  fileUrl?: string | null
+  fileName?: string | null
+  inkCoveragePct?: Prisma.FileProcessCreateinkCoveragePctInput | number[]
+  totalPages?: number
+  status?: $Enums.FileProcessStatus
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  print?: Prisma.PrintUncheckedCreateNestedOneWithoutFileProcessInput
+}
+
+export type FileProcessCreateOrConnectWithoutUserInput = {
+  where: Prisma.FileProcessWhereUniqueInput
+  create: Prisma.XOR<Prisma.FileProcessCreateWithoutUserInput, Prisma.FileProcessUncheckedCreateWithoutUserInput>
+}
+
+export type FileProcessCreateManyUserInputEnvelope = {
+  data: Prisma.FileProcessCreateManyUserInput | Prisma.FileProcessCreateManyUserInput[]
+  skipDuplicates?: boolean
+}
+
+export type FileProcessUpsertWithWhereUniqueWithoutUserInput = {
+  where: Prisma.FileProcessWhereUniqueInput
+  update: Prisma.XOR<Prisma.FileProcessUpdateWithoutUserInput, Prisma.FileProcessUncheckedUpdateWithoutUserInput>
+  create: Prisma.XOR<Prisma.FileProcessCreateWithoutUserInput, Prisma.FileProcessUncheckedCreateWithoutUserInput>
+}
+
+export type FileProcessUpdateWithWhereUniqueWithoutUserInput = {
+  where: Prisma.FileProcessWhereUniqueInput
+  data: Prisma.XOR<Prisma.FileProcessUpdateWithoutUserInput, Prisma.FileProcessUncheckedUpdateWithoutUserInput>
+}
+
+export type FileProcessUpdateManyWithWhereWithoutUserInput = {
+  where: Prisma.FileProcessScalarWhereInput
+  data: Prisma.XOR<Prisma.FileProcessUpdateManyMutationInput, Prisma.FileProcessUncheckedUpdateManyWithoutUserInput>
+}
+
+export type FileProcessScalarWhereInput = {
+  AND?: Prisma.FileProcessScalarWhereInput | Prisma.FileProcessScalarWhereInput[]
+  OR?: Prisma.FileProcessScalarWhereInput[]
+  NOT?: Prisma.FileProcessScalarWhereInput | Prisma.FileProcessScalarWhereInput[]
+  id?: Prisma.IntFilter<"FileProcess"> | number
+  userId?: Prisma.IntNullableFilter<"FileProcess"> | number | null
+  anonId?: Prisma.StringNullableFilter<"FileProcess"> | string | null
+  jobId?: Prisma.StringFilter<"FileProcess"> | string
+  fileKey?: Prisma.StringNullableFilter<"FileProcess"> | string | null
+  fileUrl?: Prisma.StringNullableFilter<"FileProcess"> | string | null
+  fileName?: Prisma.StringNullableFilter<"FileProcess"> | string | null
+  inkCoveragePct?: Prisma.FloatNullableListFilter<"FileProcess">
+  totalPages?: Prisma.IntFilter<"FileProcess"> | number
+  status?: Prisma.EnumFileProcessStatusFilter<"FileProcess"> | $Enums.FileProcessStatus
+  createdAt?: Prisma.DateTimeFilter<"FileProcess"> | Date | string
+  updatedAt?: Prisma.DateTimeFilter<"FileProcess"> | Date | string
+}
+
+export type FileProcessCreateWithoutPrintInput = {
+  anonId?: string | null
+  jobId: string
+  fileKey?: string | null
+  fileUrl?: string | null
+  fileName?: string | null
+  inkCoveragePct?: Prisma.FileProcessCreateinkCoveragePctInput | number[]
+  totalPages?: number
+  status?: $Enums.FileProcessStatus
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  user?: Prisma.UserCreateNestedOneWithoutFileProcessesInput
 }
 
 export type FileProcessUncheckedCreateWithoutPrintInput = {
   id?: number
+  userId?: number | null
   anonId?: string | null
   jobId: string
-  fileUrl: string
+  fileKey?: string | null
+  fileUrl?: string | null
+  fileName?: string | null
   inkCoveragePct?: Prisma.FileProcessCreateinkCoveragePctInput | number[]
   totalPages?: number
   status?: $Enums.FileProcessStatus
@@ -529,7 +734,25 @@ export type FileProcessUpdateToOneWithWhereWithoutPrintInput = {
 export type FileProcessUpdateWithoutPrintInput = {
   anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   jobId?: Prisma.StringFieldUpdateOperationsInput | string
-  fileUrl?: Prisma.StringFieldUpdateOperationsInput | string
+  fileKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  inkCoveragePct?: Prisma.FileProcessUpdateinkCoveragePctInput | number[]
+  totalPages?: Prisma.IntFieldUpdateOperationsInput | number
+  status?: Prisma.EnumFileProcessStatusFieldUpdateOperationsInput | $Enums.FileProcessStatus
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  user?: Prisma.UserUpdateOneWithoutFileProcessesNestedInput
+}
+
+export type FileProcessUncheckedUpdateWithoutPrintInput = {
+  id?: Prisma.IntFieldUpdateOperationsInput | number
+  userId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  jobId?: Prisma.StringFieldUpdateOperationsInput | string
+  fileKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   inkCoveragePct?: Prisma.FileProcessUpdateinkCoveragePctInput | number[]
   totalPages?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.EnumFileProcessStatusFieldUpdateOperationsInput | $Enums.FileProcessStatus
@@ -537,11 +760,56 @@ export type FileProcessUpdateWithoutPrintInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
-export type FileProcessUncheckedUpdateWithoutPrintInput = {
+export type FileProcessCreateManyUserInput = {
+  id?: number
+  anonId?: string | null
+  jobId: string
+  fileKey?: string | null
+  fileUrl?: string | null
+  fileName?: string | null
+  inkCoveragePct?: Prisma.FileProcessCreateinkCoveragePctInput | number[]
+  totalPages?: number
+  status?: $Enums.FileProcessStatus
+  createdAt?: Date | string
+  updatedAt?: Date | string
+}
+
+export type FileProcessUpdateWithoutUserInput = {
+  anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  jobId?: Prisma.StringFieldUpdateOperationsInput | string
+  fileKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  inkCoveragePct?: Prisma.FileProcessUpdateinkCoveragePctInput | number[]
+  totalPages?: Prisma.IntFieldUpdateOperationsInput | number
+  status?: Prisma.EnumFileProcessStatusFieldUpdateOperationsInput | $Enums.FileProcessStatus
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  print?: Prisma.PrintUpdateOneWithoutFileProcessNestedInput
+}
+
+export type FileProcessUncheckedUpdateWithoutUserInput = {
   id?: Prisma.IntFieldUpdateOperationsInput | number
   anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   jobId?: Prisma.StringFieldUpdateOperationsInput | string
-  fileUrl?: Prisma.StringFieldUpdateOperationsInput | string
+  fileKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  inkCoveragePct?: Prisma.FileProcessUpdateinkCoveragePctInput | number[]
+  totalPages?: Prisma.IntFieldUpdateOperationsInput | number
+  status?: Prisma.EnumFileProcessStatusFieldUpdateOperationsInput | $Enums.FileProcessStatus
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  print?: Prisma.PrintUncheckedUpdateOneWithoutFileProcessNestedInput
+}
+
+export type FileProcessUncheckedUpdateManyWithoutUserInput = {
+  id?: Prisma.IntFieldUpdateOperationsInput | number
+  anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  jobId?: Prisma.StringFieldUpdateOperationsInput | string
+  fileKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   inkCoveragePct?: Prisma.FileProcessUpdateinkCoveragePctInput | number[]
   totalPages?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.EnumFileProcessStatusFieldUpdateOperationsInput | $Enums.FileProcessStatus
@@ -553,46 +821,61 @@ export type FileProcessUncheckedUpdateWithoutPrintInput = {
 
 export type FileProcessSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
+  userId?: boolean
   anonId?: boolean
   jobId?: boolean
+  fileKey?: boolean
   fileUrl?: boolean
+  fileName?: boolean
   inkCoveragePct?: boolean
   totalPages?: boolean
   status?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  user?: boolean | Prisma.FileProcess$userArgs<ExtArgs>
   print?: boolean | Prisma.FileProcess$printArgs<ExtArgs>
 }, ExtArgs["result"]["fileProcess"]>
 
 export type FileProcessSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
+  userId?: boolean
   anonId?: boolean
   jobId?: boolean
+  fileKey?: boolean
   fileUrl?: boolean
+  fileName?: boolean
   inkCoveragePct?: boolean
   totalPages?: boolean
   status?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  user?: boolean | Prisma.FileProcess$userArgs<ExtArgs>
 }, ExtArgs["result"]["fileProcess"]>
 
 export type FileProcessSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
+  userId?: boolean
   anonId?: boolean
   jobId?: boolean
+  fileKey?: boolean
   fileUrl?: boolean
+  fileName?: boolean
   inkCoveragePct?: boolean
   totalPages?: boolean
   status?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  user?: boolean | Prisma.FileProcess$userArgs<ExtArgs>
 }, ExtArgs["result"]["fileProcess"]>
 
 export type FileProcessSelectScalar = {
   id?: boolean
+  userId?: boolean
   anonId?: boolean
   jobId?: boolean
+  fileKey?: boolean
   fileUrl?: boolean
+  fileName?: boolean
   inkCoveragePct?: boolean
   totalPages?: boolean
   status?: boolean
@@ -600,23 +883,32 @@ export type FileProcessSelectScalar = {
   updatedAt?: boolean
 }
 
-export type FileProcessOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "anonId" | "jobId" | "fileUrl" | "inkCoveragePct" | "totalPages" | "status" | "createdAt" | "updatedAt", ExtArgs["result"]["fileProcess"]>
+export type FileProcessOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "anonId" | "jobId" | "fileKey" | "fileUrl" | "fileName" | "inkCoveragePct" | "totalPages" | "status" | "createdAt" | "updatedAt", ExtArgs["result"]["fileProcess"]>
 export type FileProcessInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  user?: boolean | Prisma.FileProcess$userArgs<ExtArgs>
   print?: boolean | Prisma.FileProcess$printArgs<ExtArgs>
 }
-export type FileProcessIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
-export type FileProcessIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
+export type FileProcessIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  user?: boolean | Prisma.FileProcess$userArgs<ExtArgs>
+}
+export type FileProcessIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  user?: boolean | Prisma.FileProcess$userArgs<ExtArgs>
+}
 
 export type $FileProcessPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "FileProcess"
   objects: {
+    user: Prisma.$UserPayload<ExtArgs> | null
     print: Prisma.$PrintPayload<ExtArgs> | null
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: number
+    userId: number | null
     anonId: string | null
     jobId: string
-    fileUrl: string
+    fileKey: string | null
+    fileUrl: string | null
+    fileName: string | null
     inkCoveragePct: number[]
     totalPages: number
     status: $Enums.FileProcessStatus
@@ -1016,6 +1308,7 @@ readonly fields: FileProcessFieldRefs;
  */
 export interface Prisma__FileProcessClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
+  user<T extends Prisma.FileProcess$userArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.FileProcess$userArgs<ExtArgs>>): Prisma.Prisma__UserClient<runtime.Types.Result.GetResult<Prisma.$UserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   print<T extends Prisma.FileProcess$printArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.FileProcess$printArgs<ExtArgs>>): Prisma.Prisma__PrintClient<runtime.Types.Result.GetResult<Prisma.$PrintPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
@@ -1047,9 +1340,12 @@ export interface Prisma__FileProcessClient<T, Null = never, ExtArgs extends runt
  */
 export interface FileProcessFieldRefs {
   readonly id: Prisma.FieldRef<"FileProcess", 'Int'>
+  readonly userId: Prisma.FieldRef<"FileProcess", 'Int'>
   readonly anonId: Prisma.FieldRef<"FileProcess", 'String'>
   readonly jobId: Prisma.FieldRef<"FileProcess", 'String'>
+  readonly fileKey: Prisma.FieldRef<"FileProcess", 'String'>
   readonly fileUrl: Prisma.FieldRef<"FileProcess", 'String'>
+  readonly fileName: Prisma.FieldRef<"FileProcess", 'String'>
   readonly inkCoveragePct: Prisma.FieldRef<"FileProcess", 'Float[]'>
   readonly totalPages: Prisma.FieldRef<"FileProcess", 'Int'>
   readonly status: Prisma.FieldRef<"FileProcess", 'FileProcessStatus'>
@@ -1309,6 +1605,10 @@ export type FileProcessCreateManyAndReturnArgs<ExtArgs extends runtime.Types.Ext
    */
   data: Prisma.FileProcessCreateManyInput | Prisma.FileProcessCreateManyInput[]
   skipDuplicates?: boolean
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.FileProcessIncludeCreateManyAndReturn<ExtArgs> | null
 }
 
 /**
@@ -1379,6 +1679,10 @@ export type FileProcessUpdateManyAndReturnArgs<ExtArgs extends runtime.Types.Ext
    * Limit how many FileProcesses to update.
    */
   limit?: number
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.FileProcessIncludeUpdateManyAndReturn<ExtArgs> | null
 }
 
 /**
@@ -1445,6 +1749,25 @@ export type FileProcessDeleteManyArgs<ExtArgs extends runtime.Types.Extensions.I
    * Limit how many FileProcesses to delete.
    */
   limit?: number
+}
+
+/**
+ * FileProcess.user
+ */
+export type FileProcess$userArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the User
+   */
+  select?: Prisma.UserSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the User
+   */
+  omit?: Prisma.UserOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.UserInclude<ExtArgs> | null
+  where?: Prisma.UserWhereInput
 }
 
 /**

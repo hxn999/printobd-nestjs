@@ -1,4 +1,6 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { VarsityModule } from './location/varsity/varsity.module';
@@ -20,6 +22,7 @@ import { R2Module } from './r2/r2.module';
 import { BullModule } from '@nestjs/bullmq';
 import { redisConnection } from './lib/redis.config';
 import { validateEnv } from './config/env.validation';
+import { GuestSessionMiddleware } from './common/guest-session.middleware';
 
 @Module({
   imports: [
@@ -27,6 +30,10 @@ import { validateEnv } from './config/env.validation';
     AuthModule,
     HttpModule,
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
+    // Global baseline limit; routes handling credentials/money/uploads set a
+    // tighter named throttler via @Throttle (see auth.controller.ts,
+    // file-process.controller.ts).
+    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 100 }]),
     PaymentsModule,
     HealthModule,
     PrismaModule,
@@ -44,6 +51,14 @@ import { validateEnv } from './config/env.validation';
     }),
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    // Only the routes that can legitimately be owned by a guest get a guest
+    // session; everything else stays cookie-free. See guest-session.ts (#7).
+    consumer
+      .apply(GuestSessionMiddleware)
+      .forRoutes('file-process', 'print', 'print-order', 'payments');
+  }
+}

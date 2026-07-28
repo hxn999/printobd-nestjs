@@ -1,0 +1,11 @@
+%% PrintoBD — 7a. State Machine: FileProcess.status
+%% Source: docs/architecture.md — paste into https://mermaid.live
+stateDiagram-v2
+    direction LR
+    state "FileProcess.status" as FP {
+        [*] --> PROCESSING : POST /file-process<br/>row created + job enqueued
+        PROCESSING --> DONE : worker computed coverage
+        PROCESSING --> FAILED : download / gs / libreoffice error<br/>or enqueue failed
+        DONE --> [*]
+        FAILED --> [*]
+    }

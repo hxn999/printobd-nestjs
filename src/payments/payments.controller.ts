@@ -6,15 +6,15 @@ import {
   HttpCode,
   HttpStatus,
   Logger,
-  Req,
   Res,
 } from '@nestjs/common';
 import { PaymentsService } from './payments.service';
 import { InitiatePaymentDto } from './dto/initiatePaymentDto';
 import { PublicAuthGuard } from 'src/auth/public-auth.guard';
-import { AuthGuard } from 'src/auth/auth.guard';
-import { Request, Response } from 'express';
+import { Response } from 'express';
 import { ConfigService } from '@nestjs/config';
+import { Owner } from 'src/common/decorators/owner.decorator';
+import { OwnerContext } from 'src/common/owner-context';
 
 @Controller('payments')
 export class PaymentsController {
@@ -38,12 +38,14 @@ export class PaymentsController {
   @HttpCode(HttpStatus.OK)
   async initialize(
     @Body() initiatePayment: InitiatePaymentDto,
-    @Req() req: any,
+    @Owner() owner: OwnerContext,
   ) {
+    // No amount crosses this boundary: the service prices the order itself.
+    // No identity crosses it either — `owner` is the session, and the service
+    // refuses an order that session does not own (#7).
     return this.paymentService.createPaymentSession({
-      userId: req?.user?.sub,
-      amount: initiatePayment.amount,
-      currency: initiatePayment.currency,
+      owner,
+      printOrderId: initiatePayment.printOrderId,
       customerInfo: {
         name: initiatePayment.cus_name,
         email: initiatePayment.cus_email,
@@ -53,9 +55,24 @@ export class PaymentsController {
     });
   }
 
-  @Post('success')
-  @HttpCode(HttpStatus.OK)
-  async paymentSuccess(@Body() body: any, @Res() res: Response) {
+  /**
+   * The one path every gateway callback takes.
+   *
+   * `/success`, `/fail` and `/cancel` are three unauthenticated URLs that anyone
+   * can POST to, so which one was hit is a *hint about the redirect* and nothing
+   * more. `/fail` used to write `status: 'FAILED'` straight from the body, which
+   * meant a known `tran_id` was enough to sabotage a real paid transaction
+   * (docs/hardening-plan.md #9). The transaction is now decided only by
+   * `validateAndFinalize`, which asks aamarPay directly (#8).
+   *
+   * `fallbackStatus` is what the *browser* is told when the payment did not
+   * succeed — it is never written anywhere.
+   */
+  private async settleAndRedirect(
+    body: any,
+    res: Response,
+    fallbackStatus: 'failed' | 'cancelled',
+  ) {
     const payload = this.flattenPayload(body);
     const tranId = payload.tran_id;
     const frontendUrl =
@@ -72,48 +89,37 @@ export class PaymentsController {
       payload,
     );
 
+    // A verified success on the /fail URL is still a success: the gateway's
+    // record outranks the URL the browser happened to land on.
     if (result.success) {
       return res.redirect(
-        `${frontendUrl}/your-prints?status=success&tran_id=${tranId}`,
+        `${frontendUrl}/your-prints?status=success&tran_id=${encodeURIComponent(tranId)}`,
       );
     }
+
     return res.redirect(
-      `${frontendUrl}/your-prints?status=failed&tran_id=${tranId}&reason=${result.message}`,
+      `${frontendUrl}/your-prints?status=${fallbackStatus}` +
+        `&tran_id=${encodeURIComponent(tranId)}` +
+        `&reason=${encodeURIComponent(result.message)}`,
     );
+  }
+
+  @Post('success')
+  @HttpCode(HttpStatus.OK)
+  async paymentSuccess(@Body() body: any, @Res() res: Response) {
+    return this.settleAndRedirect(body, res, 'failed');
   }
 
   @Post('fail')
   @HttpCode(HttpStatus.OK)
   async failedPayment(@Body() body: any, @Res() res: Response) {
-    const payload = this.flattenPayload(body);
-    const tranId = payload.tran_id;
-    const frontendUrl =
-      this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3000';
-
-    if (tranId) {
-      await this.paymentService.handleFailed(tranId, payload);
-    }
-
-    return res.redirect(
-      `${frontendUrl}/your-prints?status=failed&tran_id=${tranId}`,
-    );
+    return this.settleAndRedirect(body, res, 'failed');
   }
 
   @Post('cancel')
   @HttpCode(HttpStatus.OK)
   async canceledPayment(@Body() body: any, @Res() res: Response) {
-    const payload = this.flattenPayload(body);
-    const tranId = payload.tran_id;
-    const frontendUrl =
-      this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3000';
-
-    if (tranId) {
-      await this.paymentService.handleCancelled(tranId, payload);
-    }
-
-    return res.redirect(
-      `${frontendUrl}/your-prints?status=cancelled&tran_id=${tranId}`,
-    );
+    return this.settleAndRedirect(body, res, 'cancelled');
   }
 
   @Post('ipn')

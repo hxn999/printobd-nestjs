@@ -1,0 +1,59 @@
+
+services:
+  printo:
+    image: hxn101/printo:v2
+    container_name: printo
+    restart: unless-stopped
+    env_file:
+      - .env
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.printo.rule=Host(`api.printobd.com`)"
+      - "traefik.http.routers.printo.entrypoints=websecure"
+      - "traefik.http.routers.printo.tls.certresolver=myresolver"
+      - "traefik.http.services.printo.loadbalancer.server.port=3005"
+    networks:
+      - web
+      - redis-internal
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  # #32: no longer on the shared `web` network — any other container on that
+  # network could otherwise read/inject BullMQ jobs since Redis had no auth.
+  # `redis-internal` is private to this compose project (not `external`), and
+  # `--requirepass` is required in prod via REDIS_PASSWORD (env.validation.ts).
+  redis:
+    image: redis:alpine
+    container_name: redis
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"]
+    env_file:
+      - .env
+    networks:
+      - redis-internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "--no-auth-warning", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  worker:
+    image: hxn101/worker:v2
+    container_name: worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - redis-internal
+networks:
+  # created once via `docker network create web`; this stack and
+  # misk-bd-backend's docker-compose.yml both join it as external.
+  web:
+    external: true
+  # Private to this compose project — Redis and the printo<->worker BullMQ
+  # traffic never need to be reachable from anything else on `web` (#32).
+  redis-internal:

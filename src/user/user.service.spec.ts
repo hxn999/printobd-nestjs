@@ -1,21 +1,208 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { NotFoundException } from '@nestjs/common';
 import { UserService } from './user.service';
-import { autoMock } from '../test/auto-mock';
+import { PrismaService } from '../prisma/prisma.service';
 
-describe('UserService', () => {
+/**
+ * Guards docs/hardening-plan.md #18. The password hash is now omitted by
+ * default at the PrismaService level (see prisma.service.ts) — these
+ * assertions are about which queries explicitly opt back in via `omit:
+ * { password: false }`. Only login (findByEmail) and change-password
+ * (findOneWithPassword) may; everything a client can reach (findAll,
+ * findOne, create, update) must rely on the default.
+ */
+describe('UserService (password exposure)', () => {
   let service: UserService;
+  let prisma: {
+    user: {
+      findUnique: jest.Mock;
+      findMany: jest.Mock;
+      count: jest.Mock;
+    };
+  };
 
   beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [UserService],
-    })
-      .useMocker(autoMock)
-      .compile();
+    prisma = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue({ id: 1, roles: [] }),
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+      },
+    };
 
-    service = module.get<UserService>(UserService);
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [UserService, { provide: PrismaService, useValue: prisma }],
+    }).compile();
+
+    service = module.get(UserService);
   });
 
-  it('should be defined', () => {
-    expect(service).toBeDefined();
+  it('findByEmail opts back into the password hash for login', async () => {
+    await service.findByEmail('user@example.com');
+
+    expect(prisma.user.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ omit: { password: false } }),
+    );
+  });
+
+  it('findOneWithPassword opts back into the password hash for change-password', async () => {
+    await service.findOneWithPassword(1);
+
+    expect(prisma.user.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ omit: { password: false } }),
+    );
+  });
+
+  it('findOneWithPassword 404s instead of returning an undefined hash', async () => {
+    prisma.user.findUnique.mockResolvedValueOnce(null);
+
+    await expect(service.findOneWithPassword(999)).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
+  it('findOne (the client-facing read) does not request the password back', async () => {
+    await service.findOne(1);
+
+    const call = prisma.user.findUnique.mock.calls[0][0];
+    expect(call.omit).toBeUndefined();
+  });
+
+  it('findAll (the client-facing list) does not request the password back', async () => {
+    await service.findAll({});
+
+    const call = prisma.user.findMany.mock.calls[0][0];
+    expect(call.omit).toBeUndefined();
+  });
+});
+
+/**
+ * hardening-plan #20: deactivating a user must end every session it still
+ * holds, or a stolen/shared token keeps working after the account is
+ * switched off. `update()` runs inside `$transaction`, so the mock hands the
+ * same prisma double back as `tx`.
+ */
+describe('UserService (deactivation revokes sessions)', () => {
+  let service: UserService;
+  let prisma: any;
+
+  beforeEach(async () => {
+    prisma = {
+      user: {
+        findUnique: jest.fn(),
+        update: jest.fn().mockResolvedValue({ id: 1 }),
+      },
+      userRole: {
+        deleteMany: jest.fn(),
+        createMany: jest.fn(),
+      },
+      refreshToken: {
+        updateMany: jest.fn(),
+      },
+      $transaction: jest.fn(),
+    };
+    prisma.$transaction.mockImplementation((arg: any) =>
+      typeof arg === 'function' ? arg(prisma) : Promise.all(arg),
+    );
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [UserService, { provide: PrismaService, useValue: prisma }],
+    }).compile();
+
+    service = module.get(UserService);
+  });
+
+  const activeUser = { id: 1, isActive: true, roles: [] };
+
+  it('revokes every outstanding refresh token on the true→false edge', async () => {
+    prisma.user.findUnique.mockResolvedValue(activeUser);
+
+    await service.updateStatus(1, false);
+
+    expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+      where: { userId: 1, revoked: false },
+      data: { revoked: true },
+    });
+  });
+
+  it('does not touch sessions on an unrelated update', async () => {
+    prisma.user.findUnique.mockResolvedValue(activeUser);
+
+    await service.update(1, { fullName: 'New Name' } as any);
+
+    expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('does not re-revoke an already-inactive user', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      ...activeUser,
+      isActive: false,
+    });
+
+    await service.updateStatus(1, false);
+
+    expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('does not revoke sessions on reactivation', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      ...activeUser,
+      isActive: false,
+    });
+
+    await service.updateStatus(1, true);
+
+    expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+// hardening-plan #26: progressive lockout after repeated failed logins.
+describe('UserService (login lockout)', () => {
+  let service: UserService;
+  let prisma: any;
+
+  beforeEach(async () => {
+    prisma = {
+      user: { update: jest.fn() },
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [UserService, { provide: PrismaService, useValue: prisma }],
+    }).compile();
+
+    service = module.get(UserService);
+  });
+
+  it('increments the counter and does not lock below the threshold', async () => {
+    prisma.user.update.mockResolvedValue({ failedLoginAttempts: 3 });
+
+    await service.recordFailedLogin(1);
+
+    expect(prisma.user.update).toHaveBeenCalledTimes(1);
+    expect(prisma.user.update).toHaveBeenCalledWith({
+      where: { id: 1 },
+      data: { failedLoginAttempts: { increment: 1 } },
+    });
+  });
+
+  it('locks the account once the threshold is reached', async () => {
+    prisma.user.update.mockResolvedValueOnce({ failedLoginAttempts: 5 });
+
+    await service.recordFailedLogin(1);
+
+    expect(prisma.user.update).toHaveBeenCalledTimes(2);
+    expect(prisma.user.update).toHaveBeenLastCalledWith({
+      where: { id: 1 },
+      data: { lockedUntil: expect.any(Date) },
+    });
+  });
+
+  it('clears the counter and the lock on success', async () => {
+    await service.resetFailedLogins(1);
+
+    expect(prisma.user.update).toHaveBeenCalledWith({
+      where: { id: 1 },
+      data: { failedLoginAttempts: 0, lockedUntil: null },
+    });
   });
 });

@@ -1,0 +1,18 @@
+%% PrintoBD — 11. CI/CD and Deploy Flow
+%% Source: docs/architecture.md — paste into https://mermaid.live
+%% validateEnv() runs at boot in BOTH the API and the worker, so a malformed
+%% .env on the host kills the container instead of serving traffic that 500s on
+%% the first payment callback — which is exactly what makes the health-check
+%% gate below able to trigger an automatic rollback.
+flowchart LR
+    DEV["Developer<br/>deploy-dev.bat / deploy-prod.bat"] --> PS["deploy.ps1 -Env dev|prod"]
+    PS --> BUILD["docker build<br/>Dockerfile → printo:{env}-{sha}<br/>Dockerfile.worker → worker:{env}-{sha}"]
+    BUILD --> PUSH["docker push → Docker Hub"]
+    PUSH --> SCP["scp docker-compose.app.yml → EC2"]
+    SCP --> UP["STACK=env IMAGE_TAG=… API_HOST=…<br/>docker compose -p printobd-{env} up -d"]
+    UP --> MIG["prisma migrate deploy"]
+    MIG --> HC{"GET /health<br/>database + redis"}
+    HC -- green --> DONE["Deploy complete"]
+    HC -- red --> RB["Roll back to previous IMAGE_TAG"]
+
+    NOTE[".env.dev / .env.prod live on the host,<br/>never shipped by the pipeline"] -.-> UP

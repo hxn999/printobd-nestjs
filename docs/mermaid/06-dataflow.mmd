@@ -1,0 +1,72 @@
+%% PrintoBD — 6. Dataflow (DFD)
+%% Source: docs/architecture.md — paste into https://mermaid.live
+flowchart LR
+    subgraph ext["External entities"]
+        USER([Customer])
+        OPER([Operator])
+        GW([aamarPay])
+        ADMIN([Admin])
+    end
+
+    subgraph proc["Processes"]
+        P1["1.0 Upload &<br/>store file"]
+        P2["2.0 Analyse ink<br/>coverage (worker)"]
+        P3["3.0 Price order<br/>lib/cost.ts"]
+        P4["4.0 Initiate<br/>payment"]
+        P5["5.0 Verify &<br/>finalize payment"]
+        P6["6.0 Fulfil &<br/>update status"]
+        P7["7.0 Authenticate<br/>& authorise"]
+        P8["8.0 Admin CRUD<br/>varsity/point/printer/user/role"]
+    end
+
+    subgraph stores["Data stores"]
+        D1[("D1 R2 object store")]
+        D2[("D2 FileProcess")]
+        D3[("D3 PrintOrder + Print")]
+        D4[("D4 PaymentTransaction")]
+        D5[("D5 User/Role/Permission")]
+        D6[("D6 RefreshToken /<br/>PasswordResetToken")]
+        D7[["D7 BullMQ queue<br/>'file-process' (Redis)"]]
+        D8[("D8 Varsity /<br/>PrintingPoint / Printer")]
+    end
+
+    USER -- "file + anonId" --> P1
+    P1 -- "object bytes" --> D1
+    P1 -- "row PROCESSING" --> D2
+    P1 -- "{fileUrl, id}" --> D7
+
+    D7 -- "job" --> P2
+    D1 -- "file bytes" --> P2
+    P2 -- "inkCoveragePct[], totalPages, DONE|FAILED" --> D2
+
+    USER -- "print options + fileProcessIds" --> P3
+    D2 -- "coverage + page count" --> P3
+    D8 -- "printerId" --> P3
+    P3 -- "order + priced prints" --> D3
+    P3 -- "total + PLATFORM_FEE" --> P4
+
+    P4 -- "INITIATED → PENDING" --> D4
+    P4 -- "session request" --> GW
+    GW -- "payment_url" --> P4
+    P4 -- "gateway_url" --> USER
+
+    GW -- "callback / IPN payload" --> P5
+    P5 -- "searchTransaction(tranId)" --> GW
+    P5 -- "SUCCESS|FAILED|CANCELLED|INVALID" --> D4
+    P5 -- "order status" --> D3
+    P5 -- "redirect" --> USER
+
+    OPER -- "JWT cookie" --> P7
+    USER -- "credentials" --> P7
+    P7 -- "verify / permissions" --> D5
+    P7 -- "rotate refresh token" --> D6
+    P7 -- "UserPayload{id, permissions}" --> P6
+    P7 -- "UserPayload" --> P8
+
+    D3 -- "orders with SUCCESS payment" --> P6
+    P6 -- "RECEIVED→PRINTED→SENT" --> D3
+    P6 --> OPER
+
+    ADMIN --> P8
+    P8 <--> D8
+    P8 <--> D5

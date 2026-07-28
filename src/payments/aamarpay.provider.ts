@@ -5,33 +5,31 @@ import { ConfigService } from '@nestjs/config';
 export class AamarPayProvider {
   private readonly logger = new Logger(AamarPayProvider.name);
 
+  /** Verification runs inside a callback request; it must not hang one. */
+  static readonly SEARCH_TIMEOUT_MS = 10_000;
+
   constructor(private configService: ConfigService) {}
 
+  /**
+   * No `||` fallbacks here on purpose (docs/hardening-plan.md #10). All four
+   * keys are already in `REQUIRED` in env.validation.ts, so a missing value
+   * fails the boot health check instead of silently paying against aamarPay's
+   * sandbox in production — where orders would look paid while no money moves.
+   */
   get storeId(): string {
-    return (
-      this.configService.get<string>('AAMARPAY_STORE_ID') || 'aamarpaytest'
-    );
+    return this.configService.get<string>('AAMARPAY_STORE_ID')!;
   }
 
   get signatureKey(): string {
-    return (
-      this.configService.get<string>('AAMARPAY_SIGNATURE_KEY') ||
-      'dbb74894e82415a2f7ff0ec3a97e4183'
-    );
+    return this.configService.get<string>('AAMARPAY_SIGNATURE_KEY')!;
   }
 
   get baseUrl(): string {
-    return (
-      this.configService.get<string>('AAMARPAY_BASE_URL') ||
-      'https://sandbox.aamarpay.com/index.php'
-    );
+    return this.configService.get<string>('AAMARPAY_BASE_URL')!;
   }
 
   get searchUrl(): string {
-    return (
-      this.configService.get<string>('AAMARPAY_SEARCH_URL') ||
-      'https://sandbox.aamarpay.com/api/v1/trxcheck/request.php'
-    );
+    return this.configService.get<string>('AAMARPAY_SEARCH_URL')!;
   }
 
   async createSession(postBody: any) {
@@ -66,6 +64,15 @@ export class AamarPayProvider {
     return data;
   }
 
+  /**
+   * Server-to-server transaction lookup — the only evidence that is allowed to
+   * mark a payment SUCCESS (docs/hardening-plan.md #8).
+   *
+   * Every failure mode throws rather than returning something ambiguous, because
+   * the caller fails *closed* on a throw. An unbounded `fetch` would be the one
+   * exception: it would hang the callback request until the gateway's own TCP
+   * timeout, so it is bounded explicitly.
+   */
   async searchTransaction(requestId: string) {
     const params = new URLSearchParams({
       request_id: requestId,
@@ -75,11 +82,25 @@ export class AamarPayProvider {
     });
 
     const url = `${this.searchUrl}?${params.toString()}`;
-    const res = await fetch(url, { method: 'GET' });
+    const res = await fetch(url, {
+      method: 'GET',
+      signal: AbortSignal.timeout(AamarPayProvider.SEARCH_TIMEOUT_MS),
+    });
 
     if (!res.ok) {
       throw new Error(`aamarPay Search Transaction API error: ${res.status}`);
     }
-    return await res.json();
+
+    // aamarPay has been known to answer with an HTML error page or a bare
+    // string on a bad request. `res.json()` would throw anyway; parsing the text
+    // ourselves makes the reason readable in the log that records the refusal.
+    const body = await res.text();
+    try {
+      return JSON.parse(body);
+    } catch {
+      throw new Error(
+        `aamarPay Search Transaction returned non-JSON: ${body.slice(0, 200)}`,
+      );
+    }
   }
 }

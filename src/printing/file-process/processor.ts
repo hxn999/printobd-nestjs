@@ -19,6 +19,7 @@ import { writeFile, unlink, mkdir, readdir, rmdir } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join, extname, basename } from 'path';
 import sharp from 'sharp';
+import { getR2ObjectBuffer } from 'src/r2/r2.client';
 
 const execFileAsync = promisify(execFile);
 
@@ -47,16 +48,57 @@ const RASTER_DPI = 150;
  */
 const WHITE_THRESHOLD = 240;
 
+/**
+ * Hard cap on pages rasterized per PDF (docs/hardening-plan.md #37). Without
+ * this, a small PDF holding tens of thousands of pages makes the worker
+ * rasterize and pixel-count every one of them — unbounded CPU/time per job
+ * regardless of the 25 MB upload size limit. Passed to Ghostscript as
+ * `-dLastPage` so the excess pages are never rendered at all, not just
+ * discarded after the fact.
+ */
+const MAX_PDF_PAGES = Number(process.env.WORKER_MAX_PDF_PAGES) || 500;
+
+/**
+ * Hard wall-clock cap per Ghostscript/LibreOffice child process. A
+ * pathological PDF (deeply nested objects, huge vector paths) can stall
+ * rasterization far past what page count alone predicts; this bounds a
+ * single job's worst case regardless of cause.
+ */
+const JOB_TIMEOUT_MS = Number(process.env.WORKER_JOB_TIMEOUT_MS) || 120_000;
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-async function downloadToTemp(
-  fileUrl: string,
+/**
+ * Fetch the object bytes for a job.
+ *
+ * Prefers `fileKey` and reads through the S3 API with credentials, because the R2
+ * bucket is private (docs/hardening-plan.md #2). `fileUrl` is the legacy path,
+ * kept only for jobs enqueued before that change; it stops working the moment
+ * public bucket access is disabled, which is intended.
+ */
+async function fetchJobBytes(job: {
+  fileKey?: string | null;
+  fileUrl?: string | null;
+}): Promise<Buffer> {
+  if (job.fileKey) {
+    return getR2ObjectBuffer(job.fileKey);
+  }
+  if (job.fileUrl) {
+    const res = await fetch(job.fileUrl);
+    if (!res.ok) {
+      throw new Error(
+        `Failed to download legacy file URL: ${res.status} ${res.statusText}`,
+      );
+    }
+    return Buffer.from(await res.arrayBuffer());
+  }
+  throw new Error('Job carries neither fileKey nor fileUrl');
+}
+
+async function writeToTemp(
+  buffer: Buffer,
   suffix: string,
 ): Promise<{ tmpPath: string; fileSizeBytes: number }> {
-  const res = await fetch(fileUrl);
-  if (!res.ok)
-    throw new Error(`Failed to download file: ${res.status} ${res.statusText}`);
-  const buffer = Buffer.from(await res.arrayBuffer());
   const tmpDir = join(tmpdir(), 'printo-workers');
   await mkdir(tmpDir, { recursive: true });
   const tmpPath = join(
@@ -166,15 +208,23 @@ async function processPdf(
   await mkdir(outDir, { recursive: true });
 
   try {
-    await execFileAsync('gs', [
-      '-dNOSAFER',
-      '-dBATCH',
-      '-dNOPAUSE',
-      `-sDEVICE=pnggray`,
-      `-r${RASTER_DPI}`,
-      `-sOutputFile=${join(outDir, 'page-%03d.png')}`,
-      pdfPath,
-    ]);
+    await execFileAsync(
+      'gs',
+      [
+        '-dNOSAFER',
+        '-dBATCH',
+        '-dNOPAUSE',
+        `-sDEVICE=pnggray`,
+        `-r${RASTER_DPI}`,
+        // Render one page past the cap, not the whole document — enough to
+        // detect an oversized PDF without paying for the pages we're about
+        // to reject anyway.
+        `-dLastPage=${MAX_PDF_PAGES + 1}`,
+        `-sOutputFile=${join(outDir, 'page-%03d.png')}`,
+        pdfPath,
+      ],
+      { timeout: JOB_TIMEOUT_MS, killSignal: 'SIGKILL' },
+    );
 
     const pageFiles = (await readdir(outDir))
       .filter((f) => f.startsWith('page-') && f.endsWith('.png'))
@@ -182,6 +232,12 @@ async function processPdf(
 
     if (pageFiles.length === 0) {
       throw new Error('Ghostscript produced no output pages — PDF may be corrupt or empty.');
+    }
+
+    if (pageFiles.length > MAX_PDF_PAGES) {
+      throw new Error(
+        `PDF exceeds the ${MAX_PDF_PAGES}-page processing limit`,
+      );
     }
 
     const coverages: number[] = [];
@@ -243,14 +299,11 @@ async function processOffice(
   const outDir = join(tmpdir(), 'printo-workers');
   await mkdir(outDir, { recursive: true });
 
-  await execFileAsync('libreoffice', [
-    '--headless',
-    '--convert-to',
-    'pdf',
-    '--outdir',
-    outDir,
-    officePath,
-  ]);
+  await execFileAsync(
+    'libreoffice',
+    ['--headless', '--convert-to', 'pdf', '--outdir', outDir, officePath],
+    { timeout: JOB_TIMEOUT_MS, killSignal: 'SIGKILL' },
+  );
 
   const baseName = basename(officePath, extname(officePath));
   const convertedPdf = join(outDir, `${baseName}.pdf`);
@@ -264,30 +317,42 @@ async function processOffice(
 
 // ── Main job processor ────────────────────────────────────────────────────────
 
-const processJob = async (job: Job<{ fileUrl: string; id: number }>) => {
-  const { fileUrl, id } = job.data;
+const processJob = async (
+  job: Job<{ fileKey?: string | null; fileUrl?: string | null; id: number }>,
+) => {
+  const { fileKey, fileUrl, id } = job.data;
   const pid = process.pid;
   const jobStart = Date.now();
 
   console.log('================================');
   console.log(`Worker PID: ${pid} | Job: ${job.id} | FileProcess: ${id}`);
-  console.log(`File URL: ${fileUrl}`);
+  // Log the object key, never a presigned URL — a signed URL in a log line is a
+  // bearer credential for the document.
+  console.log(`Object: ${fileKey ?? '(legacy URL)'}`);
 
-  const fileType = getFileType(fileUrl);
+  // Type is decided from the stored name, which no longer has query-string noise
+  // in it now that the key rather than a URL is the reference.
+  const nameForType = fileKey ?? fileUrl ?? '';
+  const fileType = getFileType(nameForType);
   console.log(`Detected file type: ${fileType}`);
 
   if (fileType === 'unknown') {
-    throw new Error(`Unsupported file type for URL: ${fileUrl}`);
+    throw new Error(`Unsupported file type for object: ${nameForType}`);
   }
 
+  const cleanName = nameForType.split('?')[0];
   const extMap = {
     pdf: '.pdf',
-    image: extname(fileUrl.split('?')[0]) || '.img',
-    office: extname(fileUrl.split('?')[0]),
+    image: extname(cleanName) || '.img',
+    office: extname(cleanName),
   };
 
   console.log('Downloading file…');
-  const { tmpPath, fileSizeBytes } = await downloadToTemp(fileUrl, extMap[fileType] || '.bin');
+  const buffer = await fetchJobBytes({ fileKey, fileUrl });
+  const { tmpPath, fileSizeBytes } = await writeToTemp(
+    buffer,
+    extMap[fileType] || '.bin',
+  );
   console.log(`Downloaded: ${tmpPath} (${(fileSizeBytes / 1024).toFixed(1)} KB)`);
   console.log(`Time estimate: ${estimateProcessingTime(fileType, fileSizeBytes)}`);
 

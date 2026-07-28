@@ -7,6 +7,7 @@ import {
   Param,
   Delete,
   UseGuards,
+  ParseIntPipe,
 } from '@nestjs/common';
 import { PrinterService } from './printer.service';
 import { CreatePrinterDto } from './dto/create-printer.dto';
@@ -59,8 +60,8 @@ export class PrinterController {
   @ApiOperation({ summary: 'Get a printer by ID' })
   @ApiResponse({ status: 200, description: 'The printer details.' })
   @ApiResponse({ status: 404, description: 'Printer not found.' })
-  findOne(@Param('id') id: string) {
-    return this.printerService.findOne(+id);
+  findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.printerService.findOne(id);
   }
 
   @Patch(':id')
@@ -71,8 +72,8 @@ export class PrinterController {
     description: 'The printer has been successfully updated.',
   })
   @ApiResponse({ status: 404, description: 'Printer not found.' })
-  update(@Param('id') id: string, @Body() updatePrinterDto: UpdatePrinterDto) {
-    return this.printerService.update(+id, updatePrinterDto);
+  update(@Param('id', ParseIntPipe) id: number, @Body() updatePrinterDto: UpdatePrinterDto) {
+    return this.printerService.update(id, updatePrinterDto);
   }
 
   @Delete(':id')
@@ -83,7 +84,7 @@ export class PrinterController {
     description: 'The printer has been successfully deleted.',
   })
   @ApiResponse({ status: 404, description: 'Printer not found.' })
-  remove(@Param('id') id: string) {
-    return this.printerService.remove(+id);
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.printerService.remove(id);
   }
 }

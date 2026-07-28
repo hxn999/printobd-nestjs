@@ -25,12 +25,17 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // #26: progressive lockout after repeated failed logins.
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+
   roles               UserRole[]
   connectedPrinter    Printer? // OneToOne: related_name="connected_printers"
   printOrders         PrintOrder[]
   paymentTransactions PaymentTransaction[]
   refreshTokens       RefreshToken[]
   passwordResetTokens PasswordResetToken[]
+  fileProcesses       FileProcess[]
 }
 
 model RefreshToken {
@@ -141,7 +146,7 @@ model PrintOrder {
   anonId    String? // UUID stored as String
   printerId Int
   name      String
-  status    PrintOrderStatus @default(RECEIVED)
+  status    PrintOrderStatus @default(AWAITING_PAYMENT)
   platformFee Int            @default(1)
   createdAt DateTime         @default(now())
 
@@ -172,18 +177,38 @@ model Print {
 }
 
 model FileProcess {
-  id             Int               @id @default(autoincrement())
-  anonId         String?           
-  jobId          String            @unique
-  fileUrl        String
-  inkCoveragePct Float[]            @default([11])
-  totalPages     Int              @default(1)
+  id Int @id @default(autoincrement())
+
+  // Exactly one of these identifies the owner: `userId` for an authenticated
+  // upload, `anonId` for a guest one. Every read/write path filters on the
+  // caller's own identity — without this column an authenticated upload had no
+  // owner at all and the whole table was readable by anyone.
+  userId Int?
+  anonId String?
+
+  jobId String @unique
+
+  // `fileKey` is the authoritative reference: the R2 object key. Downloads are
+  // always short-lived presigned URLs derived from it at request time.
+  //
+  // `fileUrl` is legacy — it held a permanent, publicly readable URL. Nullable
+  // and no longer written for new uploads; kept only so rows created before
+  // 20260728020000 stay downloadable.
+  fileKey        String?
+  fileUrl        String?
+  fileName       String? // display name; never used to build the R2 object key
+  inkCoveragePct Float[]           @default([11])
+  totalPages     Int               @default(1)
   status         FileProcessStatus @default(PROCESSING)
 
+  user  User?  @relation(fields: [userId], references: [id], onDelete: Cascade)
   print Print?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([anonId])
 }
 
 
@@ -237,6 +262,11 @@ model PaymentTransaction {
 // ============================================================
 
 enum PrintOrderStatus {
+  // Created state. An order is unfulfillable until a *verified* payment moves it
+  // to RECEIVED — see PaymentsService.validateAndFinalize, the only writer of
+  // that transition. Previously orders were created as RECEIVED, so a client
+  // that simply ignored `gateway_page_url` got a fulfillable order for free.
+  AWAITING_PAYMENT
   RECEIVED
   PRINTED
   SENT

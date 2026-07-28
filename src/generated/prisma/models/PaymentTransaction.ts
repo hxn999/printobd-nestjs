@@ -916,10 +916,6 @@ export type EnumPaymentStatusFieldUpdateOperationsInput = {
   set?: $Enums.PaymentStatus
 }
 
-export type NullableDateTimeFieldUpdateOperationsInput = {
-  set?: Date | string | null
-}
-
 export type PaymentTransactionCreateWithoutUserInput = {
   kind: $Enums.PaymentKind
   gateway?: string

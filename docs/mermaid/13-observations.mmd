@@ -1,0 +1,28 @@
+%% PrintoBD — 13. Observations read off the code as-is
+flowchart TD
+    ROOT["Observations<br/>(read off the code as-is)"]
+
+    ROOT --> SEC["Security gaps"]
+    ROOT --> DEAD["Dead / inert code"]
+    ROOT --> MODEL["Modelling quirks"]
+    ROOT --> CFG["Config drift"]
+
+    SEC --> S1["Unguarded surfaces:<br/>GET /print-order, GET /print-order/:id,<br/>GET /print-order/my-prints?anonId=<br/>and every /file-process route<br/>any caller can enumerate all orders and file records"]
+    SEC --> S2["CSRF is off:<br/>doubleCsrf imported, wiring commented out in main.ts,<br/>while auth runs on cookies"]
+    SEC --> S3["Upload filter not applied:<br/>multerConfig is never passed to FileInterceptor('file'),<br/>so neither the type filter nor the 5 MB limit is enforced"]
+
+    DEAD --> D1["PrintService is scaffolding:<br/>print.service.ts still returns Nest CLI placeholders;<br/>Print rows are only written nested in PrintOrderService.create"]
+    DEAD --> D2["Rate-card tiers are inert:<br/>every coverage tier holds the same value per colour mode"]
+    DEAD --> D3["Mail is disconnected:<br/>MailModule commented out of AuthModule and SMTP_* dropped<br/>from validateEnv, so forgot-password mints a token it never delivers"]
+
+    MODEL --> M1["Payment is not order state:<br/>on SUCCESS the order is set to RECEIVED — the value it already had —<br/>so paid-ness lives only in payments.some(status = SUCCESS)"]
+    MODEL --> M2["PrintOrder transitions unenforced:<br/>updateStatuses writes whatever the DTO carries<br/>after checking printer ownership"]
+    MODEL --> M3["Hardcoded customer info:<br/>PrintOrderService.create sends customer@printobd.com /<br/>01700000000 / Dhaka to the gateway instead of real user data"]
+
+    CFG --> C1["Port is hardcoded:<br/>main.ts listens on 3005 literally,<br/>though BACKEND_PORT is validated as optional"]
+    CFG --> C2["Upload filter vs worker capability:<br/>multerConfig allows jpg/jpeg/png/pdf at 5 MB,<br/>the worker also handles webp/tiff/bmp/gif and the Office set"]
+
+    classDef sev fill:#fbeaea,stroke:#b3524f
+    classDef warn fill:#fbf3e4,stroke:#b3893f
+    class S1,S2,S3 sev
+    class D3,M1,M2,M3 warn

@@ -1,0 +1,21 @@
+-- Supersedes 20260714000000_aamarpay_default_gateway, which was committed with the
+-- wrong table name: it targets "PaymentTransaction", but the model carries
+-- @@map("payment_transaction") and the table has been snake_case since it was
+-- created in 20260315185456_init. That statement can never have succeeded, so the
+-- gateway default was never actually set in any environment.
+--
+-- The broken file is deliberately left byte-identical to what was committed, so its
+-- checksum still matches the _prisma_migrations row in every database that already
+-- recorded it (Prisma records a row with a checksum even for a migration that
+-- failed mid-apply). Editing it in place is what breaks `prisma migrate deploy`.
+--
+-- ONE-TIME OPERATIONAL STEP, per environment, before the next deploy:
+--   npx prisma migrate status
+--   # if 20260714000000_aamarpay_default_gateway shows as failed or pending:
+--   npx prisma migrate resolve --applied 20260714000000_aamarpay_default_gateway
+-- `--applied` marks it done WITHOUT executing its invalid SQL; this migration then
+-- performs the change it was supposed to make. Safe because the broken statement
+-- had no effect to preserve.
+
+-- AlterTable
+ALTER TABLE "payment_transaction" ALTER COLUMN "gateway" SET DEFAULT 'AAMARPAY';
