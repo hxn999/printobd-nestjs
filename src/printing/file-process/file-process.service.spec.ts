@@ -3,6 +3,7 @@ import {
   BadRequestException,
   ForbiddenException,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bullmq';
 import { FileProcessService } from './file-process.service';
@@ -217,12 +218,16 @@ describe('FileProcessService (ownership scoping)', () => {
     expect(prisma.fileProcess.create).not.toHaveBeenCalled();
   });
 
-  it('rejects a missing file instead of throwing on file.originalname', async () => {
+  it('rejects a missing file with a 400, not a 500 on file.originalname', async () => {
+    // A missing `file` part is a malformed request, not an absent resource. This
+    // used to dereference `file.originalname` and surface as a 500 (#3).
     await expect(
       service.create(undefined as unknown as Express.Multer.File, {
         userId: 42,
       }),
-    ).rejects.toThrow(NotFoundException);
+    ).rejects.toThrow(BadRequestException);
+    expect(r2.uploadFile).not.toHaveBeenCalled();
+    expect(prisma.fileProcess.create).not.toHaveBeenCalled();
   });
 
   it('clamps an absurd page size instead of dumping the table', async () => {
@@ -231,6 +236,186 @@ describe('FileProcessService (ownership scoping)', () => {
     expect(prisma.fileProcess.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ take: 100 }),
     );
+  });
+
+  // ── Tier 5: hostile filenames, seen from the service ─────────────────────────
+  // The parsing rules themselves are covered exhaustively in
+  // upload-validation.spec.ts. What only this level can show is that the rules
+  // are actually *wired* into create() — and on which side of the R2 PUT.
+
+  describe('hostile originalname', () => {
+    const pdf = () => Buffer.from('%PDF-1.7\ncontent');
+
+    const upload = (originalname: string, buffer = pdf()) =>
+      service.create({ originalname, buffer } as Express.Multer.File, {
+        userId: 42,
+      });
+
+    it.each([
+      ['traversal', '../../etc/passwd.pdf'],
+      ['absolute-looking path', '/etc/cron.d/evil.pdf'],
+      ['windows separators', String.raw`..\..\windows\system32\a.pdf`],
+      ['a newline that could forge a log line', 'a\nb.pdf'],
+      ['a carriage return', 'a\rb.pdf'],
+      ['a NUL byte', 'a\u0000b.pdf'],
+      ['a bidi override disguising the extension', 'invoice\u202Egnp.pdf'],
+      ['300 characters', `${'a'.repeat(296)}.pdf`],
+      ['a double extension whose final part is allowed', 'payload.exe.pdf'],
+      ['uppercase', 'X.PDF'],
+      ['mixed case', 'Report.PdF'],
+    ])('accepts %s but never lets it reach the object key', async (_l, name) => {
+      await expect(upload(name)).resolves.toMatchObject({ id: 1 });
+
+      const key = r2.uploadFile.mock.calls[0][1] as string;
+      // Only a server-generated UUID and the allowlisted extension.
+      expect(key).toMatch(
+        /^uploads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/,
+      );
+
+      const stored = prisma.fileProcess.create.mock.calls[0][0].data
+        .fileName as string;
+      expect(stored).not.toMatch(/[\\/\u0000-\u001f\u202a-\u202e]/);
+      expect(stored.length).toBeLessThanOrEqual(200);
+    });
+
+    it.each([
+      ['a double extension ending in .exe', 'invoice.pdf.exe'],
+      ['no extension at all', 'invoice'],
+      ['a trailing dot', 'invoice.'],
+      ['svg, which is script-bearing', 'diagram.svg'],
+      ['a zip', 'bundle.zip'],
+      ['a shell script', 'run.sh'],
+      ['an extension smuggled before a NUL', 'invoice.pdf\u0000.exe'],
+    ])('refuses %s before spending an R2 PUT', async (_l, name) => {
+      await expect(upload(name)).rejects.toThrow(BadRequestException);
+      expect(r2.uploadFile).not.toHaveBeenCalled();
+      expect(prisma.fileProcess.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['ELF', Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x02])],
+      ['a Windows PE', Buffer.from([0x4d, 0x5a, 0x90, 0x00])],
+      ['plain text', Buffer.from('just some text')],
+      ['an empty buffer', Buffer.alloc(0)],
+      ['a buffer shorter than the signature', Buffer.from([0x25, 0x50])],
+      ['%PDF at the wrong offset', Buffer.concat([Buffer.from('AA'), pdf()])],
+    ])('refuses %s named .pdf, before the upload', async (_l, buffer) => {
+      await expect(upload('invoice.pdf', buffer)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(r2.uploadFile).not.toHaveBeenCalled();
+      expect(prisma.fileProcess.create).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * Tier 5's durability half. Every failure between "accepted" and "queued" must
+   * leave either no row or a row a client can see is dead — never one parked in
+   * PROCESSING forever, which is indistinguishable from a job still running.
+   */
+  describe('failure between accept and enqueue', () => {
+    let queue: { add: jest.Mock };
+
+    beforeEach(async () => {
+      queue = { add: jest.fn().mockResolvedValue({ id: 'job-1' }) };
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [
+          FileProcessService,
+          { provide: PrismaService, useValue: prisma },
+          { provide: R2Service, useValue: r2 },
+          { provide: getQueueToken('file-process'), useValue: queue },
+        ],
+      }).compile();
+      service = module.get(FileProcessService);
+    });
+
+    it('writes no row when the R2 upload fails', async () => {
+      r2.uploadFile.mockRejectedValue(new Error('R2 unreachable'));
+
+      await expect(service.create(file, { userId: 42 })).rejects.toThrow(
+        'R2 unreachable',
+      );
+      // No row at all — nothing to leave stranded in PROCESSING.
+      expect(prisma.fileProcess.create).not.toHaveBeenCalled();
+      expect(queue.add).not.toHaveBeenCalled();
+    });
+
+    it('marks the row FAILED and returns a retryable error when the enqueue fails', async () => {
+      queue.add.mockRejectedValue(new Error('Redis down'));
+
+      await expect(service.create(file, { userId: 42 })).rejects.toThrow(
+        ServiceUnavailableException,
+      );
+
+      expect(prisma.fileProcess.update).toHaveBeenCalledWith({
+        where: { id: 1 },
+        data: { status: 'FAILED' },
+      });
+    });
+
+    it('still surfaces 503 if even the FAILED write cannot land', async () => {
+      // The client must not get a 2xx for a job that will never run, and must not
+      // get the DB error either — the queue failure is the retryable one.
+      queue.add.mockRejectedValue(new Error('Redis down'));
+      prisma.fileProcess.update.mockRejectedValue(new Error('DB gone'));
+
+      await expect(service.create(file, { userId: 42 })).rejects.toThrow(
+        ServiceUnavailableException,
+      );
+    });
+
+    it('enqueues the object key and the row id, and nothing else', async () => {
+      await service.create(file, { userId: 42 });
+
+      expect(queue.add).toHaveBeenCalledWith('process-file', {
+        fileKey: 'uploads/uuid-a.pdf',
+        id: 1,
+      });
+    });
+  });
+
+  /**
+   * #37's per-owner cap. The route throttle (#13) bounds requests per IP; this
+   * bounds jobs per identity however many IPs a caller spreads them across.
+   */
+  describe('upload quota', () => {
+    it('counts only the caller’s own uploads in the last 24h', async () => {
+      const before = Date.now();
+      await service.create(file, { userId: 42 });
+      const where = prisma.fileProcess.count.mock.calls[0][0].where;
+
+      expect(where.userId).toBe(42);
+      expect(where.anonId).toBeNull();
+      const since = (where.createdAt.gte as Date).getTime();
+      expect(before - since).toBeGreaterThanOrEqual(24 * 60 * 60 * 1000);
+      expect(before - since).toBeLessThan(24 * 60 * 60 * 1000 + 5_000);
+    });
+
+    it('scopes the count to a guest’s unclaimed rows', async () => {
+      await service.create(file, { anonId: 'anon-abc' });
+
+      const where = prisma.fileProcess.count.mock.calls[0][0].where;
+      expect(where.userId).toBeNull();
+      expect(where.anonId).toBe('anon-abc');
+    });
+
+    it('refuses with 429 once the daily cap is reached, before touching R2', async () => {
+      prisma.fileProcess.count.mockResolvedValue(50);
+
+      await expect(service.create(file, { userId: 42 })).rejects.toMatchObject({
+        status: 429,
+      });
+      expect(r2.uploadFile).not.toHaveBeenCalled();
+      expect(prisma.fileProcess.create).not.toHaveBeenCalled();
+    });
+
+    it('still accepts the upload one below the cap', async () => {
+      prisma.fileProcess.count.mockResolvedValue(49);
+
+      await expect(service.create(file, { userId: 42 })).resolves.toMatchObject({
+        id: 1,
+      });
+    });
   });
 });
 

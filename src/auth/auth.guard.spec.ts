@@ -67,4 +67,152 @@ describe('AuthGuard', () => {
       guard.canActivate(contextWith({ cookies: { accessToken: 'bad' } })),
     ).rejects.toThrow(UnauthorizedException);
   });
+
+  it('reads the token from the cookie only, never from a header a proxy might forward', async () => {
+    reflector.getAllAndOverride.mockReturnValue(false);
+
+    await expect(
+      guard.canActivate(
+        contextWith({
+          cookies: {},
+          headers: { authorization: 'Bearer forged' },
+        }),
+      ),
+    ).rejects.toThrow(UnauthorizedException);
+    expect(jwtService.verifyAsync).not.toHaveBeenCalled();
+  });
+
+  it('rejects a request with no cookies object at all', async () => {
+    reflector.getAllAndOverride.mockReturnValue(false);
+
+    // `request.cookies` is undefined until cookieParser runs; the guard must
+    // not throw a TypeError (a 500) on a request that simply has no session.
+    await expect(guard.canActivate(contextWith({}))).rejects.toThrow(
+      UnauthorizedException,
+    );
+  });
+
+  // The cases above stub verifyAsync, which proves the guard's control flow
+  // but says nothing about whether the *verification* is real. These run the
+  // actual JwtService, so a token that is merely well-formed is not enough.
+  describe('against a real JwtService', () => {
+    const SECRET = 'a'.repeat(40);
+    let realGuard: AuthGuard;
+    let real: JwtService;
+
+    const b64 = (value: object) =>
+      Buffer.from(JSON.stringify(value))
+        .toString('base64')
+        .replace(/=/g, '')
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_');
+
+    beforeEach(() => {
+      real = new JwtService({
+        secret: SECRET,
+        signOptions: { expiresIn: '15m' },
+      });
+      reflector.getAllAndOverride.mockReturnValue(false);
+      realGuard = new AuthGuard(real, reflector as unknown as Reflector);
+    });
+
+    it('accepts a token this service signed and attaches its payload', async () => {
+      const token = await real.signAsync({ id: 7, permissions: ['US_R'] });
+      const request: Record<string, unknown> = {
+        cookies: { accessToken: token },
+      };
+
+      await expect(realGuard.canActivate(contextWith(request))).resolves.toBe(
+        true,
+      );
+      expect(request.user).toEqual(
+        expect.objectContaining({ id: 7, permissions: ['US_R'] }),
+      );
+    });
+
+    // The classic JWT bypass: strip the signature and claim the token needs
+    // none. Anyone could then mint themselves any id and any permission set.
+    it('rejects an alg:none token carrying an admin payload', async () => {
+      const token = `${b64({ alg: 'none', typ: 'JWT' })}.${b64({
+        id: 1,
+        permissions: ['US_RW'],
+      })}.`;
+
+      await expect(
+        realGuard.canActivate(contextWith({ cookies: { accessToken: token } })),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('rejects a token whose signature was simply removed', async () => {
+      const signed = await real.signAsync({ id: 1, permissions: ['US_RW'] });
+      const [header, payload] = signed.split('.');
+
+      await expect(
+        realGuard.canActivate(
+          contextWith({ cookies: { accessToken: `${header}.${payload}.` } }),
+        ),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('rejects a token signed with a different secret', async () => {
+      const other = new JwtService({ secret: 'b'.repeat(40) });
+      const token = await other.signAsync({ id: 1, permissions: ['US_RW'] });
+
+      await expect(
+        realGuard.canActivate(contextWith({ cookies: { accessToken: token } })),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('rejects a token whose payload was edited after signing', async () => {
+      const signed = await real.signAsync({ id: 7, permissions: [] });
+      const [header, , signature] = signed.split('.');
+      const tampered = `${header}.${b64({
+        id: 7,
+        permissions: ['US_RW'],
+      })}.${signature}`;
+
+      await expect(
+        realGuard.canActivate(
+          contextWith({ cookies: { accessToken: tampered } }),
+        ),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('rejects an expired token', async () => {
+      const token = await real.signAsync(
+        { id: 7, permissions: [] },
+        { expiresIn: '-1s' },
+      );
+
+      await expect(
+        realGuard.canActivate(contextWith({ cookies: { accessToken: token } })),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it.each([
+      ['not a jwt at all', 'garbage'],
+      ['two segments', 'a.b'],
+      ['empty string', ''],
+      ['only dots', '..'],
+    ])('rejects a %s cookie value', async (_label, token) => {
+      await expect(
+        realGuard.canActivate(contextWith({ cookies: { accessToken: token } })),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    // @Public() short-circuits before verification, so a garbage token on a
+    // public route must be ignored rather than turned into a 401 — otherwise
+    // one stale cookie locks a user out of every public page.
+    it('lets a garbage token through on a @Public() route without attaching a user', async () => {
+      reflector.getAllAndOverride.mockReturnValue(true);
+      const request: Record<string, unknown> = {
+        cookies: { accessToken: 'garbage' },
+      };
+
+      await expect(realGuard.canActivate(contextWith(request))).resolves.toBe(
+        true,
+      );
+      expect(request.user).toBeUndefined();
+    });
+  });
 });

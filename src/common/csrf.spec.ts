@@ -77,11 +77,18 @@ describe('csrf', () => {
     expect(next).toHaveBeenCalledWith();
   });
 
+  // These carry the global prefix (#36) because `req.path` does. They were
+  // written without it, and passed, while every real aamarPay callback was
+  // being rejected as `invalid csrf token` — the exemption list and the test
+  // agreed with each other and neither agreed with the router. The literal
+  // '/api/...' below is deliberate: deriving it from withApiPrefix() would
+  // restore exactly that circularity. test/smoke.e2e-spec.ts pins it against
+  // a running container, which is the check that cannot be fooled this way.
   it.each([
-    '/payments/success',
-    '/payments/fail',
-    '/payments/cancel',
-    '/payments/ipn',
+    '/api/payments/success',
+    '/api/payments/fail',
+    '/api/payments/cancel',
+    '/api/payments/ipn',
   ])('exempts the gateway callback route %s from CSRF checks', (path) => {
     const req = makeReq({ path });
     const next = jest.fn();
@@ -90,10 +97,23 @@ describe('csrf', () => {
     expect(next).toHaveBeenCalledWith();
   });
 
+  it.each([
+    '/payments/success',
+    '/payments/fail',
+    '/payments/cancel',
+    '/payments/ipn',
+  ])('does not exempt the unprefixed %s, which is not a real route', (path) => {
+    const req = makeReq({ path });
+    const next = jest.fn();
+    doubleCsrfProtection(req, {} as any, next);
+
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ status: 403 }));
+  });
+
   it('does not exempt a route that merely starts with a similar path', () => {
-    // Guards against a future route like /payments/failsafe accidentally
-    // matching the /payments/fail prefix.
-    const req = makeReq({ path: '/payments/failsafe' });
+    // Guards against a future route like /api/payments/failsafe accidentally
+    // matching the /api/payments/fail prefix.
+    const req = makeReq({ path: '/api/payments/failsafe' });
     const next = jest.fn();
     doubleCsrfProtection(req, {} as any, next);
 

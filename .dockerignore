@@ -54,11 +54,11 @@ uploads
 # Docker
 # NOTE: prisma/ and public/images/ are deliberately NOT ignored — the builder
 # stage runs `prisma generate`, and the runtime stage serves public/images.
-Dockerfile*
-docker-compose*.yml
+docker/Dockerfile*
+docker/docker-compose*.yml
 .dockerignore
-deploy.ps1
-deploy.config.ps1
+deploy/deploy.ps1
+deploy/deploy.config.ps1
 
 # CI/CD
 .github

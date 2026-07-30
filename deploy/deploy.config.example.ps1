@@ -27,6 +27,12 @@ $REMOTE_DIR = '/home/ubuntu/printobd'
 # to make lint block a deploy the same way typecheck and unit tests already do.
 $STRICT_LINT = $false
 
+# `npm audit --audit-level=high` currently reports 50+ advisories, almost all
+# transitive through @nestjs/cli, prisma and the swc toolchain. It runs
+# report-only until that backlog is cleared (`npm audit fix`); flip this to
+# $true then, so a newly introduced high-severity dependency blocks a deploy.
+$STRICT_AUDIT = $false
+
 # ── Per-environment settings ──────────────────────────────────────────────────
 # API_HOST    → the Traefik Host() rule and the URL the deploy health-checks.
 # DIRECT_URL  → Neon UNPOOLED connection string. `prisma migrate deploy` must

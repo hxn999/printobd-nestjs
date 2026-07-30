@@ -88,14 +88,20 @@ export class AuthService {
       this.logger.log(`Login attempt for email: ${redactEmail(email)}`);
       const foundUser = await this.userService.findByEmail(email);
 
-      // #26: checked before the password compare so a locked account can't
-      // be used to keep grinding attempts, but still after nothing has
-      // revealed whether the email exists.
+      // #26: a locked account never reaches its real hash, so the lockout
+      // can't be ground through.
+      //
+      // The response is the *same* generic 401 as every other failure (#19).
+      // A distinct "temporarily locked" message was an enumeration oracle
+      // that needed no password at all: five junk attempts against an email,
+      // then a sixth — "locked" means the account exists, "invalid
+      // credentials" means it never did. The compare against the dummy hash
+      // keeps the latency equal too, so neither the body nor the clock
+      // distinguishes this path. The reason is recorded server-side only.
       if (foundUser?.lockedUntil && foundUser.lockedUntil > new Date()) {
         this.logger.warn(`Login blocked for locked user ID: ${foundUser.id}`);
-        throw new UnauthorizedException(
-          'Account temporarily locked due to too many failed attempts',
-        );
+        await bcrypt.compare(password, await this.dummyPasswordHash());
+        throw new UnauthorizedException('Invalid credentials');
       }
 
       // Always run a bcrypt compare, real hash or not, so "no such account"
@@ -116,7 +122,9 @@ export class AuthService {
       // used to probe whether an email exists (#19) — reaching this branch
       // already requires knowing the account's password.
       if (!foundUser.isActive) {
-        this.logger.warn(`Login blocked for deactivated user ID: ${foundUser.id}`);
+        this.logger.warn(
+          `Login blocked for deactivated user ID: ${foundUser.id}`,
+        );
         throw new UnauthorizedException('Account is deactivated');
       }
 
@@ -245,7 +253,14 @@ export class AuthService {
         .json({ message: 'Access token refreshed successfully' });
     } catch (err: any) {
       this.logger.warn(`Access token refresh failed: ${err.message}`);
-      throw new UnauthorizedException(err.message);
+      // Same rule as login's catch: a known auth failure already carries a
+      // safe message, anything else (a Prisma error, a JWT signing failure)
+      // does not — `UnauthorizedException(err.message)` handed the caller
+      // whatever the underlying layer said, which is the #28 leak wearing a
+      // 401. Deactivation keeps its own message; it is only reachable with a
+      // valid refresh token, so it reveals nothing to a stranger.
+      if (err instanceof HttpException) throw err;
+      throw new UnauthorizedException('Invalid refresh token');
     }
   }
 
@@ -308,7 +323,10 @@ export class AuthService {
       this.logger.warn(
         `Forgot password: User not found for email: ${redactEmail(email)}`,
       );
-      return { message: 'If this email is registered, a password reset link has been sent.' };
+      return {
+        message:
+          'If this email is registered, a password reset link has been sent.',
+      };
     }
 
     const token = crypto.randomBytes(32).toString('hex');
@@ -335,12 +353,15 @@ export class AuthService {
       `Password reset email NOT sent (SMTP disconnected): ${user.email}`,
     );
 
-    return { message: 'If this email is registered, a password reset link has been sent.' };
+    return {
+      message:
+        'If this email is registered, a password reset link has been sent.',
+    };
   }
 
   async resetPassword(token: string, newPassword: string): Promise<any> {
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-    
+
     const resetToken = await this.prisma.passwordResetToken.findFirst({
       where: {
         tokenHash,
@@ -356,7 +377,10 @@ export class AuthService {
     }
 
     const newHashedPassword = await bcrypt.hash(newPassword, 10);
-    await this.userService.setPasswordHash(resetToken.userId, newHashedPassword);
+    await this.userService.setPasswordHash(
+      resetToken.userId,
+      newHashedPassword,
+    );
 
     await this.prisma.passwordResetToken.deleteMany({
       where: { userId: resetToken.userId },
@@ -366,7 +390,9 @@ export class AuthService {
     // should be the only one left with a working session.
     await this.refreshTokenService.revokeAllForUser(resetToken.userId);
 
-    this.logger.log(`Password successfully reset for user ID: ${resetToken.userId}`);
+    this.logger.log(
+      `Password successfully reset for user ID: ${resetToken.userId}`,
+    );
     return { message: 'Password has been successfully reset' };
   }
 }

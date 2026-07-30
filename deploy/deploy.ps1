@@ -36,9 +36,9 @@
   tests, pushes and migrations are all skipped.
 
 .EXAMPLE
-  .\deploy.ps1 -Env dev
-  .\deploy.ps1 -Env prod -DryRun
-  .\deploy.ps1 -Env prod -Rollback
+  .\deploy\deploy.ps1 -Env dev
+  .\deploy\deploy.ps1 -Env prod -DryRun
+  .\deploy\deploy.ps1 -Env prod -Rollback
 #>
 
 [CmdletBinding()]
@@ -55,7 +55,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$ScriptDir = $PSScriptRoot
+$RepoRoot = Split-Path -Parent $ScriptDir
 Set-Location $RepoRoot
 
 # ── Output helpers ────────────────────────────────────────────────────────────
@@ -148,7 +149,7 @@ Write-Stage 'Preflight'
 
 if ($DryRun) { Write-Warn2 'DRY RUN - no image, registry, database or host will be touched.' }
 
-$configPath = Join-Path $RepoRoot 'deploy.config.ps1'
+$configPath = Join-Path $ScriptDir 'deploy.config.ps1'
 if (-not (Test-Path $configPath)) {
   Fail 'deploy.config.ps1 not found. Copy deploy.config.example.ps1 to deploy.config.ps1 and fill it in.'
 }
@@ -330,8 +331,33 @@ else {
   # These two are hard gates and are expected to stay green.
   Invoke-Step -Exe 'npm' -Arguments @('run', 'typecheck') -ErrorMessage 'TypeScript reported errors.'
   Write-Ok 'typecheck'
-  Invoke-Step -Exe 'npm' -Arguments @('test', '--', '--silent') -ErrorMessage 'Unit tests failed.'
-  Write-Ok 'unit tests'
+  # Runs with --coverage so the ratcheted thresholds in package.json
+  # (docs/hardening-plan.md, Tier 6) gate the deploy: 90% on src/payments,
+  # 95% on src/lib/cost.ts and the env validator, and a floor under
+  # src/auth that is raised as the Tier 2 gaps close. Note jest applies
+  # "global" only to files NOT matched by a path threshold, which is why
+  # that number is the low one.
+  Invoke-Step -Exe 'npm' -Arguments @('run', 'test:cov', '--', '--silent') -ErrorMessage 'Unit tests failed or coverage dropped below the threshold in package.json.'
+  Write-Ok 'unit tests + coverage thresholds'
+
+  # Dependency advisories (docs/hardening-plan.md #38). Report-only for the
+  # same reason as lint below-the-line: `npm audit --audit-level=high`
+  # currently reports 50+ findings, almost all transitive through @nestjs/cli,
+  # prisma and the swc toolchain, and a hard gate on day one just trains
+  # everyone to pass -SkipTests. Clear the backlog with `npm audit fix`, then
+  # set $STRICT_AUDIT = $true in deploy.config.ps1 to enforce.
+  $strictAudit = $false
+  if (Test-Path 'Variable:\STRICT_AUDIT') { $strictAudit = [bool](Get-Variable -Name 'STRICT_AUDIT' -ValueOnly) }
+
+  if ($strictAudit) {
+    Invoke-Step -Exe 'npm' -Arguments @('audit', '--audit-level=high') -ErrorMessage 'npm audit reported high-severity advisories.'
+    Write-Ok 'npm audit (enforced)'
+  }
+  else {
+    Invoke-Step -Exe 'npm' -Arguments @('audit', '--audit-level=high') -AllowFailure
+    if ($LASTEXITCODE -ne 0) { Write-Warn2 'npm audit reported high-severity advisories (not blocking - see $STRICT_AUDIT in deploy.config.ps1)' }
+    else { Write-Ok 'npm audit' }
+  }
 
   # Secret scan (docs/hardening-plan.md #38 — `ec2/` shipped real host
   # credentials before being untracked; they're still in git history, and
@@ -398,7 +424,7 @@ Invoke-Step -Exe 'docker' -Arguments @('pull', '--quiet', "${WorkerImage}:$Lates
 # cache and stage 4 would run the PREVIOUS image. It is harmless on the plain
 # `docker` driver.
 Invoke-Step -Exe 'docker' -Arguments @(
-  'build', '-f', 'Dockerfile',
+  'build', '-f', 'docker/Dockerfile',
   '--load',
   '--build-arg', 'BUILDKIT_INLINE_CACHE=1',
   '--cache-from', "${ApiImage}:$LatestTag",
@@ -409,7 +435,7 @@ Invoke-Step -Exe 'docker' -Arguments @(
 Write-Ok "${ApiImage}:$Tag"
 
 Invoke-Step -Exe 'docker' -Arguments @(
-  'build', '-f', 'Dockerfile.worker',
+  'build', '-f', 'docker/Dockerfile.worker',
   '--load',
   '--build-arg', 'BUILDKIT_INLINE_CACHE=1',
   '--cache-from', "${WorkerImage}:$LatestTag",
@@ -425,7 +451,7 @@ Write-Ok "${WorkerImage}:$Tag"
 
 Write-Stage 'Container test - real images, throwaway Postgres + Redis'
 
-$TestFile = @('-f', 'docker-compose.test.yml')
+$TestFile = @('-f', 'docker/docker-compose.test.yml', '--project-directory', '.')
 $TestDbUrl = 'postgresql://printobd:printobd@localhost:5433/printobd_test'
 
 function Stop-TestStack {
@@ -491,6 +517,24 @@ else {
     # database every run, this also proves the full migration history still
     # applies cleanly before stage 6 touches Neon.
     $env:DATABASE_URL = $TestDbUrl
+
+    # docs/hardening-plan.md #39. 20260714000000_aamarpay_default_gateway was
+    # committed against "PaymentTransaction" while the table is snake_case, so
+    # its SQL can never succeed on ANY database. It is superseded by
+    # 20260728000000, and deliberately left byte-identical so its checksum still
+    # matches the rows already recorded in real environments (see that file's
+    # header). The consequence for THIS stage is that the throwaway database is
+    # empty every run, so the broken statement is re-attempted every run and
+    # takes the whole gate down with it.
+    #
+    # `resolve --applied` records it WITHOUT executing its SQL — the same
+    # one-time step each real environment needs. It must run BEFORE deploy:
+    # once deploy has tried and failed, Prisma refuses everything with P3009
+    # and the migration can only be un-stuck by hand.
+    Invoke-Step -Exe 'npx' -Arguments @('prisma', 'migrate', 'resolve', '--applied', '20260714000000_aamarpay_default_gateway') `
+      -ErrorMessage 'Could not pre-resolve the superseded aamarpay migration (#39). See prisma/migrations/20260728000000_fix_payment_transaction_gateway_default/migration.sql.'
+    Write-Ok 'pre-resolved 20260714000000 (superseded, invalid SQL)'
+
     Invoke-Step -Exe 'npx' -Arguments @('prisma', 'migrate', 'deploy') `
       -ErrorMessage 'Migrations failed against the throwaway database.'
     Write-Ok 'prisma migrate deploy (from empty)'
@@ -604,8 +648,8 @@ Write-Info '.env.dev / .env.prod on the host are never read or overwritten.'
 
 Invoke-Step -Exe 'ssh' -Arguments ($SshArgs + @("mkdir -p $REMOTE_DIR"))
 Invoke-Step -Exe 'scp' -Arguments ($ScpArgs + @(
-    'docker-compose.app.yml',
-    'docker-compose.edge.yml',
+    'docker/docker-compose.app.yml',
+    'docker/docker-compose.edge.yml',
     "${EC2_USER}@${EC2_HOST}:$REMOTE_DIR/"
   )) -ErrorMessage 'Failed to copy the compose files to the host.'
 Write-Ok "docker-compose.app.yml + docker-compose.edge.yml -> $REMOTE_DIR"

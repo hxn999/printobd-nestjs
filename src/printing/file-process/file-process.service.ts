@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   HttpException,
   HttpStatus,
@@ -73,8 +74,11 @@ export class FileProcessService {
   }
 
   async create(file: Express.Multer.File, owner: OwnerContext) {
+    // 400, not 404: the request itself is malformed (no `file` part), which is
+    // nothing to do with a resource being absent. Before #3 this threw on
+    // `file.originalname` and surfaced as a 500.
     if (!file) {
-      throw new NotFoundException('No file was uploaded under field "file"');
+      throw new BadRequestException('No file was uploaded under field "file"');
     }
     // Refuse an ownerless upload outright, before spending an R2 PUT on it — an
     // unowned row is unreachable by every query below and just burns storage.

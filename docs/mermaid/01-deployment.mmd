@@ -1,6 +1,6 @@
 %% PrintoBD — 1. Deployment / Infrastructure Architecture
 %% Source: docs/architecture.md — paste into https://mermaid.live
-%% Isolation model: docker-compose.app.yml is a single parameterized stack
+%% Isolation model: docker/docker-compose.app.yml is a single parameterized stack
 %% deployed twice under different compose project names (printobd-dev,
 %% printobd-prod). The project name namespaces container names, the 'internal'
 %% network and the redis_data volume — dev and prod share only the host kernel

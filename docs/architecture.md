@@ -71,7 +71,7 @@ graph TB
     class AAMARPAY,R2,NEONDEV,NEONPROD ext
 ```
 
-**Isolation model.** `docker-compose.app.yml` is a single parameterized stack
+**Isolation model.** `docker/docker-compose.app.yml` is a single parameterized stack
 deployed twice under different compose project names (`printobd-dev`,
 `printobd-prod`). The project name namespaces container names, the `internal`
 network and the `redis_data` volume — dev and prod share only the host kernel
@@ -725,7 +725,7 @@ flowchart LR
     DEV["Developer<br/>deploy-dev.bat / deploy-prod.bat"] --> PS["deploy.ps1 -Env dev|prod"]
     PS --> BUILD["docker build<br/>Dockerfile → printo:{env}-{sha}<br/>Dockerfile.worker → worker:{env}-{sha}"]
     BUILD --> PUSH["docker push → Docker Hub"]
-    PUSH --> SCP["scp docker-compose.app.yml → EC2"]
+    PUSH --> SCP["scp docker/docker-compose.app.yml → EC2"]
     SCP --> UP["STACK=env IMAGE_TAG=… API_HOST=…<br/>docker compose -p printobd-{env} up -d"]
     UP --> MIG["prisma migrate deploy"]
     MIG --> HC{"GET /health<br/>database + redis"}

@@ -33,7 +33,16 @@ export class RefreshTokenService {
     const [idStr, raw] = cookieValue.split('.');
     if (!idStr || !raw)
       throw new UnauthorizedException('Malformed refresh token');
-    const id = parseInt(idStr, 10);
+
+    // Digits only, same gate as revokeByCookieValue. `parseInt('abc')` is
+    // NaN, and `findUnique({ where: { id: NaN } })` reaches Prisma as an
+    // invalid argument — a 500 out of a malformed *cookie*, which is
+    // attacker-controlled input, where a 401 is the answer.
+    if (!/^\d+$/.test(idStr))
+      throw new UnauthorizedException('Malformed refresh token');
+    const id = Number.parseInt(idStr, 10);
+    if (!Number.isSafeInteger(id))
+      throw new UnauthorizedException('Malformed refresh token');
 
     const record = await this.prisma.refreshToken.findUnique({ where: { id } });
     if (!record || record.revoked)
@@ -43,13 +52,27 @@ export class RefreshTokenService {
 
     const match = await bcrypt.compare(raw, record.tokenHash);
     if (!match) {
-      // Possible token reuse — revoke all for user
+      // Possible token reuse — revoke all for user.
+      // An UnauthorizedException, not a bare Error: any caller other than
+      // AuthService.refreshAccessToken (which rewraps) would have turned a
+      // forged cookie into a 500.
       await this.revokeAllForUser(record.userId);
-      throw new Error('Possible token reuse detected');
+      throw new UnauthorizedException('Possible token reuse detected');
     }
 
-    // rotate: delete old, issue new
-    await this.prisma.refreshToken.delete({ where: { id } });
+    // Rotate: consume the old row, then issue a new one.
+    //
+    // `deleteMany` + a count check rather than `delete`, because two
+    // refreshes racing on the same cookie both reach here: `delete` made the
+    // loser throw P2025 (a 500), while `deleteMany` reports 0 rows and the
+    // loser gets a 401. Consuming the row is also what makes this the
+    // single-use claim it is meant to be — exactly one of the two racers can
+    // observe count 1.
+    const { count } = await this.prisma.refreshToken.deleteMany({
+      where: { id },
+    });
+    if (count !== 1) throw new UnauthorizedException('Token invalid');
+
     return this.createToken(record.userId);
   }
 

@@ -1,5 +1,6 @@
 import { doubleCsrf } from 'csrf-csrf';
 import type { CookieOptions, Request } from 'express';
+import { withApiPrefix } from './api-prefix';
 
 /**
  * CSRF protection (docs/hardening-plan.md #15).
@@ -36,13 +37,21 @@ function csrfCookieOptions(): CookieOptions {
  * as untrusted and settle nothing without a server-to-server verification, so
  * an attacker replaying or forging the callback gains nothing a CSRF token
  * would have stopped.
+ *
+ * These are `req.path` values, so they must carry the global prefix (#36).
+ * They did not, once, and every aamarPay callback was refused with `invalid
+ * csrf token` — see api-prefix.ts. `withApiPrefix` is what keeps the two in
+ * step; the smoke test asserts it against a running container, because a unit
+ * test that builds its own paths would agree with whatever this file believes.
  */
-const CSRF_EXEMPT_PATHS = new Set([
-  '/payments/success',
-  '/payments/fail',
-  '/payments/cancel',
-  '/payments/ipn',
-]);
+export const CSRF_EXEMPT_PATHS = new Set(
+  [
+    '/payments/success',
+    '/payments/fail',
+    '/payments/cancel',
+    '/payments/ipn',
+  ].map(withApiPrefix),
+);
 
 function isCsrfExempt(req: Request): boolean {
   // Exact match, not a prefix: `/payments/fail`.startsWith would also swallow

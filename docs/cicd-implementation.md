@@ -145,12 +145,12 @@ Also added a jest `modulePaths` entry — the codebase imports absolutely
 
 | File | Purpose |
 |---|---|
-| `deploy.ps1` | The pipeline. Ten stages, ~500 lines |
-| `deploy-dev.bat`, `deploy-prod.bat` | Literal one-click entry points |
-| `deploy.config.example.ps1` | Template for the gitignored `deploy.config.ps1` (Docker Hub token, EC2 details, Neon direct URLs) |
-| `docker-compose.app.yml` | **One** parameterized stack used by both environments |
-| `docker-compose.edge.yml` | Traefik + the unrelated `miskbd` app; deployed once, never touched by an app deploy |
-| `docker-compose.test.yml` | Local verification harness — throwaway Postgres/Redis + the freshly built images |
+| `deploy/deploy.ps1` | The pipeline. Ten stages, ~500 lines |
+| `deploy/deploy-dev.bat`, `deploy/deploy-prod.bat` | Literal one-click entry points |
+| `deploy/deploy.config.example.ps1` | Template for the gitignored `deploy/deploy.config.ps1` (Docker Hub token, EC2 details, Neon direct URLs) |
+| `docker/docker-compose.app.yml` | **One** parameterized stack used by both environments |
+| `docker/docker-compose.edge.yml` | Traefik + the unrelated `miskbd` app; deployed once, never touched by an app deploy |
+| `docker/docker-compose.test.yml` | Local verification harness — throwaway Postgres/Redis + the freshly built images |
 | `.env.test` | Committed on purpose; every value is fake. Satisfies env validation so the harness boots |
 | `.env.dev.example`, `.env.prod.example` | Templates for the host-side env files, annotated with what must differ between them |
 | `test/smoke.e2e-spec.ts` | Black-box HTTP smoke test against a **running container** |

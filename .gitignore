@@ -43,7 +43,7 @@ lerna-debug.log*
 .env.local
 
 # Docker Hub configuration (contains username)
-.dockerhub
+archive/.dockerhub
 
 # temp directory
 .temp
@@ -58,12 +58,12 @@ pids
 # Diagnostic reports (https://nodejs.org/api/report.html)
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
-mail.mjs
+archive/mail.mjs
 ./uploads
 /generated/prisma
 
 # Local deploy credentials (Docker Hub token, EC2 host, SSH key path, Neon URLs)
-deploy.config.ps1
+deploy/deploy.config.ps1
 
 # Copies of the hand-maintained files that live on the EC2 host — real secrets
 ec2/

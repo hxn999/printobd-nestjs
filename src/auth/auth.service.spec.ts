@@ -1,3 +1,4 @@
+import * as crypto from 'crypto';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AuthService } from './auth.service';
 import { JwtService } from '@nestjs/jwt';
@@ -8,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import {
   BadRequestException,
+  HttpException,
   NotFoundException,
   ServiceUnavailableException,
   UnauthorizedException,
@@ -76,6 +78,31 @@ describe('AuthService', () => {
     res.json = jest.fn().mockReturnValue(res);
     res.send = jest.fn().mockReturnValue(res);
     return res;
+  };
+
+  /**
+   * Builds an AuthService over a keyed ConfigService.
+   *
+   * `getCookieOptions` branches on NODE_ENV read in the *constructor*, so a
+   * per-environment cookie assertion needs its own instance rather than a
+   * mutated mock (#27).
+   */
+  const buildService = async (env: Record<string, string> = {}) => {
+    const config = {
+      get: jest.fn((key: string) => env[key]),
+    };
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        AuthService,
+        { provide: UserService, useValue: userService },
+        { provide: JwtService, useValue: jwtService },
+        { provide: RefreshTokenService, useValue: refreshTokenService },
+        { provide: ConfigService, useValue: config },
+        { provide: PrismaService, useValue: prisma },
+        { provide: MailService, useValue: mailService },
+      ],
+    }).compile();
+    return module.get<AuthService>(AuthService);
   };
 
   beforeEach(async () => {
@@ -152,9 +179,9 @@ describe('AuthService', () => {
       bcrypt.hash.mockResolvedValue('dummy-hash');
       bcrypt.compare.mockResolvedValue(false);
 
-      await expect(
-        service.login('no@user', 'pass', makeRes()),
-      ).rejects.toThrow(new UnauthorizedException('Invalid credentials'));
+      await expect(service.login('no@user', 'pass', makeRes())).rejects.toThrow(
+        new UnauthorizedException('Invalid credentials'),
+      );
       expect(refreshTokenService.createToken).not.toHaveBeenCalled();
     });
 
@@ -174,9 +201,9 @@ describe('AuthService', () => {
       bcrypt.hash.mockResolvedValue('dummy-hash');
       bcrypt.compare.mockResolvedValue(false);
 
-      await expect(
-        service.login('no@user', 'pass', makeRes()),
-      ).rejects.toThrow(UnauthorizedException);
+      await expect(service.login('no@user', 'pass', makeRes())).rejects.toThrow(
+        UnauthorizedException,
+      );
 
       // Timing equalisation only works if a compare actually runs on the
       // not-found path — asserting it was called (against something that is
@@ -190,9 +217,9 @@ describe('AuthService', () => {
       bcrypt.hash.mockResolvedValue('dummy-hash');
       bcrypt.compare.mockResolvedValue(false);
 
-      await expect(
-        service.login('no@user', 'pass', makeRes()),
-      ).rejects.toThrow(UnauthorizedException);
+      await expect(service.login('no@user', 'pass', makeRes())).rejects.toThrow(
+        UnauthorizedException,
+      );
       await expect(
         service.login('still@no.user', 'pass', makeRes()),
       ).rejects.toThrow(UnauthorizedException);
@@ -203,7 +230,9 @@ describe('AuthService', () => {
     });
 
     it('wraps an unexpected failure without leaking its message', async () => {
-      userService.findByEmail.mockRejectedValue(new Error('connection reset by peer'));
+      userService.findByEmail.mockRejectedValue(
+        new Error('connection reset by peer'),
+      );
 
       await expect(
         service.login(mockUser.email, 'pass', makeRes()),
@@ -221,9 +250,7 @@ describe('AuthService', () => {
 
       await expect(
         service.login(mockUser.email, 'password', makeRes()),
-      ).rejects.toThrow(
-        new UnauthorizedException('Account is deactivated'),
-      );
+      ).rejects.toThrow(new UnauthorizedException('Account is deactivated'));
       expect(refreshTokenService.createToken).not.toHaveBeenCalled();
     });
 
@@ -243,23 +270,34 @@ describe('AuthService', () => {
       userService.findByEmail.mockResolvedValue(null);
       bcrypt.compare.mockResolvedValue(false);
 
-      await expect(
-        service.login('no@user', 'pass', makeRes()),
-      ).rejects.toThrow(UnauthorizedException);
+      await expect(service.login('no@user', 'pass', makeRes())).rejects.toThrow(
+        UnauthorizedException,
+      );
       expect(userService.recordFailedLogin).not.toHaveBeenCalled();
     });
 
-    it('rejects a locked account before comparing the password', async () => {
-      userService.findByEmail.mockResolvedValue({
+    it('never compares a locked account against its real hash', async () => {
+      const locked = {
         ...mockUser,
         lockedUntil: new Date(Date.now() + 60_000),
-      });
+      };
+      userService.findByEmail.mockResolvedValue(locked);
+      bcrypt.hash.mockResolvedValue('dummy-hash');
+      bcrypt.compare.mockResolvedValue(false);
 
       await expect(
         service.login(mockUser.email, 'password', makeRes()),
       ).rejects.toThrow(UnauthorizedException);
-      expect(bcrypt.compare).not.toHaveBeenCalled();
+
+      // The lockout is only a lockout if the real hash is never consulted —
+      // otherwise a locked account is still a working password oracle. The
+      // dummy compare that *does* run is the timing equaliser, below.
+      expect(bcrypt.compare).not.toHaveBeenCalledWith(
+        'password',
+        locked.password,
+      );
       expect(userService.recordFailedLogin).not.toHaveBeenCalled();
+      expect(refreshTokenService.createToken).not.toHaveBeenCalled();
     });
 
     it('allows login once the lock has expired', async () => {
@@ -291,6 +329,202 @@ describe('AuthService', () => {
 
       await service.login(mockUser.email, 'password', makeRes());
       expect(userService.resetFailedLogins).toHaveBeenCalledWith(mockUser.id);
+    });
+  });
+
+  // Tier 2, first bullet: the failure modes a stranger can reach must be
+  // indistinguishable from one another. Asserting each one's message in its
+  // own test (above) proves each is *right*; only comparing them to each
+  // other proves they are the *same*, which is the actual property (#19/#20).
+  describe('login failure parity', () => {
+    /** Runs a login expected to fail and returns its status + body. */
+    const failureOf = async (
+      email: string,
+      password: string,
+    ): Promise<{ status: number; body: unknown }> => {
+      try {
+        await service.login(email, password, makeRes());
+      } catch (error) {
+        const http = error as HttpException;
+        return { status: http.getStatus(), body: http.getResponse() };
+      }
+      throw new Error('expected login to fail');
+    };
+
+    beforeEach(() => {
+      bcrypt.hash.mockResolvedValue('dummy-hash');
+    });
+
+    it('returns an identical status and body for unknown email, wrong password and a locked account', async () => {
+      userService.findByEmail.mockResolvedValue(null);
+      bcrypt.compare.mockResolvedValue(false);
+      const unknownEmail = await failureOf('nobody@example.com', 'pw');
+
+      userService.findByEmail.mockResolvedValue(mockUser);
+      bcrypt.compare.mockResolvedValue(false);
+      const wrongPassword = await failureOf(mockUser.email, 'wrong');
+
+      userService.findByEmail.mockResolvedValue({
+        ...mockUser,
+        lockedUntil: new Date(Date.now() + 60_000),
+      });
+      bcrypt.compare.mockResolvedValue(false);
+      const lockedAccount = await failureOf(mockUser.email, 'pw');
+
+      expect(wrongPassword).toEqual(unknownEmail);
+      // A distinct "account temporarily locked" body was an enumeration
+      // oracle needing no password: five junk attempts, then read the sixth
+      // response to learn whether the address is registered.
+      expect(lockedAccount).toEqual(unknownEmail);
+      expect(unknownEmail.status).toBe(401);
+    });
+
+    it('runs one bcrypt compare on every one of those paths, so latency does not separate them', async () => {
+      const compareCounts: number[] = [];
+
+      for (const setup of [
+        () => userService.findByEmail.mockResolvedValue(null),
+        () => userService.findByEmail.mockResolvedValue(mockUser),
+        () =>
+          userService.findByEmail.mockResolvedValue({
+            ...mockUser,
+            lockedUntil: new Date(Date.now() + 60_000),
+          }),
+      ]) {
+        bcrypt.compare.mockClear();
+        bcrypt.compare.mockResolvedValue(false);
+        setup();
+        await failureOf(mockUser.email, 'pw');
+        compareCounts.push(bcrypt.compare.mock.calls.length);
+      }
+
+      expect(compareCounts).toEqual([1, 1, 1]);
+    });
+
+    it('fails a deactivated account with the same 401, and only after the password matched', async () => {
+      userService.findByEmail.mockResolvedValue({
+        ...mockUser,
+        isActive: false,
+      });
+
+      // Wrong password on a deactivated account: the generic failure, so the
+      // account's existence *and* its state stay hidden from a stranger.
+      bcrypt.compare.mockResolvedValue(false);
+      const withoutPassword = await failureOf(mockUser.email, 'wrong');
+      expect(withoutPassword.body).toEqual(
+        expect.objectContaining({ message: 'Invalid credentials' }),
+      );
+
+      // With the correct password the message is specific — deliberately.
+      // Reaching it already requires the credential, so it reveals nothing an
+      // attacker did not have to know first, and the alternative sends a real
+      // user round the password-reset loop for a problem resetting cannot fix.
+      bcrypt.compare.mockResolvedValue(true);
+      const withPassword = await failureOf(mockUser.email, 'password');
+      expect(withPassword.status).toBe(withoutPassword.status);
+      expect(withPassword.body).toEqual(
+        expect.objectContaining({ message: 'Account is deactivated' }),
+      );
+    });
+  });
+
+  // #27: the cookie flags are the session's only transport protection, and
+  // the domain was hardcoded to a domain this API is not served from.
+  describe('cookie flags per environment', () => {
+    const successfulLogin = async (svc: AuthService) => {
+      userService.findByEmail.mockResolvedValue(mockUser);
+      bcrypt.compare.mockResolvedValue(true);
+      userService.getUserPermissions.mockResolvedValue([]);
+      jwtService.signAsync.mockResolvedValue('access-token');
+      refreshTokenService.createToken.mockResolvedValue({
+        cookieValue: '1.random',
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      const res = makeRes();
+      await svc.login(mockUser.email, 'password', res);
+      return Object.fromEntries(
+        res.cookie.mock.calls.map((call: any[]) => [call[0], call[2]]),
+      ) as Record<string, any>;
+    };
+
+    it('sets secure, httpOnly, sameSite=lax and the configured domain in production', async () => {
+      const svc = await buildService({
+        NODE_ENV: 'production',
+        COOKIE_DOMAIN: '.printobd.com',
+      });
+      const cookies = await successfulLogin(svc);
+
+      for (const name of ['refresh_token', 'accessToken']) {
+        expect(cookies[name]).toEqual(
+          expect.objectContaining({
+            httpOnly: true,
+            secure: true,
+            sameSite: 'lax',
+            domain: '.printobd.com',
+            path: '/',
+          }),
+        );
+      }
+    });
+
+    it('omits domain entirely when COOKIE_DOMAIN is unset, rather than defaulting to one', async () => {
+      const svc = await buildService({ NODE_ENV: 'production' });
+      const cookies = await successfulLogin(svc);
+
+      // A wrong `domain` is worse than none: the browser drops the cookie and
+      // the session silently never establishes.
+      expect(cookies.accessToken).not.toHaveProperty('domain');
+      expect(cookies.accessToken.secure).toBe(true);
+    });
+
+    it('ignores a whitespace-only COOKIE_DOMAIN', async () => {
+      const svc = await buildService({
+        NODE_ENV: 'production',
+        COOKIE_DOMAIN: '   ',
+      });
+      const cookies = await successfulLogin(svc);
+      expect(cookies.accessToken).not.toHaveProperty('domain');
+    });
+
+    it('drops secure outside production so the dev cookie survives plain http', async () => {
+      const svc = await buildService({ NODE_ENV: 'development' });
+      const cookies = await successfulLogin(svc);
+
+      expect(cookies.accessToken).toEqual(
+        expect.objectContaining({
+          httpOnly: true,
+          secure: false,
+          sameSite: 'lax',
+        }),
+      );
+      // httpOnly is not environment-dependent — an XSS in dev reads a dev
+      // session, and dev sessions are how staging data leaks.
+      expect(cookies.refresh_token.httpOnly).toBe(true);
+      expect(cookies.accessToken).not.toHaveProperty('domain');
+    });
+
+    it('clears cookies on logout with the same flags it set them with', async () => {
+      const svc = await buildService({
+        NODE_ENV: 'production',
+        COOKIE_DOMAIN: '.printobd.com',
+      });
+      const res = makeRes();
+      await svc.logout({ cookies: { refresh_token: '1.secret' } } as any, res);
+
+      // A clearCookie whose attributes do not match the set is a no-op in
+      // every browser — logout would appear to work and leave the session up.
+      for (const call of res.clearCookie.mock.calls) {
+        expect(call[1]).toEqual(
+          expect.objectContaining({
+            httpOnly: true,
+            secure: true,
+            sameSite: 'lax',
+            domain: '.printobd.com',
+            path: '/',
+          }),
+        );
+      }
+      expect(res.clearCookie).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -374,6 +608,70 @@ describe('AuthService', () => {
         mockUser.id,
       );
       expect(jwtService.signAsync).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['expired', 'Token expired'],
+      ['revoked', 'Token invalid'],
+      ['reused', 'Possible token reuse detected'],
+    ])(
+      'answers a %s refresh token with a 401 and mints nothing',
+      async (_label, message) => {
+        refreshTokenService.validateAndRotate.mockRejectedValue(
+          new UnauthorizedException(message),
+        );
+
+        await expect(
+          service.refreshAccessToken(
+            { cookies: { refresh_token: '1.whatever' } } as any,
+            makeRes(),
+          ),
+        ).rejects.toThrow(new UnauthorizedException(message));
+
+        expect(jwtService.signAsync).not.toHaveBeenCalled();
+      },
+    );
+
+    // The catch used to be `throw new UnauthorizedException(err.message)`,
+    // which handed the caller whatever the layer below said — a Prisma error
+    // with column or connection detail in it is the #28 leak wearing a 401.
+    it('does not echo an unexpected failure message to the caller', async () => {
+      refreshTokenService.validateAndRotate.mockRejectedValue(
+        new Error(
+          'Invalid `prisma.refreshToken.findUnique()` invocation: postgres://user:pw@host',
+        ),
+      );
+
+      await expect(
+        service.refreshAccessToken(
+          { cookies: { refresh_token: '1.old' } } as any,
+          makeRes(),
+        ),
+      ).rejects.toThrow(new UnauthorizedException('Invalid refresh token'));
+    });
+
+    it('re-signs whatever permissions the user holds now, not the ones in the old token', async () => {
+      refreshTokenService.validateAndRotate.mockResolvedValue({
+        cookieValue: '2.rotated',
+        expiresAt: new Date(Date.now() + 60_000),
+        userId: mockUser.id,
+      });
+      userService.findOne.mockResolvedValue(mockUser);
+      userService.getUserPermissions.mockResolvedValue(['US_R']);
+      jwtService.signAsync.mockResolvedValue('new-access');
+
+      await service.refreshAccessToken(
+        { cookies: { refresh_token: '1.old' } } as any,
+        makeRes(),
+      );
+
+      // Refresh is the only point a revoked permission actually stops
+      // working — re-signing the old payload would extend it another 30 days.
+      expect(userService.getUserPermissions).toHaveBeenCalledWith(mockUser.id);
+      expect(jwtService.signAsync).toHaveBeenCalledWith({
+        id: mockUser.id,
+        permissions: ['US_R'],
+      });
     });
   });
 
@@ -460,7 +758,10 @@ describe('AuthService', () => {
       const result = await service.changePassword(mockUser.id, dto);
 
       expect(bcrypt.compare).toHaveBeenCalledWith('old', mockUser.password);
-      expect(userService.setPasswordHash).toHaveBeenCalledWith(mockUser.id, 'new-hash');
+      expect(userService.setPasswordHash).toHaveBeenCalledWith(
+        mockUser.id,
+        'new-hash',
+      );
       // hardening-plan #22: a stolen session must not survive its own
       // owner changing the password.
       expect(refreshTokenService.revokeAllForUser).toHaveBeenCalledWith(
@@ -496,9 +797,9 @@ describe('AuthService', () => {
     // redeem and telling the caller "a reset link has been sent" is a dead
     // end dressed up as success. It now fails loudly instead.
     it('rejects with 503 rather than advertising a reset email that is never sent', async () => {
-      await expect(
-        service.forgotPassword(mockUser.email),
-      ).rejects.toThrow(ServiceUnavailableException);
+      await expect(service.forgotPassword(mockUser.email)).rejects.toThrow(
+        ServiceUnavailableException,
+      );
 
       expect(userService.findByEmail).not.toHaveBeenCalled();
       expect(prisma.passwordResetToken.create).not.toHaveBeenCalled();
@@ -529,7 +830,10 @@ describe('AuthService', () => {
       expect(where.tokenHash).toMatch(/^[a-f0-9]{64}$/);
       expect(where.expiresAt.gt).toBeInstanceOf(Date);
 
-      expect(userService.setPasswordHash).toHaveBeenCalledWith(mockUser.id, 'reset-hash');
+      expect(userService.setPasswordHash).toHaveBeenCalledWith(
+        mockUser.id,
+        'reset-hash',
+      );
       expect(prisma.passwordResetToken.deleteMany).toHaveBeenCalledWith({
         where: { userId: mockUser.id },
       });
@@ -550,6 +854,104 @@ describe('AuthService', () => {
       );
       expect(userService.update).not.toHaveBeenCalled();
       expect(refreshTokenService.revokeAllForUser).not.toHaveBeenCalled();
+    });
+
+    // The row stores a sha256 of the token, so a caller holding the *hash*
+    // (a database read, a backup) must not be able to redeem it as the token.
+    it('looks the token up by its hash, so the stored value is not itself redeemable', async () => {
+      prisma.passwordResetToken.findFirst.mockResolvedValue(null);
+      const raw = 'raw-token';
+      const hash = crypto.createHash('sha256').update(raw).digest('hex');
+
+      await expect(service.resetPassword(raw, 'new')).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(
+        prisma.passwordResetToken.findFirst.mock.calls[0][0].where.tokenHash,
+      ).toBe(hash);
+
+      // Presenting the stored hash hashes it again and matches nothing.
+      prisma.passwordResetToken.findFirst.mockClear();
+      await expect(service.resetPassword(hash, 'new')).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(
+        prisma.passwordResetToken.findFirst.mock.calls[0][0].where.tokenHash,
+      ).not.toBe(hash);
+    });
+
+    // Single-use: the row is deleted on redemption, so the same link cannot
+    // be replayed — a reset link lives in an inbox, and inboxes get read.
+    it('deletes every reset row for the user, so the link is single-use', async () => {
+      prisma.passwordResetToken.findFirst.mockResolvedValue({
+        userId: mockUser.id,
+      });
+      bcrypt.hash.mockResolvedValue('reset-hash');
+
+      await service.resetPassword('raw-token', 'new');
+
+      expect(prisma.passwordResetToken.deleteMany).toHaveBeenCalledWith({
+        where: { userId: mockUser.id },
+      });
+
+      // Replaying it now finds nothing.
+      prisma.passwordResetToken.findFirst.mockResolvedValue(null);
+      await expect(service.resetPassword('raw-token', 'other')).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(userService.setPasswordHash).toHaveBeenCalledTimes(1);
+    });
+
+    // The 15-minute window is enforced by the `expiresAt: { gt: now }` filter,
+    // so the boundary is only real if `now` is the request's clock. Fake
+    // timers plus a findFirst that actually evaluates the clause is what
+    // distinguishes a correct filter from one that is merely present.
+    describe('expiry boundary', () => {
+      const issuedAt = new Date('2026-07-28T12:00:00.000Z');
+      const expiresAt = new Date(issuedAt.getTime() + 15 * 60 * 1000);
+
+      beforeEach(() => {
+        jest.useFakeTimers();
+        prisma.passwordResetToken.findFirst.mockImplementation(
+          async ({ where }: any) =>
+            where.expiresAt.gt < expiresAt
+              ? { userId: mockUser.id, expiresAt }
+              : null,
+        );
+        bcrypt.hash.mockResolvedValue('reset-hash');
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      it('accepts a token one millisecond before it expires', async () => {
+        jest.setSystemTime(new Date(expiresAt.getTime() - 1));
+
+        await expect(
+          service.resetPassword('raw-token', 'new'),
+        ).resolves.toEqual({ message: 'Password has been successfully reset' });
+      });
+
+      it('rejects a token at exactly its expiry instant', async () => {
+        jest.setSystemTime(expiresAt);
+
+        await expect(service.resetPassword('raw-token', 'new')).rejects.toThrow(
+          BadRequestException,
+        );
+        expect(userService.setPasswordHash).not.toHaveBeenCalled();
+      });
+
+      it('rejects a token 15 minutes and one second after it was issued', async () => {
+        jest.setSystemTime(
+          new Date(issuedAt.getTime() + 15 * 60 * 1000 + 1000),
+        );
+
+        await expect(service.resetPassword('raw-token', 'new')).rejects.toThrow(
+          BadRequestException,
+        );
+        expect(refreshTokenService.revokeAllForUser).not.toHaveBeenCalled();
+      });
     });
   });
 });

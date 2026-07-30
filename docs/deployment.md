@@ -3,8 +3,8 @@
 One command from your PC builds, tests, pushes, migrates and deploys:
 
 ```powershell
-.\deploy.ps1 -Env dev      # or: npm run deploy:dev   / double-click deploy-dev.bat
-.\deploy.ps1 -Env prod     # or: npm run deploy:prod  / double-click deploy-prod.bat
+.\deploy\deploy.ps1 -Env dev      # or: npm run deploy:dev   / double-click deploy\deploy-dev.bat
+.\deploy\deploy.ps1 -Env prod     # or: npm run deploy:prod  / double-click deploy\deploy-prod.bat
 ```
 
 ---
@@ -13,7 +13,7 @@ One command from your PC builds, tests, pushes, migrates and deploys:
 
 | # | Stage | Where | Notes |
 |---|---|---|---|
-| 1 | Preflight | PC | Tooling, `deploy.config.ps1`, SSH reachability. Prod additionally requires branch `main`, a clean tree, and a typed confirmation. |
+| 1 | Preflight | PC | Tooling, `deploy/deploy.config.ps1`, SSH reachability. Prod additionally requires branch `main`, a clean tree, and a typed confirmation. |
 | 2 | Static gate | PC | `lint:ci` (report-only), `typecheck`, `npm test`. |
 | 3 | Build | PC | `printo` + `worker` images tagged `<env>-<git-sha>` and `<env>-latest`. |
 | 4 | Container test | PC | Throwaway Postgres + Redis, `prisma migrate deploy` from empty, then the **real images** must pass their healthchecks and the e2e smoke test. |
@@ -50,7 +50,7 @@ network and the `redis_data` volume are all namespaced per environment, so dev a
 prod share only the kernel and the Traefik edge. Redis is not published to the host
 in either stack.
 
-`docker-compose.app.yml` is a single parameterized file used by both stacks, driven by
+`docker/docker-compose.app.yml` is a single parameterized file used by both stacks, driven by
 `STACK`, `IMAGE_TAG`, `API_HOST` and `DOCKERHUB_USER`.
 
 **Sandboxing dev** is a property of `.env.dev` on the host: a different Neon database,
@@ -66,15 +66,15 @@ dev `FRONTEND_URL`/`BACKEND_URL`. Redis is already isolated by the project name.
 Create two databases and collect **two URLs each**:
 
 - **Pooled** (`…-pooler.…`) → goes in `.env.dev` / `.env.prod` on the host as `DATABASE_URL`.
-- **Unpooled/direct** → goes in `deploy.config.ps1` as `DIRECT_URL`. `prisma migrate deploy` must not run through PgBouncer.
+- **Unpooled/direct** → goes in `deploy/deploy.config.ps1` as `DIRECT_URL`. `prisma migrate deploy` must not run through PgBouncer.
 
 Both need `?sslmode=require`. A Neon **branch** of prod makes an ideal dev database: instant, copy-on-write, and resettable.
 
 ### 2. Your PC
 
 ```powershell
-Copy-Item deploy.config.example.ps1 deploy.config.ps1
-notepad deploy.config.ps1
+Copy-Item deploy\deploy.config.example.ps1 deploy\deploy.config.ps1
+notepad deploy\deploy.config.ps1
 ```
 
 Fill in the Docker Hub access token (hub.docker.com → Account Settings → Personal access tokens → **Read & Write**), the EC2 host/user/key, and the per-environment `API_HOST` + `DIRECT_URL`. The file is gitignored.
@@ -116,7 +116,7 @@ the old `.env` and must be added.
 Then bring up the edge (once — app deploys never touch it):
 
 ```bash
-# copy the compose files up first, or just run `.\deploy.ps1 -Env dev` which scp's them
+# copy the compose files up first, or just run `.\deploy\deploy.ps1 -Env dev` which scp's them
 docker compose -p printobd-edge -f docker-compose.edge.yml up -d
 ```
 
@@ -126,9 +126,9 @@ edge project so that one project owns everything outside the printobd deploy cyc
 ### 5. First deploy
 
 ```powershell
-.\deploy.ps1 -Env dev -DryRun    # read the plan
-.\deploy.ps1 -Env dev            # then for real
-.\deploy.ps1 -Env prod
+.\deploy\deploy.ps1 -Env dev -DryRun    # read the plan
+.\deploy\deploy.ps1 -Env dev            # then for real
+.\deploy\deploy.ps1 -Env prod
 ```
 
 The first deploy of an environment has no `.last-good-<env>` file, so stage 10 has
@@ -139,12 +139,12 @@ nothing to roll back to — it will say so and leave the stack up.
 ## Everyday operations
 
 **Change a compose setting** (memory limit, Redis flags, a new service): edit
-`docker-compose.app.yml` here, run `.\deploy.ps1 -Env dev`. Stage 7 ships it. No SSH.
+`docker/docker-compose.app.yml` here, run `.\deploy\deploy.ps1 -Env dev`. Stage 7 ships it. No SSH.
 
 **Change an env var:** edit `/home/ubuntu/printobd/.env.<env>` on the host, then
 `ssh … "cd /home/ubuntu/printobd && STACK=dev IMAGE_TAG=$(cat .last-good-dev) API_HOST=dev-api.printobd.com DOCKERHUB_USER=hxn101 docker compose -p printobd-dev -f docker-compose.app.yml up -d"`.
 
-**Roll back:** `.\deploy.ps1 -Env prod -Rollback`.
+**Roll back:** `.\deploy\deploy.ps1 -Env prod -Rollback`.
 
 **Reset the dev database:** delete and re-branch it in Neon, then
 `npx prisma migrate deploy` with `DATABASE_URL` set to the dev `DIRECT_URL`.
@@ -152,11 +152,11 @@ nothing to roll back to — it will say so and leave the stack up.
 **Run the container harness by hand:**
 
 ```powershell
-docker compose -f docker-compose.test.yml up -d
+docker compose -f docker/docker-compose.test.yml --project-directory . up -d
 $env:DATABASE_URL='postgresql://printobd:printobd@localhost:5433/printobd_test'
 npx prisma migrate deploy
 $env:E2E_BASE_URL='http://localhost:3105'; npm run test:e2e
-docker compose -f docker-compose.test.yml down -v
+docker compose -f docker/docker-compose.test.yml --project-directory . down -v
 ```
 
 ---

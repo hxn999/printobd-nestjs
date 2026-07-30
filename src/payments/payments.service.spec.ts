@@ -163,6 +163,55 @@ describe('PaymentsService (server-side pricing)', () => {
   });
 
   /**
+   * A session that the gateway refuses must not leave a row that looks live.
+   * The row is written *before* the gateway call on purpose — a session we asked
+   * for and never heard back about is exactly the thing that needs a record —
+   * so the failure path has to close it out rather than abandon it.
+   */
+  describe('when the gateway refuses to open a session', () => {
+    beforeEach(() => {
+      aamarpay.createSession.mockRejectedValue(new Error('gateway down'));
+    });
+
+    it('marks the transaction FAILED and rethrows', async () => {
+      await expect(service.createPaymentSession(params)).rejects.toThrow(
+        'gateway down',
+      );
+
+      const update = prisma.paymentTransaction.update.mock.calls.at(-1)[0];
+      expect(update.where).toEqual({ id: 1 });
+      expect(update.data.status).toBe('FAILED');
+      expect(update.data.initResponse).toEqual({ error: 'gateway down' });
+    });
+
+    it('leaves the order awaiting payment', async () => {
+      // The whole point of #5: only a verified payment promotes an order, and a
+      // session that never opened is not a payment.
+      await expect(service.createPaymentSession(params)).rejects.toThrow();
+
+      expect(prisma.printOrder.update).not.toHaveBeenCalled();
+    });
+
+    it('writes the row as INITIATED, never PENDING, before contacting it', async () => {
+      await expect(service.createPaymentSession(params)).rejects.toThrow();
+
+      // PENDING means "the gateway has a session for this"; only the success
+      // branch may claim that.
+      expect(prisma.paymentTransaction.create.mock.calls[0][0].data.status).toBe(
+        'INITIATED',
+      );
+    });
+  });
+
+  it('refuses a gateway it has no integration for', async () => {
+    await expect(
+      service.createPaymentSession({ ...params, gateway: 'STRIPE' }),
+    ).rejects.toThrow(/not supported/);
+
+    expect(aamarpay.createSession).not.toHaveBeenCalled();
+  });
+
+  /**
    * Guards docs/hardening-plan.md #7 on the payment side. `POST /payments/init`
    * is public; before this it would open a session against any order id at all,
    * disclosing another customer's total and their gateway page.
@@ -490,8 +539,15 @@ describe('PaymentsService (server-side pricing)', () => {
         expect(queue.add).toHaveBeenCalled();
       });
 
-      it.each([['cancelled'], ['canceled']])(
-        'records %s spelling as CANCELLED',
+      /**
+       * aamarPay is not consistent about the case it sends `pay_status` in, and
+       * a status the classifier fails to recognise falls to UNKNOWN — which
+       * holds. Holding a genuinely settled transaction is fail-*closed*, so it
+       * would not lose money, but it would strand every customer behind a
+       * dead-lettered reconciliation job until someone read the logs.
+       */
+      it.each([['successful'], ['Successful'], ['SUCCESSFUL'], ['sUcCeSsFuL']])(
+        'reads pay_status %s as success whatever the casing',
         async (spelling) => {
           aamarpay.searchTransaction.mockResolvedValue({
             ...verifiedSuccess,
@@ -500,9 +556,39 @@ describe('PaymentsService (server-side pricing)', () => {
 
           await service.validateAndFinalize('TRAN1', forgedCallback);
 
-          expect(lastUpdate().status).toBe('CANCELLED');
+          expect(lastUpdate().status).toBe('SUCCESS');
         },
       );
+
+      it.each([['failed'], ['Failed'], ['FAILED']])(
+        'reads pay_status %s as FAILED whatever the casing',
+        async (spelling) => {
+          aamarpay.searchTransaction.mockResolvedValue({
+            ...verifiedSuccess,
+            pay_status: spelling,
+          });
+
+          await service.validateAndFinalize('TRAN1', forgedCallback);
+
+          expect(lastUpdate().status).toBe('FAILED');
+        },
+      );
+
+      it.each([
+        ['cancelled'],
+        ['canceled'],
+        ['Cancelled'],
+        ['CANCELED'],
+      ])('records %s spelling as CANCELLED', async (spelling) => {
+        aamarpay.searchTransaction.mockResolvedValue({
+          ...verifiedSuccess,
+          pay_status: spelling,
+        });
+
+        await service.validateAndFinalize('TRAN1', forgedCallback);
+
+        expect(lastUpdate().status).toBe('CANCELLED');
+      });
 
       it('accepts status_code 2 as success', async () => {
         aamarpay.searchTransaction.mockResolvedValue({
@@ -514,6 +600,131 @@ describe('PaymentsService (server-side pricing)', () => {
         await service.validateAndFinalize('TRAN1', forgedCallback);
 
         expect(lastUpdate().status).toBe('SUCCESS');
+      });
+
+      it('accepts a numeric status_code 2, which JSON allows', async () => {
+        aamarpay.searchTransaction.mockResolvedValue({
+          ...verifiedSuccess,
+          pay_status: 'whatever',
+          status_code: 2,
+        });
+
+        await service.validateAndFinalize('TRAN1', forgedCallback);
+
+        expect(lastUpdate().status).toBe('SUCCESS');
+      });
+
+      it('does not read a status_code that merely starts with 2', async () => {
+        aamarpay.searchTransaction.mockResolvedValue({
+          ...verifiedSuccess,
+          pay_status: 'whatever',
+          status_code: '20',
+        });
+
+        await service.validateAndFinalize('TRAN1', forgedCallback);
+
+        expect(lastUpdate()).not.toHaveProperty('status');
+      });
+    });
+
+    /**
+     * The callback body is evidence and nothing else. These assertions are on
+     * the *columns*: it is not enough that the decision comes from the gateway
+     * if a field from the body can still reach a stored value alongside it.
+     */
+    describe('the callback body cannot influence stored columns', () => {
+      /**
+       * Every field an attacker would want, shaped to look like a paid, cheap
+       * transaction belonging to somebody else's order.
+       */
+      const hostileCallback = {
+        tran_id: 'TRAN1',
+        printOrderId: 999,
+        status: 'SUCCESS',
+        amount: '1',
+        amount_bdt: '1',
+        pay_status: 'Successful',
+        status_code: '2',
+        pg_txnid: 'ATTACKER-PG',
+        bank_trxid: 'ATTACKER-BANK',
+        card_type: 'ATTACKER-CARD',
+        risk_level: '9',
+        risk_title: 'ATTACKER-RISK',
+        paidAt: '1999-01-01T00:00:00.000Z',
+      };
+
+      it('writes every authoritative column from the verified record', async () => {
+        aamarpay.searchTransaction.mockResolvedValue(verifiedSuccess);
+
+        await service.validateAndFinalize('TRAN1', hostileCallback);
+
+        const data = lastUpdate();
+        expect(data.valId).toBe('REAL-PG');
+        expect(data.bankTranId).toBe('BANK-1');
+        expect(data.cardType).toBe('VISA');
+        expect(data.storeAmount).toBe('101');
+        expect(data.riskLevel).toBe('0');
+        expect(data.riskTitle).toBe('Safe');
+      });
+
+      it('promotes the order the stored transaction names, not the body', async () => {
+        aamarpay.searchTransaction.mockResolvedValue(verifiedSuccess);
+
+        await service.validateAndFinalize('TRAN1', hostileCallback);
+
+        // 42 is the transaction's own `printOrderId`; 999 is the body's.
+        expect(prisma.printOrder.update).toHaveBeenCalledWith({
+          where: { id: 42 },
+          data: { status: 'RECEIVED' },
+        });
+        expect(prisma.printOrder.update).toHaveBeenCalledTimes(1);
+      });
+
+      it('lets no key from the body become a column of its own', async () => {
+        aamarpay.searchTransaction.mockResolvedValue(verifiedSuccess);
+
+        await service.validateAndFinalize('TRAN1', hostileCallback);
+
+        const data = lastUpdate();
+        for (const key of ['printOrderId', 'amount', 'tran_id', 'pay_status']) {
+          expect(data).not.toHaveProperty(key);
+        }
+        // It survives in exactly one place, as evidence.
+        expect(data.callbackPayload).toEqual(hostileCallback);
+      });
+
+      it("ignores the body's own `status` when the gateway disagrees", async () => {
+        // The body says SUCCESS; the gateway says the payment failed.
+        aamarpay.searchTransaction.mockResolvedValue({
+          ...verifiedSuccess,
+          pay_status: 'Failed',
+        });
+
+        await service.validateAndFinalize('TRAN1', hostileCallback);
+
+        expect(lastUpdate().status).toBe('FAILED');
+        expect(lastUpdate().paidAt).toBeNull();
+      });
+
+      it('prices the check against the stored amount, not the body’s', async () => {
+        // The body claims 1 Tk both ways; the stored transaction is 101 and the
+        // gateway agrees, so this must settle at 101 rather than "match".
+        aamarpay.searchTransaction.mockResolvedValue(verifiedSuccess);
+
+        await service.validateAndFinalize('TRAN1', hostileCallback);
+
+        expect(lastUpdate().status).toBe('SUCCESS');
+        expect(lastUpdate().storeAmount).toBe('101');
+      });
+
+      it('settles nothing from the body when verification is unavailable', async () => {
+        aamarpay.searchTransaction.mockRejectedValue(new Error('down'));
+
+        await service.validateAndFinalize('TRAN1', hostileCallback);
+
+        expect(lastUpdate()).not.toHaveProperty('status');
+        expect(lastUpdate()).not.toHaveProperty('paidAt');
+        expect(prisma.printOrder.update).not.toHaveBeenCalled();
       });
     });
 
@@ -533,6 +744,57 @@ describe('PaymentsService (server-side pricing)', () => {
         // Not even a gateway call: there is nothing left to decide.
         expect(aamarpay.searchTransaction).not.toHaveBeenCalled();
         expect(prisma.paymentTransaction.update).not.toHaveBeenCalled();
+      });
+
+      it('cannot be downgraded by a failure callback after SUCCESS', async () => {
+        // #9: `POST /payments/fail` with a known tran_id used to flip a real
+        // paid transaction to FAILED. The replay guard makes that structural —
+        // a settled transaction is not re-decided by anything.
+        prisma.paymentTransaction.findUnique.mockResolvedValue({
+          ...payment,
+          status: 'SUCCESS',
+        });
+
+        const result = await service.validateAndFinalize('TRAN1', {
+          tran_id: 'TRAN1',
+          pay_status: 'Failed',
+          status_code: '8',
+        });
+
+        expect(result).toEqual({ success: true, message: 'Already processed' });
+        expect(prisma.paymentTransaction.update).not.toHaveBeenCalled();
+        expect(prisma.printOrder.update).not.toHaveBeenCalled();
+      });
+
+      it('does not re-verify a transaction already marked INVALID as success', async () => {
+        // INVALID is not final in the replay sense — it re-verifies — but the
+        // gateway still decides, so a forged callback gains nothing.
+        prisma.paymentTransaction.findUnique.mockResolvedValue({
+          ...payment,
+          status: 'INVALID',
+        });
+        aamarpay.searchTransaction.mockRejectedValue(new Error('down'));
+
+        await service.validateAndFinalize('TRAN1', forgedCallback);
+
+        expect(lastUpdate()).not.toHaveProperty('status');
+        expect(prisma.printOrder.update).not.toHaveBeenCalled();
+      });
+
+      it('does not call the gateway for a transaction on an unsupported gateway', async () => {
+        prisma.paymentTransaction.findUnique.mockResolvedValue({
+          ...payment,
+          gateway: 'STRIPE',
+        });
+
+        const result = await service.validateAndFinalize('TRAN1', forgedCallback);
+
+        expect(result.success).toBe(false);
+        expect(aamarpay.searchTransaction).not.toHaveBeenCalled();
+        expect(prisma.paymentTransaction.update).not.toHaveBeenCalled();
+        // Settled, so no retry is queued — no amount of retrying adds an
+        // integration that does not exist.
+        expect(queue.add).not.toHaveBeenCalled();
       });
 
       it('does not write anything for an unknown tran_id', async () => {

@@ -1,15 +1,22 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
   IsArray,
   IsEnum,
   IsInt,
   IsNotEmpty,
-  IsNumber,
   IsOptional,
   IsString,
+  Max,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
+import { MAX_PAGES_PER_SLIDE } from 'src/lib/cost';
+
+/** Bounds one order's work: the scoped file lookup, the pricing loop, the tx. */
+export const MAX_PRINTS_PER_ORDER = 50;
 
 export enum PrintSides {
   SINGLE_SIDED = 'SINGLE_SIDED',
@@ -52,11 +59,20 @@ export class CreatePrintDto {
   @IsOptional()
   printPages?: PrintPages = PrintPages.ALL;
 
+  // Shape is checked in src/lib/cost.ts (parsePageRange), which is also where a
+  // malformed range becomes a 400. The length cap just bounds the token loop.
   @IsString()
+  @MaxLength(200)
   @IsOptional()
   pageRange?: string;
 
-  @IsNumber()
+  // Was `@IsNumber()` with no bounds. pagesPerSlide divides the per-side
+  // charge and is the step of the grouping loop in calculateCostWithCoverages,
+  // so 0 or a negative value did not terminate it and a large one was an
+  // unbounded discount.
+  @IsInt()
+  @Min(1)
+  @Max(MAX_PAGES_PER_SLIDE)
   @IsOptional()
   pagesPerSlide?: number = 1;
 }
@@ -79,7 +95,14 @@ export class CreatePrintOrderDto {
   @IsNotEmpty()
   name: string;
 
+  // `@ArrayNotEmpty` is load-bearing: an empty array used to create a real
+  // order row priced at the platform fee alone, which PaymentsService then
+  // refused ("order has no line items") — leaving an orphaned AWAITING_PAYMENT
+  // order behind for every empty request. `@ArrayMaxSize` bounds the file
+  // lookup, the pricing loop and the transaction.
   @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(MAX_PRINTS_PER_ORDER)
   @ValidateNested({ each: true })
   @Type(() => CreatePrintDto)
   prints: CreatePrintDto[];

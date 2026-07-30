@@ -7,6 +7,7 @@ import { AppModule } from './app.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { doubleCsrfProtection } from './common/csrf';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
+import { API_PREFIX } from './common/api-prefix';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -14,8 +15,10 @@ async function bootstrap() {
 
   // #36: everything used to live at the root (`/user`, `/print`, ...) with no
   // path to evolve a breaking change. `/health` stays unprefixed since
-  // container/LB health checks hit it by convention.
-  app.setGlobalPrefix('api', { exclude: ['health'] });
+  // container/LB health checks hit it by convention. The prefix is a shared
+  // constant because csrf.ts has to match `req.path` against it — see
+  // common/api-prefix.ts for what went wrong when it was a literal here.
+  app.setGlobalPrefix(API_PREFIX, { exclude: ['health'] });
 
   // Must be the first middleware: GuestSessionMiddleware (and every guard that
   // reads an auth cookie) needs `req.cookies` already populated.
@@ -51,11 +54,15 @@ async function bootstrap() {
       // same-origin requests) — not a browser-JS cross-origin read, so there
       // is nothing for this check to protect against.
       if (!origin) return callback(null, true);
-      if (allowedOrigins.indexOf(origin) !== -1) {
-        callback(null, true);
-      } else {
-        callback(new Error('Not allowed by CORS'));
-      }
+      // `callback(null, false)` — not `callback(new Error(...))`. Both refuse
+      // the origin identically (no `Access-Control-Allow-Origin` header, so the
+      // browser blocks the read, which is the entire mechanism). The Error
+      // form additionally propagated to the exception filter, so every
+      // disallowed preflight was recorded and returned as a **500** — genuine
+      // server faults then drown in CORS noise, and a probing origin gets to
+      // report your API as erroring. CORS is a browser-enforced policy, not a
+      // server-side authorization check; refusing quietly is the honest shape.
+      callback(null, allowedOrigins.indexOf(origin) !== -1);
     },
     credentials: true,
   });

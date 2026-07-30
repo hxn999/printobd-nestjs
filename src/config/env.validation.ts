@@ -65,15 +65,29 @@ export const OPTIONAL_OTHER = [
 
 const NUMERIC = ['REDIS_PORT'] as const;
 
-const URL_LIKE = [
-  'DATABASE_URL',
-  'R2_ENDPOINT',
-  'R2_PUBLIC_URL',
-  'AAMARPAY_BASE_URL',
-  'AAMARPAY_SEARCH_URL',
-  'FRONTEND_URL',
-  'BACKEND_URL',
-] as const;
+/**
+ * URL-shaped keys and the schemes each one may actually use.
+ *
+ * The scheme list is the load-bearing half. `new URL()` alone accepts
+ * `localhost:5432` — it parses as scheme `localhost:` with no host — so a
+ * paste that dropped the `postgresql://` prefix validated cleanly at boot and
+ * failed at first connect instead. Anything reached over the network here
+ * carries a credential (the R2 signature, the aamarpay signature key, the DB
+ * password), so http is allowed only outside production, where the CORS check
+ * below already draws the same line.
+ */
+export const URL_LIKE = {
+  DATABASE_URL: ['postgresql:', 'postgres:'],
+  R2_ENDPOINT: ['https:', 'http:'],
+  R2_PUBLIC_URL: ['https:', 'http:'],
+  AAMARPAY_BASE_URL: ['https:', 'http:'],
+  AAMARPAY_SEARCH_URL: ['https:', 'http:'],
+  FRONTEND_URL: ['https:', 'http:'],
+  BACKEND_URL: ['https:', 'http:'],
+} as const satisfies Record<string, readonly string[]>;
+
+/** Ports are 16-bit and 1-based; 0 and 70000 are typos, not configurations. */
+const MAX_PORT = 65535;
 
 /**
  * A signing key shorter than this is brute-forceable offline: anyone holding
@@ -113,13 +127,33 @@ export function validateEnv(config: Record<string, unknown>) {
     }
   }
 
-  for (const key of URL_LIKE) {
+  // REDIS_PORT has no default to fall back on, unlike the OPTIONAL_NUMERIC
+  // keys, so a value that is a number but not a port is a boot-time failure
+  // worth naming here rather than an ECONNREFUSED on the first queued job.
+  const redisPort = String(config.REDIS_PORT ?? '').trim();
+  if (redisPort && Number.isFinite(Number(redisPort))) {
+    const port = Number(redisPort);
+    if (!Number.isInteger(port) || port < 1 || port > MAX_PORT) {
+      errors.push(
+        `REDIS_PORT must be an integer between 1 and ${MAX_PORT}, got "${redisPort}"`,
+      );
+    }
+  }
+
+  for (const [key, schemes] of Object.entries(URL_LIKE)) {
     const value = config[key];
     if (value === undefined || String(value).trim() === '') continue;
+    let parsed: URL;
     try {
-      new URL(String(value));
+      parsed = new URL(String(value));
     } catch {
       errors.push(`${key} must be a valid URL, got "${String(value)}"`);
+      continue;
+    }
+    if (!(schemes as readonly string[]).includes(parsed.protocol)) {
+      errors.push(
+        `${key} must use one of ${schemes.join('/')}, got "${parsed.protocol}"`,
+      );
     }
   }
 
@@ -184,6 +218,19 @@ export function validateEnv(config: Record<string, unknown>) {
   }
   if (isProd && /(^|\/\/)sandbox\.aamarpay\.com/i.test(aamarpayBaseUrl)) {
     errors.push('AAMARPAY_BASE_URL must not point at the sandbox host in production');
+  }
+
+  // The same reasoning as the CORS rule below, applied to the URLs we call
+  // *out* to: every one of these carries a credential (the R2 signature, the
+  // aamarpay signature key, the DB password), and a plaintext hop in
+  // production hands it to anything on the path.
+  if (isProd) {
+    for (const key of Object.keys(URL_LIKE)) {
+      const value = String(config[key] ?? '').trim();
+      if (value.toLowerCase().startsWith('http://')) {
+        errors.push(`${key} must use https in production, got "${value}"`);
+      }
+    }
   }
 
   // #46: CORS_ORIGINS entries must be real, https origins in production —

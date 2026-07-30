@@ -141,4 +141,88 @@ describe('PaymentsController', () => {
       });
     });
   });
+
+  /**
+   * The IPN is the server-to-server half of the same callback, and it is just as
+   * unauthenticated. It takes the identical verify-then-decide path; the only
+   * difference is that it answers with JSON instead of a redirect.
+   */
+  describe('the IPN route', () => {
+    it('verifies with the gateway and reports the outcome', async () => {
+      payments.validateAndFinalize.mockResolvedValue({
+        success: true,
+        message: 'SUCCESS',
+      });
+
+      const body = { tran_id: 'TRAN1', pay_status: 'Successful' };
+
+      await expect(controller.aamarPayIPN(body)).resolves.toEqual({
+        detail: 'SUCCESS',
+      });
+      expect(payments.validateAndFinalize).toHaveBeenCalledWith('TRAN1', body);
+    });
+
+    it('does not call the service at all without a tran_id', async () => {
+      await expect(
+        controller.aamarPayIPN({ pay_status: 'Successful' }),
+      ).resolves.toEqual({ detail: 'Missing tran_id' });
+
+      expect(payments.validateAndFinalize).not.toHaveBeenCalled();
+    });
+
+    it('reports an unavailable verification rather than claiming failure', async () => {
+      payments.validateAndFinalize.mockResolvedValue({
+        success: false,
+        message: 'Payment verification unavailable',
+      });
+
+      await expect(
+        controller.aamarPayIPN({ tran_id: 'TRAN1' }),
+      ).resolves.toEqual({ detail: 'Payment verification unavailable' });
+    });
+
+    it('flattens the single-element arrays aamarPay posts', async () => {
+      await controller.aamarPayIPN({ tran_id: ['TRAN1'], amount: ['101'] });
+
+      expect(payments.validateAndFinalize).toHaveBeenCalledWith('TRAN1', {
+        tran_id: 'TRAN1',
+        amount: '101',
+      });
+    });
+  });
+
+  /**
+   * Guards docs/hardening-plan.md #6/#7 at the boundary: the controller must
+   * hand the service the *session's* identity and an order id, and nothing that
+   * could stand in for a price.
+   */
+  describe('POST /payments/init', () => {
+    it('forwards the session owner and the order id, and no amount', async () => {
+      // `amount` cannot reach here through the real pipe (the DTO does not
+      // declare it and `forbidNonWhitelisted` rejects it), so this asserts the
+      // second line of defence: even handed one, the controller does not pass it.
+      await controller.initialize(
+        { printOrderId: 42, amount: 1, currency: 'USD' } as any,
+        { userId: 7 },
+      );
+
+      const arg = payments.createPaymentSession.mock.calls[0][0];
+      expect(arg.owner).toEqual({ userId: 7 });
+      expect(arg.printOrderId).toBe(42);
+      expect(arg).not.toHaveProperty('amount');
+      expect(arg).not.toHaveProperty('expectedAmount');
+      expect(arg).not.toHaveProperty('currency');
+      expect(arg).not.toHaveProperty('userId');
+    });
+
+    it('forwards a guest session unchanged', async () => {
+      await controller.initialize({ printOrderId: 42 } as any, {
+        anonId: 'guest-a',
+      });
+
+      expect(payments.createPaymentSession.mock.calls[0][0].owner).toEqual({
+        anonId: 'guest-a',
+      });
+    });
+  });
 });

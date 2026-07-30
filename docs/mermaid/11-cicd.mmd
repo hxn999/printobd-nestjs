@@ -5,10 +5,10 @@
 %% the first payment callback — which is exactly what makes the health-check
 %% gate below able to trigger an automatic rollback.
 flowchart LR
-    DEV["Developer<br/>deploy-dev.bat / deploy-prod.bat"] --> PS["deploy.ps1 -Env dev|prod"]
-    PS --> BUILD["docker build<br/>Dockerfile → printo:{env}-{sha}<br/>Dockerfile.worker → worker:{env}-{sha}"]
+    DEV["Developer<br/>deploy/deploy-dev.bat / deploy/deploy-prod.bat"] --> PS["deploy/deploy.ps1 -Env dev|prod"]
+    PS --> BUILD["docker build<br/>docker/Dockerfile → printo:{env}-{sha}<br/>docker/Dockerfile.worker → worker:{env}-{sha}"]
     BUILD --> PUSH["docker push → Docker Hub"]
-    PUSH --> SCP["scp docker-compose.app.yml → EC2"]
+    PUSH --> SCP["scp docker/docker-compose.app.yml → EC2"]
     SCP --> UP["STACK=env IMAGE_TAG=… API_HOST=…<br/>docker compose -p printobd-{env} up -d"]
     UP --> MIG["prisma migrate deploy"]
     MIG --> HC{"GET /health<br/>database + redis"}

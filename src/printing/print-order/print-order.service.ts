@@ -17,6 +17,23 @@ import { OwnerContext } from 'src/common/owner-context';
 /** Hard ceiling on page size so `?limit=1000000` cannot dump the table. */
 const MAX_PAGE_SIZE = 100;
 
+/**
+ * Forward-only order lifecycle. A printer may move an order along it, never
+ * back: re-opening a `SENT` order as `RECEIVED` would put a fulfilled job back
+ * in the queue, and there is no legitimate reason for a shop to do that. Equal
+ * ranks are allowed so a retried batch is idempotent rather than a 403.
+ *
+ * `AWAITING_PAYMENT` is rank 0 and unreachable as a *target* — the DTO enum has
+ * no such member (#5) — so it appears here only as a starting point, and
+ * `updateStatuses` refuses those orders outright before this is consulted.
+ */
+const STATUS_RANK: Record<string, number> = {
+  AWAITING_PAYMENT: 0,
+  RECEIVED: 1,
+  PRINTED: 2,
+  SENT: 3,
+};
+
 @Injectable()
 export class PrintOrderService {
   private readonly logger = new Logger(PrintOrderService.name);
@@ -91,10 +108,42 @@ export class PrintOrderService {
     // anonId to fall back on any more — see the DTO docblock (#7).
     const ownership = this.ownershipToStamp(owner);
 
+    // ─── 0. The printer must exist and be able to fulfil the order ────────────
+    // Unscoped by design — printers are a public catalogue — but validated here
+    // rather than left to the FK: an unknown `printerId` used to surface as a
+    // Prisma P2003 out of the transaction below, i.e. a 500 on attacker-chosen
+    // input, and only *after* the file lookup and pricing had already run.
+    const printer = await this.prisma.printer.findUnique({
+      where: { id: dto.printerId },
+      select: { id: true, connectedUserId: true },
+    });
+
+    if (!printer) {
+      throw new NotFoundException(`Printer ${dto.printerId} not found`);
+    }
+
+    // No connected operator means nobody can ever see this order
+    // (findPrinterOrders and updateStatuses both key off `connectedUserId`), so
+    // accepting it would take the customer's money for a job that cannot be
+    // fulfilled or even cancelled by a shop. This is what "inactive printer"
+    // means in the current schema — there is no `isActive` column.
+    if (printer.connectedUserId === null) {
+      throw new BadRequestException(
+        `Printer ${dto.printerId} is not currently accepting orders`,
+      );
+    }
+
     // ─── 1. Fetch & validate all FileProcess records ──────────────────────────
-    // Duplicate ids in one order are legitimate, so compare against the distinct
-    // set — otherwise two prints of the same file look like a missing record.
     const fileProcessIds = [...new Set(dto.prints.map((p) => p.fileProcessId))];
+
+    // `Print.fileProcessId` is `@unique` in the schema, so one upload can back
+    // exactly one print — ever. Listing a file twice used to reach the DB and
+    // come back as a P2002 (a 500); it is a 400 with a readable reason now.
+    if (fileProcessIds.length !== dto.prints.length) {
+      throw new BadRequestException(
+        'Each uploaded file may appear only once in an order. Upload the file again to print a second variant of it.',
+      );
+    }
 
     // Owner-scoped: a caller may only build an order out of *their own* uploads.
     // Unscoped, this took another user's fileProcessId happily — and #4's narrow
@@ -126,6 +175,21 @@ export class PrintOrderService {
     const notDone = fileProcesses.filter((fp) => fp.status !== 'DONE');
     if (notDone.length > 0) {
       throw new BadRequestException('file is still processing');
+    }
+
+    // Same `@unique` as above, across orders rather than within one: a file that
+    // already backs a print cannot back another. Caught here so it is a 400
+    // rather than a P2002 escaping the transaction as a 500.
+    const alreadyPrinted = await this.prisma.print.findMany({
+      where: { fileProcessId: { in: fileProcessIds } },
+      select: { fileProcessId: true },
+    });
+    if (alreadyPrinted.length > 0) {
+      throw new BadRequestException(
+        `These files are already part of an order: ${alreadyPrinted
+          .map((p) => p.fileProcessId)
+          .join(', ')}. Upload again to order another copy.`,
+      );
     }
 
     // ─── 2. Calculate cost per print ──────────────────────────────────────────
@@ -220,9 +284,17 @@ export class PrintOrderService {
       this.logger.log(
         `Payment session initiated for order #${order.id}, tran_id: ${paymentData?.tran_id} , ${paymentData}`,
       );
-      console.log(paymentData);
     } catch (error) {
-      this.logger.error(`Failed to initiate payment: ${error.message}`);
+      // The order row deliberately SURVIVES a failed payment session. It is in
+      // AWAITING_PAYMENT, which is unfulfillable by construction (#5) and
+      // invisible to every printer path, so leaving it costs nothing and keeps
+      // the record of what the customer tried to buy. Deleting it here would
+      // also mean a compensating write on the failure path of a write we did
+      // not make — the sort of cleanup that goes wrong under concurrency.
+      // The caller retries by creating a new order.
+      this.logger.error(
+        `Failed to initiate payment for order #${order.id}: ${error.message}`,
+      );
       throw new BadRequestException('Failed to initiate payment session');
     }
 
@@ -307,7 +379,11 @@ export class PrintOrderService {
     };
   }
 
-  async findPrinterOrders(userId: number, page: number = 1, limit: number = 10) {
+  async findPrinterOrders(
+    userId: number,
+    page: number = 1,
+    limit: number = 10,
+  ) {
     const printer = await this.prisma.printer.findUnique({
       where: { connectedUserId: userId },
     });
@@ -363,6 +439,15 @@ export class PrintOrderService {
 
     const orderIds = updates.orderStatus.map((u) => u.id);
 
+    // One order named twice in a batch has no defined outcome — the two updates
+    // run in a transaction in array order, so the final status is whichever
+    // happened to be last. Refuse rather than pick.
+    if (new Set(orderIds).size !== orderIds.length) {
+      throw new BadRequestException(
+        'Each order may appear only once in a batch',
+      );
+    }
+
     // Verify all orders belong to this printer
     const orders = await this.prisma.printOrder.findMany({
       where: {
@@ -389,6 +474,24 @@ export class PrintOrderService {
     if (unpaid.length > 0) {
       throw new ForbiddenException(
         `Orders are awaiting payment and cannot be updated: ${unpaid.map((o) => o.id).join(', ')}`,
+      );
+    }
+
+    // Forward-only. Without this a shop could walk SENT back to RECEIVED and
+    // put a fulfilled job back in its own queue — or, worse, use the status
+    // column as a free-form field that no downstream reader can trust. Equal
+    // ranks pass so a retried batch is idempotent. All-or-nothing, like the two
+    // checks above.
+    const byId = new Map(orders.map((o) => [o.id, o]));
+    const backwards = updates.orderStatus.filter((u) => {
+      const current = byId.get(u.id)!.status;
+      return STATUS_RANK[u.status] < STATUS_RANK[current];
+    });
+    if (backwards.length > 0) {
+      throw new BadRequestException(
+        `Orders cannot move backwards: ${backwards
+          .map((u) => `${u.id} (${byId.get(u.id)!.status} → ${u.status})`)
+          .join(', ')}`,
       );
     }
 

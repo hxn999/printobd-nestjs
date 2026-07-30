@@ -24,8 +24,8 @@
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
     "prisma:migrate:status": "prisma migrate status",
-    "deploy:dev": "powershell -ExecutionPolicy Bypass -File ./deploy.ps1 -Env dev",
-    "deploy:prod": "powershell -ExecutionPolicy Bypass -File ./deploy.ps1 -Env prod"
+    "deploy:dev": "powershell -ExecutionPolicy Bypass -File ./deploy/deploy.ps1 -Env dev",
+    "deploy:prod": "powershell -ExecutionPolicy Bypass -File ./deploy/deploy.ps1 -Env prod"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -116,9 +116,47 @@
       "^.+\\.(t|j)s$": "ts-jest"
     },
     "collectCoverageFrom": [
-      "**/*.(t|j)s"
+      "**/*.(t|j)s",
+      "!**/*.spec.ts",
+      "!generated/**",
+      "!test/**",
+      "!**/*.module.ts",
+      "!**/*.entity.ts",
+      "!main.ts"
     ],
     "coverageDirectory": "../coverage",
+    "coverageThreshold": {
+      "global": {
+        "statements": 55,
+        "branches": 50,
+        "functions": 55,
+        "lines": 55
+      },
+      "./src/lib/cost.ts": {
+        "statements": 95,
+        "branches": 95,
+        "functions": 95,
+        "lines": 95
+      },
+      "./src/payments/": {
+        "statements": 90,
+        "branches": 90,
+        "functions": 90,
+        "lines": 90
+      },
+      "./src/auth/": {
+        "statements": 83,
+        "branches": 81,
+        "functions": 76,
+        "lines": 84
+      },
+      "./src/config/env.validation.ts": {
+        "statements": 95,
+        "branches": 95,
+        "functions": 95,
+        "lines": 95
+      }
+    },
     "testEnvironment": "node"
   }
 }

@@ -464,11 +464,22 @@ in `aamarpay.provider.ts` are non-null reads with no `||` fallback. They were al
 in `env.validation.ts`, so a missing value now fails `validateEnv` at boot — the same fail-fast path
 every other required key uses — instead of the process starting and quietly posting to sandbox.
 
-> ⚠️ **MANUAL STEP STILL OUTSTANDING.** Deleting the fallback stops a *future* misconfiguration
-> from running against sandbox silently; it does not invalidate a key that was already committed to
-> git history. **Rotate `AAMARPAY_SIGNATURE_KEY` (and store ID if aamarPay allows) in the aamarPay
-> dashboard** and update the prod env — treat the value that shipped in this repo's history as leaked,
-> the same as any other committed secret (tracked alongside #38).
+> ⚠️ ~~**MANUAL STEP STILL OUTSTANDING.** Rotate `AAMARPAY_SIGNATURE_KEY` — treat the value that
+> shipped in this repo's history as leaked.~~
+>
+> **CORRECTED (Tier 7 review): there is almost certainly nothing to rotate.** The committed triple
+> was `aamarpaytest` / `dbb74894e82415a2f7ff0ec3a97e4183` / `sandbox.aamarpay.com` — aamarPay's
+> **published sandbox test credentials**, which appear in their own integration docs and in a great
+> many public repositories. A published test value is not a leaked secret: it grants access to
+> nothing but the sandbox, and "rotating" it is not a thing aamarPay offers. No *production* store id
+> or signature key has ever been committed here (verified across every revision of both
+> `.env.*.example`; `.env` itself has never been tracked).
+>
+> The real defect this finding named was never leakage — it was the **silent fallback**, where a
+> missing env var in production meant orders looked paid while no money moved. That is fixed, and
+> `validateEnv` now fails boot instead. **Only rotate if your production signature key was ever
+> pasted somewhere shared** (a ticket, a chat, a CI log) — that is a separate question this repo
+> cannot answer for you.
 
 ### 11. ✅ FIXED — Logout revokes *anybody's* refresh token
 `auth.service.logout` splits the cookie and calls `refreshTokenService.revoke(idStr)`, which does
@@ -550,8 +561,13 @@ verify-then-decide gateway retry (#8) already bounds their cost, and gating an a
 IP risks rate-limiting the gateway itself.
 
 Test: full suite (31 suites, 270 tests) still passes with the guard active — no spec exceeds the new
-limits within a single run. No dedicated throttler spec added yet; tracked under Tier 7 (429 after N
-rapid logins).
+limits within a single run. ~~No dedicated throttler spec added yet; tracked under Tier 7.~~
+**Done under Tier 7:** `smoke.e2e-spec.ts` asserts against a running container that the first five
+logins reach the credential check (401) and the 6th, 7th and 8th are refused with 429 — the exact
+count, since an off-by-one between "limit 5" and "limit 50" is invisible to a looser assertion.
+Serial rather than a parallel burst, because with `Promise.all` which request is the 6th is not
+deterministic. Noted there: the login budget is shared by the whole run, and the throttler case must
+stay last in the file.
 
 ### 14. ✅ FIXED — No helmet
 Installed, never used. No HSTS, no `X-Content-Type-Options`, no frameguard.
@@ -607,6 +623,17 @@ regression this would have been), and the self-healing re-issue after an identit
 change. `env.validation.spec.ts` adds 5 more on `CSRF_SECRET`. Typecheck clean, 32
 suites, 284 tests pass.
 
+> ⚠️ **AMENDED under Tier 7 — this shipped broken and stopped all payments.** The exemption list
+> matches `req.path`, and #36's `setGlobalPrefix('api')` moved the callbacks to
+> `/api/payments/*` without the list following, so aamarPay's callbacks were rejected with
+> `invalid csrf token` and **no transaction could settle**. The unit cases above passed the entire
+> time: they asserted the exemption against the same unprefixed paths the implementation believed
+> in. Fixed via the shared `API_PREFIX` (`src/common/api-prefix.ts`); `csrf.spec.ts` now uses
+> prefixed literals and adds four cases asserting the *unprefixed* paths are **not** exempt, and
+> `smoke.e2e-spec.ts` pins all four against a running container — the check a spec that builds its
+> own paths structurally cannot make. Separately, the promised `403 invalid csrf token` was actually
+> being returned as a **500**; see the Tier 7 amendment to #28.
+
 ### 17. ✅ FIXED — `ValidationPipe` has no `whitelist`
 Mass assignment: unknown body properties survived into services.
 
@@ -632,9 +659,16 @@ attacker-reachable "no origin" path to close, and #15's CSRF token now covers th
 side of this independently of what CORS decides. `.env.dev.example` / `.env.prod.example` comments
 updated to stop claiming dev is exempt.
 
-Not added: a dedicated spec. `main.ts`'s CORS closure is inline in `bootstrap()`, not exported, so
-this is an e2e/smoke-test concern rather than a unit one — tracked under Tier 7, alongside the
-throttler check already deferred there for the same reason (#13).
+~~Not added: a dedicated spec.~~ `main.ts`'s CORS closure is inline in `bootstrap()`, not exported,
+so this is an e2e/smoke-test concern rather than a unit one — **done under Tier 7**: a disallowed
+origin gets no `Access-Control-Allow-Origin` on either a preflight or a credentialed GET, while the
+configured origin does, so "fixed" cannot quietly become "refuses everything".
+
+**Amended under Tier 7 — the refusal was a 500.** The closure signalled a disallowed origin with
+`callback(new Error('Not allowed by CORS'))`, which propagated to `AllExceptionsFilter` and came
+back as a server error. The origin was refused correctly regardless (the absent ACAO header *is* the
+mechanism; CORS is browser-enforced policy, not a server-side authorization check), but every
+probing origin could make the API report a fault, burying real 500s. Now `callback(null, false)`.
 
 ### 18. ✅ FIXED — Password hash returned to API clients
 `user.findAll` / `findOne` / `findByEmail` returned the full Prisma model, `password` included, to
@@ -700,9 +734,9 @@ suites, 291 tests pass.
 | 23 | ✅ **FIXED** — **Reset token in the query string.** `POST /auth/reset-password?token=` — lands in access logs, proxies, Referer. | `auth.controller.ts:78` | `token` moved onto `PassresetDto` (`@IsNotEmpty`/`@IsString`) and the `@Query('token')` param removed from the controller — one `@Body() dto` now carries both fields, and the dead `Query` import came out too. Test: `auth.controller.spec.ts` asserts the controller forwards `dto.token`/`dto.password` with no query param involved. Typecheck clean, 33 suites, 300 tests pass. |
 | 24 | ✅ **FIXED** — **`forgotPassword` has no throttle and no token cap** — unbounded rows per email. | `auth.service` | Throttle (5/min) was already in place from #13. `forgotPassword` now `deleteMany`s any outstanding `passwordResetToken` rows for the user before creating the new one, so repeated requests can never accumulate more than one live token per account. |
 | 25 | ✅ **FIXED** — **Weak password policy.** `MinLength(8)` only, despite the comment claiming complexity rules. | `dto/passwordChangeDto.ts`, `passResetDto.ts`, `create-user.dto.ts` | All three password-setting fields (`newPassword`, reset `password`, create-user `password`) now carry `@MaxLength(72)` (bcrypt silently truncates past this — was a correctness gap, not just policy) and `@Matches` requiring lower+upper+digit+special via a shared regex. `prevPassword`/`prevPassword`-style compare fields are unchanged since they're checked against an existing hash, not set. No breach-list check added (out of scope for this pass). Typecheck clean, 33 suites, 300 tests pass. |
-| 26 | ✅ **FIXED (lockout only)** — **No account lockout.** Unbounded password guessing per account. | `auth.service`, `user.service` | `User.failedLoginAttempts`/`lockedUntil` (migration `20260728050000_user_login_lockout`, additive). `recordFailedLogin` increments and locks for 15 min at 5 failures; `resetFailedLogins` clears both on a successful login. `login` checks `lockedUntil` **before** the bcrypt compare (so a locked account can't be used to keep grinding) but only after nothing has revealed whether the email exists (#19) — an unknown email has no row to lock and is never recorded against. Test: 8 new cases in `auth.service.spec.ts`/`user.service.spec.ts` (counter increments, locks at threshold, clears on success, locked account short-circuits before `bcrypt.compare`, expired lock allows login, unknown email records nothing). Typecheck clean, 33 suites, 308 tests pass. **2FA (`otplib`) still not done** — TOTP for privileged roles remains open. |
+| 26 | ✅ **FIXED (lockout only)** — **No account lockout.** Unbounded password guessing per account. | `auth.service`, `user.service` | `User.failedLoginAttempts`/`lockedUntil` (migration `20260728050000_user_login_lockout`, additive). `recordFailedLogin` increments and locks for 15 min at 5 failures; `resetFailedLogins` clears both on a successful login. `login` checks `lockedUntil` **before** the bcrypt compare (so a locked account can't be used to keep grinding) but only after nothing has revealed whether the email exists (#19) — an unknown email has no row to lock and is never recorded against. Test: 8 new cases in `auth.service.spec.ts`/`user.service.spec.ts` (counter increments, locks at threshold, clears on success, locked account never reaches its real hash, expired lock allows login, unknown email records nothing). Typecheck clean, 33 suites, 308 tests pass. **Amended under Tier 2:** the distinct *"Account temporarily locked"* message was itself an enumeration oracle needing **no password** — five junk attempts, then read the sixth response. It is now the same generic `Invalid credentials`, with a dummy-hash compare on the locked path so the latency matches as well; the reason stays in the server-side log. **2FA (`otplib`) still not done** — TOTP for privileged roles remains open. |
 | 27 | ✅ **FIXED** — **Cookie domain is hardcoded to the wrong domain.** `domain: '.miskbd.com'` in prod, but the deployed host is `api.printobd.com`. | `auth.service.getCookieOptions` | Now reads `COOKIE_DOMAIN` (same pattern already used by `csrf.ts`/`guest-session.ts`), omitting `domain` entirely if unset. `env.validation.ts` fails boot when `NODE_ENV=production` and `COOKIE_DOMAIN` is empty, so a prod deploy can no longer silently ship the wrong domain. |
-| 28 | ✅ **FIXED** — **No global exception filter.** Prisma/`Error` messages surface raw — column names, constraint names, connection strings in some cases. | new `AllExceptionsFilter` | `src/common/all-exceptions.filter.ts` (new), wired via `app.useGlobalFilters(...)` in `main.ts`. `HttpException`s pass through unchanged (already deliberate, safe shapes). Anything else — including `Prisma.PrismaClientKnownRequestError` — is mapped to an opaque `{ statusCode, message, requestId }` (P2002 → 409, P2025 → 404, everything else → 400/500); the real error and stack are logged server-side keyed by `requestId`, never sent to the client. Typecheck clean, 33 suites, 300 tests pass. |
+| 28 | ✅ **FIXED** — **No global exception filter.** Prisma/`Error` messages surface raw — column names, constraint names, connection strings in some cases. | new `AllExceptionsFilter` | `src/common/all-exceptions.filter.ts` (new), wired via `app.useGlobalFilters(...)` in `main.ts`. `HttpException`s pass through unchanged (already deliberate, safe shapes). Anything else — including `Prisma.PrismaClientKnownRequestError` — is mapped to an opaque `{ statusCode, message, requestId }` (P2002 → 409, P2025 → 404, everything else → 400/500); the real error and stack are logged server-side keyed by `requestId`, never sent to the client. Typecheck clean, 33 suites, 300 tests pass. **Amended under Tier 7:** errors thrown by *Express* middleware rather than by Nest — `csrf-csrf` and body-parser both use `http-errors`, which is not an `HttpException` — fell to the generic branch and reached the client as **500**, so a rejected CSRF token and a truncated JSON body both reported themselves as server faults. One branch added, keyed on http-errors' own `expose` flag (true for 4xx, false for 5xx — the library's own statement of what is safe to return), logged at `warn` rather than `error`. New `all-exceptions.filter.spec.ts` (17 cases) pins the eleven shapes it must still refuse to unwrap. |
 | 29 | ✅ **FIXED** — **`:id` params are `+id`, never validated.** `+'abc'` → `NaN` → Prisma throws → 500 instead of 400. | every controller | Remaining offenders (`user`, `location/varsity`, `location/printing-point`, `printer`, `rbac/permission` controllers — `file-process`/`print`/`print-order` were already fixed under #1/#4/#7) switched to `@Param('id', ParseIntPipe) id: number`; a non-numeric id now 400s via Nest's built-in pipe instead of reaching Prisma as `NaN`. Typecheck clean, 33 suites, 300 tests pass. |
 | 30 | ❌ **Not a bug — finding was wrong.** `UserRole.roleId` (`prisma/schema.prisma`) is `String`, because `Role`'s primary key is `name`, not an autoincrement id — `roleIds` names role *names*, not numeric ids. Confirmed by attempting the suggested `@IsInt({each:true})` fix: it fails `tsc` against `UserRoleCreateManyInput`. Left as `@IsString({each:true}) roleIds?: string[]`, matching the schema. | `dto/create-user.dto.ts` | No change needed. |
 | 31 | ✅ **FIXED** — **`UpdateUserDto = PartialType(CreateUserDto)` exposed `isActive` and `password`** on `PATCH /user/:id` to any `US_W` holder, with no audit trail. | `dto/update-user.dto.ts` | `UpdateUserDto` now `OmitType`s `isActive`/`password` from `CreateUserDto` — the general PATCH can no longer touch either. Two new dedicated endpoints instead: `PATCH /user/:id/status` (`UpdateUserStatusDto`) and `PATCH /user/:id/password` (`AdminResetPasswordDto`, same complexity rule as #25), both still behind `US_W` and each logged via `Logger.warn` as a lightweight audit line. `UserService.updateStatus` carries the deactivation→session-revoke behaviour that used to live in `update` (#20); `adminResetPassword`/`setPasswordHash` replace the `update(id, { password } as any)` hack self-service change/reset used to lean on. A full audit-log table is not done here — the warn-level log line is the interim trail. Test: `user.service.spec.ts`'s deactivation cases moved to `updateStatus`; typecheck clean, 33 suites, 308 tests pass. |
@@ -710,9 +744,9 @@ suites, 291 tests pass.
 | 33 | ✅ **FIXED** — **PII in logs.** Email addresses logged on every login attempt and on forgot-password. | `auth.service` | New `redactEmail()` helper (`ab***@domain.com`) applied to the four `logger.log`/`logger.warn` calls in `login` and `forgotPassword` that previously wrote the full address. Enough left to correlate a support ticket without persisting the full email to disk. Typecheck clean, 33 suites, 300 tests pass. |
 | 34 | ✅ **FIXED** — **`BACKEND_PORT` is validated but never used** — `main.ts` hardcoded `app.listen(3005)`. | `main.ts` | `app.listen(process.env.BACKEND_PORT ?? 3005)`. |
 | 35 | ✅ **FIXED** — **`console.log` in `PrismaService.onModuleInit`**; no graceful shutdown hooks, so in-flight requests are cut on deploy. | `prisma.service.ts`, `main.ts` | `prisma.service.ts` now uses a Nest `Logger` instead of `console.log`. `main.ts` calls `app.enableShutdownHooks()`, so `OnModuleDestroy`/shutdown signals now let Prisma and the in-process BullMQ payment-verification worker (#8) drain instead of being killed mid-request. Typecheck clean, 33 suites, 300 tests pass. |
-| 36 | ✅ **FIXED** — **No API prefix/versioning** — `/user`, `/print`, `/health` at the root; no path to evolve breaking changes. | `main.ts` | `app.setGlobalPrefix('api', { exclude: ['health'] })`. `/health` stays unprefixed since `deploy.ps1` and container/LB health checks already poll it by convention (`HealthController` is `@Controller('health')`). **Client contract change:** every other route now lives under `/api/*` (e.g. `/user` → `/api/user`); `/health` and `/` are unaffected. |
+| 36 | ✅ **FIXED** — **No API prefix/versioning** — `/user`, `/print`, `/health` at the root; no path to evolve breaking changes. | `main.ts` | `app.setGlobalPrefix(API_PREFIX, { exclude: ['health'] })`. `/health` stays unprefixed since `deploy.ps1` and container/LB health checks already poll it by convention (`HealthController` is `@Controller('health')`). **Client contract change:** every other route now lives under `/api/*` (e.g. `/user` → `/api/user`); `/health` is unaffected, and `/` now 404s. **Amended under Tier 7 — this fix broke two things silently.** (a) `csrf.ts` exempts the aamarPay callbacks by matching `req.path` against a literal list that was never re-prefixed, so **every gateway callback was refused as `invalid csrf token` and no payment could settle**; Nest re-prefixes `MiddlewareConsumer.forRoutes` paths automatically but not a hand-rolled `req.path` check, so `GuestSessionMiddleware` kept working and hid the asymmetry. The prefix is now the shared `API_PREFIX` in `src/common/api-prefix.ts`, consumed by both files. (b) `test/smoke.e2e-spec.ts` still asserted `GET /` → 200, so the deploy gate had been red since this landed — though #39 meant stage 4 never got far enough to report it. |
 | 37 | ✅ **FIXED** — **Worker-side DoS via crafted PDF.** 25 MB limit, but `totalPages` and ink-coverage rasterisation were unbounded work per file — a 25 MB PDF can hold tens of thousands of pages. | `lib/multer.ts`, `file-process/processor.ts`, `file-process.service.ts` | `processor.ts`: `MAX_PDF_PAGES` (`WORKER_MAX_PDF_PAGES`, default 500) is passed to Ghostscript as `-dLastPage=${MAX_PDF_PAGES + 1}`, so an oversized PDF is detected after rendering one page past the cap, not the whole document — the rejection is cheap by construction rather than a check run after the expensive part already happened. Both the `gs` and `libreoffice` child processes now carry a `timeout`/`killSignal: 'SIGKILL'` (`WORKER_JOB_TIMEOUT_MS`, default 120s) via Node's built-in `execFile` timeout, bounding a single job's worst case regardless of what made it slow (page count, pathological vector paths, a hung LibreOffice conversion). BullMQ's `attempts: 3` + exponential backoff and `concurrency: 2` were already in place (`file-process.module.ts`, `processor.ts`) and needed no change. `file-process.service.ts`: new per-owner upload quota (`UPLOAD_QUOTA_PER_DAY`, default 50) counts `FileProcess` rows created by the same owner in the trailing 24h and rejects with 429 at the cap — independent of the existing per-IP route throttle (#13), which a caller can evade by spreading requests across IPs but not by spreading them across time under one account/anonId. New vars registered in `OPTIONAL_NUMERIC` (`env.validation.ts`) and documented in both `.env.*.example` files. Typecheck clean; `file-process.service.spec.ts` and `env.validation.spec.ts` pass unchanged (no dedicated spec added for the quota/page-cap paths yet — they need a fake Ghostscript binary or a Prisma count mock beyond what the existing fixtures set up). |
-| 38 | ✅ **FIXED (pipeline gate only)** — **Secrets hygiene / history.** `ec2/` (real host credentials, per commit `73fff1f`) was tracked before being untracked — the values are still in git history. | repo, `deploy.ps1` | `deploy.ps1`'s static gate now runs `gitleaks detect` when the binary is present, report-only (`-AllowFailure`, like the existing lint step) rather than a hard gate on day one, and warns rather than fails when gitleaks isn't installed. **Not done: rotating the `ec2/` credentials and rewriting git history — those are manual/operational, not a code change, and are still outstanding.** |
+| 38 | ✅ **FIXED (pipeline gate only)** — ~~**Secrets hygiene / history.** `ec2/` (real host credentials, per commit `73fff1f`) was tracked before being untracked — the values are still in git history.~~ | repo, `deploy.ps1` | `deploy.ps1`'s static gate now runs `gitleaks detect` when the binary is present, report-only (`-AllowFailure`, like the existing lint step) rather than a hard gate on day one, and warns rather than fails when gitleaks isn't installed. **⚠️ CORRECTED — the premise of this finding was false, and it should never have generated a rotation task.** `ec2/` was **never tracked**: commit `73fff1f` ("Untrack ec2/ — it holds real host credentials") changed **`.gitignore` only**, 3 insertions, 1 file — it added the ignore rule *pre-emptively*, and its message describes an untracking that did not happen. `git log --all -- 'ec2/*' 'ec2'` is empty; no path containing `ec2` has ever been committed except `scripts/ec2-setup.sh`, which carries only placeholders (`JWT_SECRET=your-super-secret-jwt-key-change-this`) and Certbot paths. The local `ec2/` directory holds one file, `docker-compose.yml`. **So there is nothing to rotate on account of git history and no history rewrite is needed.** Verified separately: `.env` has never been committed (`.gitignore:39`), and the three committed env files are placeholder/fake by design — no non-empty real secret assignment appears in any revision of `.env.prod.example` or `.env.dev.example`. |
 
 ---
 
@@ -725,6 +759,19 @@ suites, 291 tests pass.
     fails with *"migration file has been modified"*. The trap in the pipeline: `deploy.ps1`
     **stage 4** migrates a throwaway DB *from empty*, so it passes there and only blows up at
     **stage 6** against Neon.
+
+    > ⚠️ **AMENDED under Tier 7 — the last sentence above was wrong, and it had left the deploy gate
+    > dead.** Stage 4 does *not* pass. Because the broken statement targets a table that has never
+    > existed under that name, it fails against an **empty** database too — `ERROR: relation
+    > "PaymentTransaction" does not exist`, then `P3009` on every subsequent run. Stage 4 recreates
+    > that database from scratch every time (tmpfs, `down -v`), so the documented "one-time, per
+    > environment" resolve never *stays* done there: the gate has been red since this migration
+    > landed, which is also why the stale `GET /` assertion in `smoke.e2e-spec.ts` (#36) could sit
+    > unnoticed. Fixed by running
+    > `prisma migrate resolve --applied 20260714000000_aamarpay_default_gateway` as an explicit step
+    > in stage 4 *before* `migrate deploy` — ordering matters, since once deploy has tried and failed
+    > Prisma refuses everything with P3009 and it can only be un-stuck by hand. Verified end to end
+    > from a virgin database: resolve → deploy → deploy → seed → seed, all clean.
 
     Investigation: the table has been `payment_transaction` since `20260315185456_init` created it,
     so the committed statement targeting `"PaymentTransaction"` **can never have succeeded** — the
@@ -824,100 +871,576 @@ tests against a running container. Effective coverage on money and access-contro
 Write tests in this order — each tier is chosen so a regression of the corresponding P0/P1 above
 fails a test.
 
-### Tier 1 — access control (integration, in-process Nest app + test DB)
-`test/access-control.e2e-spec.ts`
-- A table-driven matrix over **every route**: for each, assert the response for (a) no cookie,
-  (b) valid cookie without the permission, (c) valid cookie with it. Any route not in the table
-  fails the test — this is what stops a new controller from shipping unguarded (#1, #4, #7).
-- Permission codes are unique across controllers (#21).
-- `US_R` responses never contain a `password` key — deep-scan the JSON (#18).
-- IDOR: user A cannot read/patch/delete user B's `file-process`, `print`, `print-order`; anon
-  session A cannot read anon B's orders by `anonId` (#1, #7).
-- `PATCH /user/:id` cannot escalate roles or flip `isActive` without `US_W`; body properties not in
-  the DTO are rejected, not silently accepted (#17, #31).
+### Tier 1 — access control ✅ **DONE**
+`src/access-control.spec.ts` (new, 283 cases) + `src/test/access-control-harness.ts` and
+`src/test/in-memory-prisma.ts`.
 
-### Tier 2 — auth & session (unit + integration)
-`src/auth/*.spec.ts` (extend the existing suite)
-- Login: wrong password, unknown email, and inactive user all return the **same** status and body
-  (#19, #20).
-- Logout with a forged `refresh_token=<otherUsersId>.junk` does **not** revoke that token (#11).
-- Refresh: expired, revoked, malformed (`no dot`, `abc.x`, `1.`, empty), reused → correct 401 and
-  reuse revokes the family; two concurrent refreshes with the same cookie (rotation race).
-- Cookie flags asserted per `NODE_ENV`: `httpOnly`, `secure`, `sameSite`, `domain` from env (#27).
-- `AuthGuard`: no cookie, malformed JWT, `alg: none`, token signed with a different secret,
-  expired token, `@Public()` override, and `@Public()` + garbage token.
-- Password change/reset revokes all refresh tokens (#22); reset token is single-use, expires at
-  15 min (test the boundary with fake timers), and a wrong-hash token is rejected.
-- `RequirePermissionGuard`: `X_RW` satisfies `X_R`/`X_W`; `X_R` does **not** satisfy `X_W`; empty
-  permissions array; `user` absent; a permission with multiple underscores (`A_B_R`) — current
-  `split('_')` mishandles this.
+**Sited in `src/`, not `test/`, and against no database.** The plan called for
+`test/access-control.e2e-spec.ts` on a test DB, but `test/*.e2e-spec.ts` is the black-box smoke
+suite that only runs against a *built container* in `deploy.ps1` stage 4 — putting the access-control
+matrix there would mean it runs after the image is built, never on `npm test`, and never in a
+pre-commit loop. An access-control regression has to fail on the developer's machine within seconds
+of being written, so it runs with the unit suite instead. What that costs is the real Postgres; what
+replaces it is below, and the trade is deliberate.
 
-### Tier 3 — payments (unit, gateway mocked)
-`src/payments/payments.service.spec.ts`
-- `searchTransaction` throws / times out / returns `{}` → transaction stays `PENDING` and is **not**
-  marked `SUCCESS` from the callback body (#8). This is the single most important test in the repo.
-- Forged IPN with correct `tran_id`, correct amount, `pay_status=successful`, verification
-  unavailable → rejected.
-- `tran_id` mismatch → `INVALID`. Amount short by 2 BDT → `INVALID`. Amount short by 0.5 → accepted
-  (documents the ±1.0 tolerance deliberately).
-- Replay: second successful callback for the same `tran_id` is a no-op; `POST /payments/fail` after
-  `SUCCESS` cannot downgrade it (#9).
-- Unknown `tran_id`; missing `tran_id`; `pay_status` casing variants; `status_code === '2'`;
-  `cancelled`/`canceled` spellings.
-- `createPaymentSession`: amount recomputed from the order and a mismatched client amount rejected
-  (#6); order with zero prints; gateway init failure marks `FAILED` and rethrows.
-- Callback body containing `printOrderId`/`status`/`amount` keys cannot influence stored columns.
+- **`src/test/access-control-harness.ts`** boots an in-process Nest app holding every controller,
+  the real guards, the real global `ValidationPipe` and `AllExceptionsFilter`, the real `api` prefix,
+  and the four **real** owner-scoped services (`FileProcess`/`Print`/`PrintOrder`/`User`).
+  Deliberately not mirrored from `main.ts`: `helmet` (headers, Tier 7), `doubleCsrfProtection`
+  (`csrf.spec.ts` already covers it exhaustively; including it would make every non-GET case a CSRF
+  test with authorisation as an afterthought), and `ThrottlerGuard` (the matrix fires ~250 requests
+  in one run and would trip the 100/min baseline — 429 is Tier 7). Everything that decides *who may
+  do what* is real.
+- **`src/test/in-memory-prisma.ts`** evaluates the `where` clause against fixture rows rather than
+  recording it. This is the point of the tier: the per-service specs from #1/#4/#7 assert the clause
+  is *constructed*, which cannot distinguish a correct filter from one that matches everything. It
+  supports exactly the operators and relation traversals the services use (scalar ops, `AND`/`OR`/
+  `NOT`, to-one nesting, `some`/`every`/`none`) and **throws on anything it does not recognise** — an
+  unsupported key must fail loudly, because silently matching everything would turn a green IDOR test
+  into a lie. It also applies the global password omission from the same exported `PRISMA_OMIT`
+  constant the real client is constructed with (a small extraction in `prisma.service.ts`), so the
+  #18 assertion is not made against a fake that never had the omission.
 
-### Tier 4 — pricing (pure unit — highest value per line)
-`src/lib/cost.spec.ts` — `calculateCostWithCoverages` is pure and priced in real money:
-- 1 page / 1 copy baseline; `SINGLE` vs `DOUBLE_SIDED` odd page counts (the classic off-by-one);
-  `pagesPerSlide` 1/2/4/6 with non-divisible page counts; `B_W` vs `COLOR`.
-- `pageRange` parsing: `"1-3"`, `"1,3,5"`, `"3-1"` (inverted), `"0-5"`, `"1-999"` beyond
-  `totalPages`, `""`, `"abc"`, `"1-"`, `"--"`, ranges that overlap. Each must be a 400, never a
-  silent 0 or `NaN` price.
-- `coverages` array shorter/longer than `totalPages`, empty, containing `null`/negative/>100.
-- Property test: cost is monotonic in copies and pages, always finite, always ≥ `PLATFORM_FEE`.
-- `PLATFORM_FEE` applied exactly once per order, not per print.
+What it asserts:
+- **The table covers exactly the routes Nest registers.** 63 routes, each classified
+  `public`/`auth`/`session`/`<permission code>`, diffed against the handlers read back off the
+  controller metadata and reported as a set difference. A new route that is not classified fails the
+  test — that is the mechanism that stops a fourth unguarded module shipping after #1, #4 and #7.
+  A separate assertion pins the **13 unauthenticated routes by name**, so making something public is
+  an edit to a visible list rather than the absence of a decorator.
+- **The (a)/(b)/(c) matrix over HTTP** on all 41 permission-gated routes: no cookie → 401, a session
+  without the code → 403, a session with it → not refused, and `X_RW` satisfies both `X_R` and `X_W`.
+  Plus a JWT signed with a different secret → 401, and a token carrying no `permissions` array → 403
+  rather than being waved through.
+- **Owner-scoped routes refuse a caller with no identity at all** — `PublicAuthGuard` lets a guest
+  past by design, so "guest allowed" collapsing into "identity optional" was the exact shape of #1
+  and #7.
+- **IDOR, end to end.** Bob gets **404, not 403**, on Alice's `file-process`/`print`/`print-order`
+  (403 is an existence oracle over every customer's documents); Bob's DELETE leaves the row in place;
+  the batch status poll silently drops ids he does not own; guest B cannot reach guest A's rows;
+  a guest cannot reach a row since claimed by an account; a client-shaped (UUID) `anonId` cookie is
+  ignored entirely; `?anonId=` in the query buys nothing. Two **positive controls** keep the 404s
+  meaningful rather than "everything 404s": Alice reads her own row, and the shop printing a **paid**
+  order can fetch the document — and loses that access the moment the payment is not `SUCCESS`.
+- **#18** — `GET /user` and `GET /user/:id` deep-scanned for a `password` key anywhere in the tree.
+- **#17/#31** — `PATCH /user/:id` rejects `isActive` and `password` (each has its own audited
+  endpoint), rejects an unknown property with the key named in the 400, and 403s a role change
+  without `US_W`. `GET /user/abc` is a 400 from `ParseIntPipe`, not a 500 out of Prisma (#29).
+- **#21** (permission codes unique across controllers) was already covered by
+  `rbac/permission/permission-codes.spec.ts`; this tier adds the complementary check that each route
+  declares *the* code the table says it does.
 
-### Tier 5 — orders & uploads
-`src/printing/print-order/print-order.service.spec.ts`
-- New order is **not** `RECEIVED` (#5); only payment finalisation promotes it.
-- `userId`/`anonId` come from the session, not the body (#7).
-- `fileProcessId` referencing another user's file → rejected; file not `DONE` → 400; duplicate ids in
-  one order; empty `prints[]`; unknown `printerId`; inactive printer.
-- Payment-session failure after order creation leaves a consistent state (currently the order
-  survives without a payment — assert the intended behaviour explicitly).
-- `updateStatuses`: a printer cannot move another printer's orders; invalid transitions
-  (`DELIVERED → RECEIVED`); bulk array with one bad id is all-or-nothing.
+**Verified by mutation, not just by passing.** Deleting the owner clause from `PrintService.ownerFilter`
+fails 2 cases; adding an unguarded `GET /print/leak` fails the inventory check. A suite that cannot be
+shown to fail is not evidence.
 
-`src/printing/file-process/file-process.service.spec.ts`
-- `file` undefined → 400 not 500 (#3); `originalname` = `../../etc/passwd`, `a\nb`, 300 chars,
-  `x.pdf.exe`, `X.PDF` (uppercase — the current regex is case-sensitive and rejects it);
-  wrong magic bytes with a `.pdf` name.
-- Over-5 MB rejected; R2 upload failure doesn't leave a row in `PROCESSING`; enqueue failure marks
-  `FAILED` (already implemented — lock it in).
+**Found while writing it:** `Test.useMocker` reaches `ParseIntPipe`'s `@Optional() options`
+parameter — it has no injection token, so it arrives as `Object` — and hands it a stub
+`exceptionFactory` returning `undefined`. The pipe then `throw undefined`, and every malformed-id
+request came back **500 instead of 400**. Worth knowing for any future harness: the mocker now
+declines the structural tokens (`Object`/`String`/`Number`/`Boolean`/`Array`) so optional
+dependencies stay genuinely absent.
 
-### Tier 6 — config & migrations
-`src/config/env.validation.spec.ts`
-- Each `REQUIRED` key missing individually → throws naming that key; empty string and whitespace-only
-  are rejected; non-numeric `REDIS_PORT`; malformed URLs; bad `NODE_ENV`; every new semantic rule
-  from #46; `.env.*.example` key sets match `REQUIRED ∪ OPTIONAL` (#47).
+Typecheck clean, 35 suites, 716 tests pass (was 34/433).
 
-Pipeline steps (add to `deploy.ps1` stage 2/4)
-- `prisma migrate diff --exit-code` — fails on schema drift (#40).
-- `migrate deploy` twice + `db seed` on a fresh DB — idempotency (#43).
-- `npm audit --audit-level=high` and a gitleaks scan (#38).
-- Coverage thresholds, ratcheted: start by requiring 90% on `src/lib/cost.ts`, `src/payments/**`,
-  `src/auth/**` and leave the global bar low, then raise it.
+**Still open, deliberately:** this runs against an in-memory Prisma, so it proves the *filters* are
+right, not that Postgres agrees with them (collation, null ordering, enum handling). The
+container-level canary for that — one unauthenticated call per module against the real image — stays
+in Tier 7.
 
-### Tier 7 — extend the container smoke test
-`test/smoke.e2e-spec.ts` currently checks `/`, `/health`, 404. Add:
-- `helmet` headers present; Swagger **not** served when `NODE_ENV=production`.
-- An unauthenticated call to one route from each module returns 401/403, not 200 — a cheap
-  production-config canary for #1/#4/#7.
-- Throttler returns 429 after N rapid logins (#13).
-- A CORS preflight from a disallowed origin is rejected even outside production (#16).
-- An error response body contains no stack trace and no `prisma` string (#28).
+### Tier 2 — auth & session ✅ **DONE**
+`src/auth/require-permission.guard.spec.ts` (new, 17 cases) + 47 more across
+`auth.service.spec.ts`, `refreshToken.service.spec.ts` and `auth.guard.spec.ts`.
+
+As in Tier 4, writing the tier to the spec above meant **fixing four things first** — each one a
+test that could not be written because the behaviour it asks for did not exist.
+
+- **`RequirePermissionGuard` mishandled a code with two underscores**, exactly as the plan
+  predicted. `split('_')` read `PRINT_JOB_R` as base `PRINT` / type `JOB`, the suffix check failed,
+  and a holder of `PRINT_JOB_RW` was **refused their own read**. Now split on the *last* underscore.
+  No seeded code has two underscores today, which is precisely why this would have shipped silently
+  the first day one did — a fail-*closed* bug, so it would have surfaced as a support ticket rather
+  than a breach, but it would have been debugged in production.
+- **The locked-account response was an enumeration oracle needing no password at all** (#19's hole,
+  left by #26). Five junk attempts against an address, then read the sixth response: *"Account
+  temporarily locked"* means the account exists, *"Invalid credentials"* means it never did — and
+  unlike the deactivated-account message, reaching this needs no credential whatsoever. `login` now
+  answers a locked account with the identical generic 401, and runs the same dummy-hash compare so
+  the *latency* matches too; the reason survives in the server-side log only.
+- **`validateAndRotate` had no digits gate on the id half.** `parseInt('abc')` is `NaN`, and
+  `findUnique({ where: { id: NaN } })` reaches Prisma as an invalid argument — a **500 out of an
+  attacker-controlled cookie** where a 401 is the answer. `revokeByCookieValue` already gated this
+  (#11); the rotation path did not. Same regex and `isSafeInteger` check now.
+- **The rotation race crashed the loser.** Two tabs refreshing at once both pass the hash compare and
+  both reach `delete({ where: { id } })`; the second throws P2025 → 500. It is now `deleteMany` with a
+  `count !== 1` check, so exactly one racer consumes the row and the other gets a 401. That count
+  check is also what makes the refresh token genuinely single-use rather than
+  single-use-by-happy-path.
+- Two smaller ones in the same pass: the reuse branch threw a **bare `Error`** (a 500 for any caller
+  that did not happen to rewrap it — `AuthService` does, nothing else has to), now an
+  `UnauthorizedException`; and `refreshAccessToken`'s catch was
+  `throw new UnauthorizedException(err.message)`, which handed the caller whatever the layer below
+  said — a Prisma error naming a column or a connection string is the #28 leak wearing a 401. It now
+  rethrows an `HttpException` as-is and generalises everything else, the same rule `login` already
+  used.
+
+What the tests assert:
+- **Failure parity as a comparison, not as three separate messages.** Asserting each rejection's own
+  message proves each is *right*; only comparing the status **and body** of unknown-email,
+  wrong-password and locked-account to each other proves they are the *same*, which is the actual
+  property. A third case counts the `bcrypt.compare` calls on all three paths (`[1, 1, 1]`) — body
+  parity with a fast path is still an oracle, just a timing one.
+- **The deactivated case deliberately keeps its own message, and a test says why.** With a *wrong*
+  password a deactivated account returns the generic failure, so its existence and its state stay
+  hidden; the specific message appears only once the password has matched, which reveals nothing an
+  attacker did not have to know first. The alternative sends a real user round the password-reset
+  loop for a problem resetting cannot fix. The test pins both halves, so collapsing them (or leaking
+  the state pre-password) fails.
+- **Cookie flags per environment (#27):** `secure`/`httpOnly`/`sameSite`/`path` plus the
+  `COOKIE_DOMAIN`-driven `domain` in production, `domain` **absent** when the var is unset or
+  whitespace (a *wrong* domain is worse than none — the browser drops the cookie and the session
+  silently never establishes), `secure: false` outside production but `httpOnly` true in every
+  environment. Plus: logout's `clearCookie` must carry the same attributes it set them with, since a
+  mismatched clear is a no-op in every browser — logout would appear to work and leave the session up.
+- **`validateAndRotate` end to end:** the successful rotation returns a *different* cookie (rotation
+  that returns the same value is not rotation), eight malformed cookie shapes 401 **before any DB
+  read**, unknown/revoked/expired each with its own message, revoked checked *before* the hash compare
+  so it is not even a valid-secret oracle, the reuse branch burns the whole family via `updateMany`,
+  and the concurrency case asserts exactly one of two racers wins and exactly one `create` happens.
+- **`AuthGuard` against a real `JwtService`, not a stubbed one.** The existing cases stub
+  `verifyAsync`, which proves the guard's control flow and nothing about whether verification is
+  real. The new block signs with an actual secret and rejects: `alg: none` carrying an `US_RW`
+  payload, a signature simply removed, a token signed with a different secret, a payload edited after
+  signing, an expired token, and four non-JWT strings. Plus `@Public()` + a garbage token resolves
+  `true` **without attaching a user** (otherwise one stale cookie locks a user out of every public
+  page), and the token is read from the cookie only — an `Authorization` header a proxy might forward
+  is ignored.
+- **Reset tokens (#22):** the lookup is by sha256, and presenting the *stored hash* as the token
+  hashes it again and matches nothing (a DB read or a backup is not a redeemable credential); the row
+  is deleted on redemption so the link is single-use and a replay finds nothing. The 15-minute
+  boundary is tested with fake timers against a `findFirst` that **actually evaluates** the
+  `expiresAt: { gt: now }` clause — accepted 1 ms before expiry, refused at exactly the expiry
+  instant and a second past it. Evaluating the clause rather than asserting its presence is what
+  distinguishes a correct filter from one that matches everything, the same reasoning as Tier 1's
+  in-memory Prisma.
+- **`RequirePermissionGuard` (17 cases):** `X_RW` satisfies `X_R` and `X_W`; `X_R` does **not**
+  satisfy `X_W` and vice versa (read must never imply write); one module's `_RW` does not satisfy
+  another's code; `_RW` does not expand into an unrelated suffix, nor do `X_R` + `X_W` add up to
+  `X_RW`; multi-underscore codes both ways plus the anchoring check that `PRINT_RW` is not
+  `PRINT_JOB_RW`; a leading underscore is not a base; absent `user`, absent `permissions`, and an
+  **empty** permissions array all refuse — `every` over an empty *required* list returns true, and
+  confusing the two directions is how a permission check inverts.
+- Refresh also asserts it re-signs the permissions the user holds **now**: refresh is the only point
+  a revoked permission actually stops working, and re-signing the old payload would extend it another
+  30 days.
+- Logout-with-a-forged-cookie was already covered by #11's `revokeByCookieValue` cases and needed no
+  new test; `revokeAllForUser`'s clause is now pinned too.
+
+**Verified by mutation.** Restoring `split('_')` fails 2 cases; restoring the "temporarily locked"
+message fails 2; dropping the digits gate fails 4; reverting `deleteMany` to `delete` fails 2 (incl.
+the race); restoring `UnauthorizedException(err.message)` fails 1.
+
+Typecheck clean, 36 suites, 780 tests pass (was 35/716).
+
+**Client contract changes:**
+- A locked account now returns `401 Invalid credentials`, **not** *"Account temporarily locked…"*. A
+  frontend that showed a lockout notice can no longer distinguish it — deliberately. If that message
+  matters to support, it belongs behind an authenticated path or an email, not in the login response.
+- `POST /auth/refresh` no longer echoes the underlying reason for an unexpected failure; it returns
+  `Invalid refresh token`. The specific messages (`Token expired`, `Token invalid`, `Possible token
+  reuse detected`, `Account is deactivated`) are unchanged.
+
+Still open, deliberately: the throttler's 429-after-N-logins case stays in Tier 7 — the matrix and
+these specs would trip the 5/min login limit within a single run, and 429 is a wiring assertion
+(`APP_GUARD` present, limits correct) better made against the running container. 2FA for privileged
+roles (#26's remaining half) is still not done.
+
+### Tier 3 — payments (unit, gateway mocked) ✅ **DONE**
+`src/payments/aamarpay.provider.spec.ts` (new, 22 cases) + 24 more in `payments.service.spec.ts` and
+6 in `payments.controller.spec.ts`.
+
+Most of this tier already existed, written alongside the fixes it guards: #6 landed the pricing
+assertions, #8 the 27 fail-closed verification cases (including the one the plan calls the most
+important in the repo — forged IPN, correct `tran_id`, correct amount, `pay_status=successful`,
+verification unavailable → **nothing settles**, asserted as "the update contains no `status` key" and
+"`printOrder.update` was never called"), and #9 the callback-route cases. What this pass did was close
+the four items on the list above that no test actually reached, and then **verify the whole tier by
+mutation** rather than by it being green.
+
+- **Gateway init failure (`createPaymentSession`).** The row is written *before* the gateway call on
+  purpose — a session we asked for and never heard back about is exactly what needs a record — so the
+  failure path has to close it out rather than abandon it. Three cases: the transaction is updated to
+  `FAILED` with the error recorded and the original error rethrown; the order stays
+  `AWAITING_PAYMENT` (a session that never opened is not a payment, #5); and the row is created
+  `INITIATED`, never `PENDING`, since `PENDING` asserts the gateway holds a session for it. Plus an
+  unsupported `gateway` refused before any gateway call.
+- **The callback body cannot influence stored columns.** Six cases against one `hostileCallback`
+  carrying every field an attacker would want — `printOrderId: 999`, `status: 'SUCCESS'`,
+  `amount: '1'`, `amount_bdt: '1'`, `paidAt`, and attacker-chosen `pg_txnid`/`bank_trxid`/`card_type`/
+  `risk_level`/`risk_title`. The assertions are on the **columns**, not the decision: it is not enough
+  that the outcome comes from the gateway if a body field can still reach a stored value beside it.
+  Every authoritative column is asserted to hold the verified record's value; the order promoted is
+  the one the *stored transaction* names (42) and not the body's (999); no body key becomes a column
+  of its own (a loop over `printOrderId`/`amount`/`tran_id`/`pay_status` against the update payload),
+  with the body surviving only under `callbackPayload`; the body's `status: 'SUCCESS'` loses to a
+  gateway `Failed`; and with verification unavailable the body settles nothing at all.
+- **`pay_status` casing.** Eleven cases across `successful`/`Successful`/`SUCCESSFUL`/`sUcCeSsFuL`,
+  three spellings of failed, and four of cancelled/canceled. A casing the classifier misses falls to
+  `UNKNOWN`, which *holds* — fail-closed, so it loses no money, but it would strand every paying
+  customer behind a dead-lettered reconciliation job until someone read the logs. Also
+  `status_code: 2` as a JSON number (`String(2) === '2'`), and `status_code: '20'` deliberately **not**
+  read as success — an equality check that decayed into a prefix match would settle a payment on an
+  unrelated code.
+- **A failure callback cannot downgrade a settled transaction (#9)**, asserted directly rather than
+  inferred from the generic replay case: a `pay_status: 'Failed'` body against a `SUCCESS` transaction
+  returns *Already processed* and calls neither `paymentTransaction.update` nor `printOrder.update`.
+  Two more in the same block: an `INVALID` transaction *is* re-verified but still cannot be talked into
+  success by the body, and a transaction on an unsupported gateway is settled without a gateway call
+  and **without queuing a retry** — retrying does not add an integration that does not exist.
+- **The transport half, in a new `aamarpay.provider.spec.ts`.** `PaymentsService` fails closed on a
+  throw and only ever settles on a parsed object, so every ambiguous answer has to *become an
+  exception here* — a method that returned `{}` on an HTML error page would push the ambiguity up into
+  the decision, which is where #8 lived. `fetch` is stubbed throughout; nothing touches the network.
+  It pins the 10 s `AbortSignal.timeout` by spying on the constructor (an unbounded fetch hangs the
+  gateway's own callback request until aamarPay's TCP timeout), the search URL's `request_id`/
+  `store_id`/`signature_key`/`type` parameters, transport error and timeout both throwing, HTTP
+  400/401/500 throwing with the status named, an HTML page and a bare string throwing with a
+  *readable* reason (`res.json()` gives a bare `SyntaxError`, which tells whoever reads the hold reason
+  nothing), the 200-char truncation, and — because the reason string ends up in a log line via
+  `holdUnverified` — that **the signature key never appears in a thrown message**. `createSession`
+  covers the posted form, `result` as both `'true'` and `true`, an HTTP error, and a refusal with and
+  without a message: a resolved call with no `payment_url` would be stored as a live session the
+  customer can never reach. Four more assert the `AAMARPAY_*` getters read through with **no
+  fallback** — #10's whole fix is that `validateEnv` is the only thing between a missing key and a
+  boot failure, which holds only while nothing here supplies a default.
+
+**Verified by mutation.** Dropping `.toLowerCase()` from the `pay_status` comparison and turning
+`statusCode === '2'` into `startsWith('2')`, plus `where: { id: payload?.printOrderId ?? … }` and
+disabling the replay guard, fails **14** cases; removing the `FAILED` update from
+`createPaymentSession`'s catch fails 1. Each mutation was reverted and the file confirmed byte-identical
+to its committed state afterwards.
+
+Typecheck clean, 37 suites, 832 tests pass (was 36/780).
+
+Still open, deliberately: the IPN's per-route throttling is out of scope by design (#13 — gating an
+aamarPay callback by IP risks rate-limiting the gateway itself), and the ±1.0 Tk tolerance is pinned by
+test but not driven by config. `payment-verification.processor.ts` has no spec of its own: the
+`reconcile` contract it depends on (throw while unknown, resolve once settled) is asserted on the
+service, and the remaining surface is BullMQ's own retry/backoff configuration, which is a wiring
+assertion better made against the running container in Tier 7.
+
+### Tier 4 — pricing ✅ **DONE**
+`src/lib/cost.spec.ts` (new, 96 cases) + 6 order-level cases in `print-order.service.spec.ts`.
+
+Writing the tier to the spec above required **fixing `cost.ts` first**: the plan asks for "a 400,
+never a silent 0", and every one of the following priced at **0 Tk** instead. A 0-Tk print is not a
+rounding bug — the order still reaches the shop carrying `pageRange`/`printPages` for a human to
+interpret, so it is a free print, and `PLATFORM_FEE` meant the order total was a plausible-looking
+1 Tk rather than an obvious 0.
+
+- **`printPages: 'CUSTOM'` with a junk or absent `pageRange` → 0 Tk.** The old control flow was
+  `if (printPages === 'ALL') … else if (pageRange) … ; if (selectedIndices.length === 0) return 0`,
+  so `'abc'`, `''`, `'--'`, an inverted `'3-1'`, or no range at all all landed on that `return 0`.
+  Page selection now lives in an exported `parsePageRange` that throws `BadRequestException` for a
+  malformed token, a token that selects nothing (`'900-999'` on a 3-page file), or an empty result —
+  there is deliberately **no return-0 path left in the file**.
+- **`'0-5'` read as index −1.** `start` was never floor-checked, so the loop began at page 0 and
+  added index −1: one extra side charged, and a `coverages[-1]` lookup. Starts are now rejected
+  below 1; ends are still clamped to `totalPages` (`'1-999'` on 3 pages is 3 pages, which is the
+  useful reading).
+- **A mixed expression failed open.** `'1-3,abc'` silently kept the parseable half. Any bad token
+  now fails the whole expression — charging for fewer pages than the customer named is the same
+  class of bug in the customer's favour or ours depending on the token.
+- **`pagesPerSlide` was unvalidated and is the *step* of the grouping loop.** `@IsNumber()` with no
+  bounds on the DTO: `0` or a negative value made `for (i += pagesPerSlide)` **never terminate** —
+  an unauthenticated hang, not a mispricing — and it also divides the per-side charge, so a large
+  value was an unbounded discount. Now `@IsInt() @Min(1) @Max(16)` on the DTO *and* asserted in
+  `cost.ts` (`MAX_PAGES_PER_SLIDE`), because the service is reachable from more than one DTO.
+- **An unknown `printColor`/`sides` printed for free.** `RATE_CARD[key]?.[tier] ?? 0` — the rate-card
+  key is built by string concatenation, so anything not in the card (`'color'` lowercase,
+  `'TRIPLE_SIDED'`) priced at 0. Now a 400.
+- **A corrupt coverage entry selected the *cheapest* tier.** `Math.round(null * 100)` is `0` → tier 0.
+  Non-finite/negative/non-number entries now normalise to full coverage (100), the most expensive
+  tier, matching the "default to full coverage if unknown" comment that was already there for the
+  *missing*-entry case. `>1` fractions clamp rather than overflowing the tiers.
+- `totalPages`/`copies` are asserted positive integers (`0`, `-1`, `1.5`, `NaN`, `Infinity` → 400);
+  `NaN` previously produced an empty loop and, again, 0.
+
+Tests: baseline 1-page/1-copy, `B_W` vs `COLOR`, odd-page `DOUBLE_SIDED` (3 pages = 3 printed sides,
+not 4), `pagesPerSlide` 1/2/4/6 with non-divisible counts, the 0/negative/fractional/over-cap
+refusals, every rejected `pageRange` form from the plan plus 13 more (`'1--3'`, `'1-2-3'`, `'1;3'`,
+`'1.5'`, `,`-adjacency, out-of-range-only), the accepted forms incl. overlap dedup and `'8-'`/`'-3'`,
+coverages shorter/longer/empty/`null`/`NaN`/negative/`>1`/string, and invariants over a 240-point
+grid: always finite and **strictly positive**, monotonic in pages and copies, `COLOR ≥ B_W`,
+subset ≤ ALL, N-up ≤ 1-up. Order level: the fee is added **once per order** across a 3-print order,
+the charged total equals the sum of the *persisted rounded* costs (so #6's cross-check stays exact),
+one unpriceable print aborts the whole order with **no row and no payment session**, and no print is
+ever written at 0 Tk.
+
+Typecheck clean, 34 suites, 433 tests pass. Removed a stray `console.log(paymentData)` in
+`print-order.service.ts` found while running these (it wrote the gateway session to stdout).
+
+**Client contract change:** a print whose `pageRange` cannot be parsed, or whose `printPages` is
+`CUSTOM` with no range, now returns **400** instead of being accepted at 0 Tk. `pagesPerSlide` must
+be an integer 1–16.
+
+Still open, deliberately: the rate card is flat across all three coverage tiers today, so no test can
+observe the tier boundary through the price. The 10%/50% thresholds are covered only indirectly, via
+the normalisation that feeds them. Revisit when the tiers diverge.
+
+### Tier 5 — orders & uploads ✅ **DONE**
+`print-order.service.spec.ts` (+35, now 71), `file-process.service.spec.ts` (+38, now 59), and
+`src/lib/multer.spec.ts` (new, 38) — the last of which the plan asked for under a wrong assumption;
+see below.
+
+**The suite was red at `8398038`, and that is the finding.** Three specs had been left behind by
+changes to the code they cover, so `npx jest src/printing` failed 3/133 before a line of this tier
+was written. None of them was a security regression — all three were *tests* asserting behaviour the
+code had deliberately moved past — but a red suite is a suite nobody is reading, which is how the
+next real regression gets through:
+- `'accepts two prints of the same file'` asserted the old distinct-id behaviour. `Print.fileProcessId`
+  is `@unique` in the schema, so one upload backs at most one print, *ever*; listing it twice now gets
+  a 400 before the file lookup rather than a Prisma P2002 escaping the transaction as a 500. The test
+  is **inverted**, and the pricing test that shared the fixture now uses two distinct files.
+- `'rejects a missing file'` expected `NotFoundException` while `create` (correctly) throws
+  `BadRequestException` — a missing `file` part is a malformed request, not an absent resource. This is
+  the plan's own "400 not 500" item, so the test was asserting against the fix.
+
+**Three plan items were already implemented and are now locked in** rather than written fresh:
+unknown `printerId` → 404 *before* the file lookup and pricing (it used to surface as a P2003 500 on
+attacker-chosen input, and only after the expensive work), a printer with `connectedUserId: null` →
+400 (that is what "inactive" means in this schema — there is no `isActive` column, and both
+`findPrinterOrders` and `updateStatuses` key off `connectedUserId`, so such an order could never be
+seen, fulfilled or cancelled by anyone), and forward-only status transitions.
+
+**"Payment-session failure leaves a consistent state" — the intended behaviour, asserted explicitly.**
+The order row **survives** a gateway failure: `printOrder.create` ran once, no `delete`/`deleteMany`
+follows, and the row stays `AWAITING_PAYMENT`. That is what makes leaving it safe — unfulfillable by
+construction (#5) and invisible to every printer path — and the alternative is a compensating write on
+the failure path of a write we did not make, which is the sort of cleanup that goes wrong under
+concurrency. Also asserted: the gateway's error text (`connect ECONNREFUSED 10.0.0.7:443` — an
+internal address) does not reach the caller.
+
+`updateStatuses` now has the full matrix: no connected printer → 404 before any order is read;
+`SENT → RECEIVED`, `SENT → PRINTED`, `PRINTED → RECEIVED` refused; the three forward moves allowed;
+equal ranks allowed so a retried batch is idempotent; and **four separate all-or-nothing cases** —
+one backwards order, one unknown id, one other printer's id, one unpaid order — each asserting
+`printOrder.update` is not called *at all*, so the legitimate half of a mixed batch is not applied
+either. A batch naming the same order twice is refused before any DB read: both updates run in one
+transaction in array order, so the surviving status would be whichever happened to be last.
+
+**Empty `prints[]` is an edge concern, so it is tested at the edge.** `CreatePrintOrderDto` is run
+through the real `class-validator` rather than inspected for decorator metadata (24 cases): empty and
+absent arrays, `MAX_PRINTS_PER_ORDER` and one over it, and the nested `CreatePrintDto` rules that
+Tier 4's fixes depend on — `pagesPerSlide: 0` (the non-terminating loop) and `17` (over the cap),
+`printColor: 'color'`, `sides: 'TRIPLE_SIDED'`, fractional `copies`. An empty array used to create a
+real order priced at the platform fee alone, which `PaymentsService` then refused — leaving an orphaned
+`AWAITING_PAYMENT` row behind for every empty request.
+
+**Uploads.** The hostile-`originalname` cases are asserted *from the service*, because
+`upload-validation.spec.ts` already covers the parsing rules exhaustively and what only this level can
+show is that they are **wired** — and on which side of the R2 PUT. 11 accepted-but-neutralised names
+(traversal both separators, CR, LF, NUL, a bidi override, 300 chars, `payload.exe.pdf`, `X.PDF`,
+`Report.PdF`) each assert the object key matches `^uploads/<uuid>\.pdf$` and the stored display name
+carries no separator, control character or bidi mark; 7 refused extensions and 6 refused byte
+signatures (ELF, PE, plain text, empty, truncated, `%PDF` at offset 2) each assert **`uploadFile` was
+never called** — a rejected file must not reach storage.
+
+Durability: an R2 failure writes **no row at all** (nothing to strand in `PROCESSING`), an enqueue
+failure marks the row `FAILED` and returns 503, and a *second* failure on that `FAILED` write still
+surfaces 503 rather than the DB error — the client must not get a 2xx for a job that will never run.
+The per-owner quota (#37) is covered too: the count is scoped to the caller's own rows over a rolling
+24 h, 429 at the cap with no R2 call, accepted one below it.
+
+**The plan's "over-5 MB rejected" was wrong on both counts, and neither is a bug.** The cap is
+**25 MB** (#3 deliberately widened it — printing jobs are routinely larger than the dead config
+claimed) and it is enforced by **multer**, not the service, so it cannot be observed from
+`file-process.service.spec.ts` at all. Hence `src/lib/multer.spec.ts`: the 25 MB default, the
+`MAX_UPLOAD_MB` override, and — the case that matters — `MAX_UPLOAD_MB=0/-1/'lots'/''` falling back to
+the default instead of becoming "reject everything" or a `NaN` reaching multer. Plus `files: 1` /
+`fieldNameSize` (a size cap alone does not stop hundreds of parts), memory storage (disk storage would
+leave `file.buffer` undefined and the magic-byte check would silently do nothing), and `fileFilter`
+over every allowed extension and 8 refused ones.
+
+Its last test is the one worth keeping: **the config is actually attached to the route.** It reads
+`__interceptors__` off `FileProcessController.prototype.create`, instantiates the mixin, and compares
+the live multer instance's `limits` to `multerConfig.limits` — asserting in the same test that
+`FileInterceptor('file')` with no options yields `limits: undefined`. That is exactly the state this
+endpoint shipped in: the call type-checks, runs, and enforces nothing.
+
+Typecheck clean, **38 suites, 943 tests pass**.
+
+Not covered here, deliberately: the 25 MB limit firing on a real multipart body, which is a multer
+integration concern and belongs with the Tier 7 container tests alongside the throttler's 429.
+
+### Tier 6 — config & migrations ✅ **DONE**
+`src/config/env.validation.spec.ts` (+129, now 164), plus the coverage ratchet and `npm audit` step
+in `deploy.ps1` stage 2.
+
+**Two gaps the tier's own test list exposed, fixed first** — in both cases the test the plan asks for
+("malformed URLs", "non-numeric `REDIS_PORT`") passed against a value the validator should not have
+accepted:
+
+- **`new URL()` is not a URL check.** `new URL('localhost:5432')` does **not** throw — it parses as
+  scheme `localhost:` with an empty host — so a paste that dropped the `postgresql://` prefix
+  validated cleanly at boot and failed at first connect instead, which is precisely the failure mode
+  `validateEnv` exists to convert into a named key. `URL_LIKE` is now a map from key to the schemes it
+  may use (`postgresql:`/`postgres:` for the DB, `https:`/`http:` for the rest) and is exported, so
+  the spec enumerates it rather than restating it. Added with it: **every `URL_LIKE` key must be
+  https in production**, the same rule #46 already applied to `CORS_ORIGINS` — each of these carries a
+  credential on the wire (the R2 signature, the aamarpay signature key, the DB password), and the
+  outbound half had been left out.
+- **`REDIS_PORT` was checked for being a number, not for being a port.** `0`, `-1`, `65536` and
+  `6379.5` all passed. Unlike the `OPTIONAL_NUMERIC` keys there is no default to fall back on, so the
+  value is used as-is; it is now an integer in `1…65535`. Deliberately *not* extended to
+  `MAX_UPLOAD_MB` and friends, whose consumers already fall back to a default for a junk value and
+  whose behaviour Tier 5 pins.
+
+What the tests assert:
+- **Every `REQUIRED` key, three ways, driven off the exported list** — missing, empty string, and
+  whitespace-only. A key added to `REQUIRED` but never actually read, or read under a different name,
+  fails here without anyone remembering to write a case for it. Empty-string is the shape that
+  matters in practice: Docker Compose passes an unset host variable through as `''` rather than
+  omitting it, so `if (!value)` is the obvious check and the one that then treats `' '` as
+  configured. Each case asserts **every** reported problem names that key, not just that the message
+  mentions it — a `toThrow(/KEY/)` also matches a message blaming five keys, so the assertion is made
+  against the parsed list of problems out of the single throw.
+- **The numeric keys both ways:** five non-numeric `REDIS_PORT` shapes (incl. `'1e999'`, which is
+  `Infinity`, and `'localhost:6379'`), the four out-of-range ones, the boundaries `1`/`65535`, and a
+  port given as a JSON number rather than a string. For each `OPTIONAL_NUMERIC` key: a junk value is
+  refused, absent is accepted, and **empty is accepted as unset** — that last one has to stay distinct
+  from "set to something unparsable" or a compose-passed blank becomes a boot failure.
+- **The URL keys:** malformed and scheme-less (`localhost:5432`) refused for every key in the map, an
+  `http` `DATABASE_URL` refused, both postgres scheme spellings accepted, a postgres scheme on an
+  https-shaped key refused, `http` refused per-key in production and accepted outside it.
+- **`NODE_ENV`:** the three valid values accepted, and `staging`/`prod`/`Production`/`PRODUCTION`/`dev`
+  refused. The last two are the ones that matter — both read as *not* production, so every
+  production-only check silently stops applying: an open CORS policy and a sandbox gateway on a live
+  host, with nothing in the logs to say so.
+- **The production-conditional keys, which had no test at all:** `COOKIE_DOMAIN` (#27) and
+  `REDIS_PASSWORD` (#32) each required in production and each refused when empty or whitespace, not
+  merely absent, and neither required outside it.
+- **`.env.test` satisfies `validateEnv` as committed.** `deploy.ps1` stage 4 boots the real images
+  with that file; if it stops validating, the stage fails *after* the images are built and leaves a
+  crash loop to read instead of a named key.
+- **Both `.env.*.example` files validate once their blanks are filled.** They ship with credentials
+  empty on purpose so they cannot be checked verbatim; filling only the empty values isolates the part
+  a reviewer cannot eyeball — that the *shape* of every non-secret value in them (schemes, secret
+  lengths, `sslmode`, https CORS, a non-sandbox gateway under `NODE_ENV=production`) is one a real
+  host would boot with. The fill itself is guarded: if nothing was blank, the test fails rather than
+  quietly becoming a verbatim check.
+
+**Pipeline.** `prisma migrate diff --exit-code` (#40), the double `migrate deploy` + double `db seed`
+(#43) and the gitleaks scan (#38) were already in place from earlier passes. Added:
+- **`npm audit --audit-level=high`**, report-only behind a new `$STRICT_AUDIT` in
+  `deploy.config.ps1`, exactly like `$STRICT_LINT`. It reports **56 advisories today** (26 high, 2
+  critical), almost all transitive through `@nestjs/cli`, `prisma` and the swc toolchain. A hard gate
+  on day one is a gate everyone learns to pass `-SkipTests` around, which is worse than no gate; the
+  backlog is `npm audit fix`-able and the flag is there for the day after that.
+- **Coverage thresholds, ratcheted**, and the static gate now runs `test:cov` so they actually gate.
+  `collectCoverageFrom` excludes what a unit test structurally cannot reach and Tier 7 covers instead
+  — `src/generated/**` (Prisma's own output), `*.module.ts`, `main.ts`, `*.entity.ts` and the
+  `src/test/**` harness. Bars: **95%** on `src/lib/cost.ts` (at 100) and `env.validation.ts` (at 98.8),
+  **90%** on `src/payments/**` (at 93.2/90.1/93.3/93.9 — branches has 0.1 of headroom, deliberately),
+  and `src/auth/**` pinned at its current floor (83/81/76/84) rather than the plan's 90, with the
+  reason below. Worth knowing for whoever raises these: jest applies the `global` bar only to files
+  **not** matched by a path threshold, which is why that number reads low (55/50/55/55 against a
+  current 59/54/58/60) — it is the bar for everything *else*, not the repo average.
+
+**Found while setting the auth bar — three dead files in `src/auth`, one of them a trap.**
+`roles.decorator.ts`, `schemas/refreshToken.schema.ts` and `decorators/normalizePhoneBd.ts` have
+**zero references anywhere in the repo**. The schema is a *Mongoose* model of refresh tokens, which
+are Prisma rows — a reader chasing token storage finds a second, fictional one. `roles.decorator.ts`
+is the trap: `@Roles('ADMIN')` looks like an access control, and there is no `RolesGuard`, so a route
+carrying it would be **completely unguarded** while reading as protected. They are what keeps
+`src/auth` below 90 (together with `auth.controller.ts`, whose branches are at 0%). Deleting them was
+blocked by a tool permission in the session that wrote this tier, so it is left as a one-line
+follow-up: **delete all three, then raise the `./src/auth/` threshold** — the remainder is
+`auth.controller.ts` branch coverage, which belongs with Tier 2.
+
+Typecheck clean, 38 suites, **1072 tests pass** (was 943). `deploy.ps1` and both config files parse
+clean.
+
+**Verified by mutation.** Loosening the required check to `if (!value)` fails 19 cases; disabling the
+scheme check fails 9; disabling the port-range check fails 4; disabling the production-https rule
+fails 6; and letting `COOKIE_DOMAIN=''` satisfy the production check fails 2. Every mutation was
+reverted and the suite confirmed green afterwards.
+
+### Tier 7 — extend the container smoke test ✅ **DONE**
+`test/smoke.e2e-spec.ts` (4 → 25 cases), `src/common/all-exceptions.filter.spec.ts` (new, 17),
+`src/common/api-prefix.ts` (new), and fixes to `csrf.ts`, `main.ts`, `all-exceptions.filter.ts` and
+`deploy.ps1`.
+
+**This tier found three production bugs and a dead deploy gate, and that is the whole argument for
+it.** Every one was invisible to the 1072 unit tests, because each lives in something *assembled* at
+boot — the global prefix, middleware ordering, an error crossing the Express/Nest boundary — rather
+than in a function a unit test can call. Two of the three were introduced by #36, which landed after
+the tiers above were written.
+
+- **Every aamarPay callback was being refused, so no payment could settle.** `setGlobalPrefix('api')`
+  (#36) moved the gateway routes to `/api/payments/*`, but `csrf.ts` exempted `/payments/*` and
+  matches on `req.path`. The four callback URLs therefore failed the CSRF check. Nest applies the
+  prefix to `MiddlewareConsumer.forRoutes` for you (`route-info-path-extractor`), which is why
+  `GuestSessionMiddleware` was fine and made the asymmetry easy to miss: anything reading `req.path`
+  by hand has to add the prefix itself. **`csrf.spec.ts` passed throughout** — it asserted the
+  exemption against the same unprefixed paths the implementation believed in, so the test and the
+  bug agreed with each other and neither agreed with the router. That is the specific failure mode a
+  black-box test exists to break.
+- **A CSRF rejection and a malformed JSON body were both reported as `500`.** `csrf-csrf` and
+  body-parser signal failure with an `http-errors` object, which is not a Nest `HttpException`, so
+  both fell through `AllExceptionsFilter` to the generic branch. #15's documented contract ("a
+  request without a valid token now gets `403 invalid csrf token`") was fiction, and a client bug
+  was indistinguishable from an outage in the logs.
+- **A rejected CORS preflight was a `500`.** `main.ts` signalled a disallowed origin with
+  `callback(new Error('Not allowed by CORS'))`, which propagated to the filter. The origin was
+  refused correctly either way — no `Access-Control-Allow-Origin`, which is the entire mechanism —
+  but any origin could make the API report server faults, and real 500s drown in the noise.
+- **Stage 4 could not pass at all** — see the amendment to #39.
+
+**Fixes.** `src/common/api-prefix.ts` holds `API_PREFIX` and `withApiPrefix()`, consumed by both
+`main.ts` and `csrf.ts`, so the two cannot drift again. `AllExceptionsFilter` gained one branch
+keyed on http-errors' own `expose` flag — `true` for 4xx, `false` for 5xx, i.e. the library's own
+statement of what is safe to return — which fixes CSRF, malformed bodies and `413 payload too large`
+together rather than special-casing CSRF; #28's boundary is unchanged for everything else, and these
+log at `warn` rather than `error` so a caller mistake does not page anyone. CORS now refuses with
+`callback(null, false)`.
+
+**What the smoke test asserts**, all five of the tier's original bullets plus the regressions above:
+helmet's header set on both a normal *and* an error response (a filter writing its own reply is the
+classic way to lose them) and no `x-powered-by`; Swagger absent, asserted by content because its
+path collides with the global prefix, so a leak would show up as the docs *replacing* `GET /api`
+rather than as a new route; 401/403 on one cross-tenant route from each of the six modules; the CSRF
+token round-trip end to end (`GET /csrf-token` → accepted `POST`), the four callbacks exempt, and
+`/api/payments/failsafe` **not** exempt — the exact-vs-prefix match, now pinned at both the unit and
+container level; a disallowed origin refused with no ACAO and no 5xx while the configured origin is
+allowed (so "fixed" cannot mean "refuses everything"); error bodies checked against a leak list
+(`prisma`, `PrismaClient`, `at Object.`, `node_modules`, `postgresql://`, `.ts:`) on a 404, on a
+middleware-level error — the path where Express's default handler would render `err.stack`, since
+it does that whenever `NODE_ENV !== 'production'` — and on a malformed body; and 429 after exactly
+the 5th rapid login.
+
+**Two things worth knowing before adding to this file.** Every request shares one IP against the
+global 100/min baseline, and the suite spends ~35 — the header comment records the budget. And the
+login limit is 5/min *for the whole run*: the CSRF round-trip test originally spent one on
+`/auth/login`, which made the throttler test's 5th attempt come back 429 instead of 401. It posts to
+`/api/print-order` instead, where a `400` from the ValidationPipe proves the token was accepted just
+as unambiguously (a CSRF rejection is a 403). A CSRF rejection never reaches `ThrottlerGuard` at all
+— middleware runs ahead of guards — so the tokenless cases are free.
+
+`all-exceptions.filter.spec.ts` covers what the container cannot: the eleven shapes the new branch
+must **refuse** to unwrap — a 5xx http-error, a 4xx that never set `expose`, `expose: 1`, a 302, a
+non-integer status, an unparseable status, a missing or empty message, a plain `Error` carrying a
+connection string, a string, `null` — each asserting the opaque 500. Each is a way an internal
+message could escape if the guard were loosened.
+
+Typecheck clean. **39 suites, 1093 unit tests, and 25/25 e2e** against a container built from this
+commit, migrated from an empty database.
+
+Not covered here, deliberately: the 25 MB multer limit firing on a real multipart body (deferred
+from Tier 5) — it needs a large fixture upload and an R2 stub the test stack does not have, and the
+limit is pinned at the config level by `multer.spec.ts`. Also noted while writing the Swagger case:
+`SwaggerModule.setup('api', ...)` collides with the global prefix, so in `NODE_ENV=development`
+the docs shadow `GET /api`. Dev-only, no security impact, left alone.
 
 ---
 
@@ -933,3 +1456,31 @@ Pipeline steps (add to `deploy.ps1` stage 2/4)
    Then drift check, expand/contract policy, idempotency step.
 4. **Depth (2–3 weeks):** presigned R2 URLs, worker DoS limits, audit logging, 2FA for admin roles,
    session-on-deactivate, secret rotation, Tier 5–7 tests and coverage ratchet.
+
+---
+
+## Still open
+
+All 43 numbered findings are closed (#30 as *not a bug* — the finding was wrong) and all 7 test
+tiers are done. What remains is operational or was explicitly deferred:
+
+- **Manual, and genuinely still outstanding — one item, not three.** Switch off public access on the
+  R2 bucket in the Cloudflare dashboard (#2): unbind the `r2.dev` domain and any custom public
+  domain. The code stopped minting durable public links, but that does not retract the ones already
+  issued, and it does not close the bucket. Until it is done, every object uploaded before the
+  change stays readable by anyone holding or guessing its URL, and this is the only finding in the
+  document whose exposure is still live. Nothing in git is involved.
+- **Two previously-listed rotations were dropped after verification, not deferred.** The `ec2/`
+  history rewrite (#38) was based on a false premise — `ec2/` was never tracked; the commit that
+  claims to untrack it only edits `.gitignore`. The aamarPay rotation (#10) targeted aamarPay's
+  *published sandbox* credentials, which are not a secret. See the corrections on each. `.env` has
+  never been committed.
+- **Deferred by decision:** 2FA/TOTP for privileged roles (#26); a real audit-log table, versus the
+  interim `Logger.warn` lines (#31); presigned **PUT** so upload bytes never transit the API (#37);
+  per-email rate limiting, versus per-IP (#13); `npm audit`'s 56 advisories, report-only behind
+  `$STRICT_AUDIT` (Tier 6).
+- **One-line follow-up from Tier 6:** delete `src/auth/roles.decorator.ts`,
+  `schemas/refreshToken.schema.ts` and `decorators/normalizePhoneBd.ts` — all three unreferenced,
+  and `@Roles('ADMIN')` is a trap, since there is no `RolesGuard` and a route carrying it would be
+  completely unguarded while reading as protected. Then raise the `./src/auth/` coverage threshold.
+- **Deferred from Tier 5/7:** the 25 MB multer limit firing on a real multipart body.
