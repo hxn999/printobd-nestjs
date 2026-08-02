@@ -1,0 +1,91 @@
+# The Traefik edge router — deployed once, then only when its config changes.
+#
+# Deliberately a separate, manual workflow: an app deploy must never restart
+# TLS. Traefik discovers the dev and prod stacks through the Docker socket and
+# the shared external `web` network, so rolling either stack leaves the router,
+# its certificates and its ACME state untouched.
+#
+# Run this once during first-time setup, before the first app deploy — until it
+# has run there is nothing listening on 80/443 and every health check will fail.
+
+name: Deploy edge (Traefik)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type "edge" to confirm — this restarts TLS termination
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  REMOTE_DIR: /home/ubuntu/printobd
+
+jobs:
+  edge:
+    name: Roll the edge
+    runs-on: ubuntu-latest
+    # Uses the production Environment so the same reviewers gate it: the edge
+    # terminates TLS for api.printobd.com.
+    environment:
+      name: production
+      url: https://${{ vars.API_HOST }}/health
+    steps:
+      - name: Confirm
+        if: inputs.confirm != 'edge'
+        run: |
+          echo '::error title=Confirm::type "edge" to run this workflow'
+          exit 1
+
+      - uses: actions/checkout@v4
+
+      - name: Assume the deploy role
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: gha-edge-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Build the remote script
+        id: script
+        run: |
+          set -euo pipefail
+          edge_b64=$(base64 -w0 docker/docker-compose.edge.yml)
+          {
+            echo 'script<<REMOTE_EOF'
+            echo "mkdir -p ${REMOTE_DIR}/traefik"
+            echo "cd ${REMOTE_DIR}"
+            echo "echo '${edge_b64}' | base64 -d > docker-compose.edge.yml"
+            # `web` is external and shared by every stack; creating it is
+            # idempotent and makes a rebuilt host work with no manual step.
+            echo "docker network inspect web >/dev/null 2>&1 || docker network create web"
+            # Let's Encrypt refuses to use a world-readable account store.
+            echo "touch traefik/acme.json && chmod 600 traefik/acme.json"
+            echo "docker compose -p printobd-edge -f docker-compose.edge.yml up -d"
+            echo "docker compose -p printobd-edge -f docker-compose.edge.yml ps"
+            echo 'REMOTE_EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Roll the edge
+        uses: ./.github/actions/ssm-exec
+        with:
+          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          comment: deploy traefik edge
+          timeout-seconds: "300"
+          script: ${{ steps.script.outputs.script }}
+
+      - name: Summary
+        run: |
+          {
+            echo "### Edge router rolled"
+            echo ""
+            echo "Traefik is listening on :80 and :443 and will issue certificates"
+            echo "over HTTP-01 the first time each host is requested."
+            echo ""
+            echo "Certificate issuance is not instant — if https://${{ vars.API_HOST }}"
+            echo "serves a self-signed certificate, give ACME a minute and retry."
+          } >> "$GITHUB_STEP_SUMMARY"

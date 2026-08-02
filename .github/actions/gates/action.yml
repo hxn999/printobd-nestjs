@@ -1,0 +1,88 @@
+name: Static gates
+description: >-
+  Lint, typecheck, unit tests with coverage, dependency audit, secret scan and
+  the migration naming convention — stage 2 of deploy/deploy.ps1, verbatim.
+
+# Every gate here is reproducible on a developer machine with `npm run <script>`.
+# Two of them are report-only because the repo carries a known backlog; the
+# STRICT_* repository variables flip them to blocking once each backlog clears,
+# mirroring $STRICT_LINT / $STRICT_AUDIT in deploy/deploy.config.ps1.
+
+inputs:
+  strict-lint:
+    description: Fail the run on ESLint errors
+    required: false
+    default: "false"
+  strict-audit:
+    description: Fail the run on high-severity npm advisories
+    required: false
+    default: "false"
+  base-ref:
+    description: Branch the migration naming check diffs against
+    required: false
+    default: main
+
+runs:
+  using: composite
+  steps:
+    # ESLint: ~720 pre-existing errors. Report-only until `npm run lint` has
+    # cleared them, then set the STRICT_LINT repository variable to "true".
+    - name: ESLint
+      shell: bash
+      env:
+        STRICT: ${{ inputs.strict-lint }}
+      run: |
+        if npm run lint:ci; then exit 0; fi
+        [ "$STRICT" = "true" ] && exit 1
+        echo "::warning title=ESLint::errors reported - report-only until the backlog clears (set the STRICT_LINT variable to 'true' to block)"
+
+    - name: Typecheck
+      shell: bash
+      run: npm run typecheck
+
+    # The per-path coverage thresholds in package.json (cost.ts 95, payments/ 90,
+    # auth/ 83-84, env.validation.ts 95) are part of this gate: a change that
+    # drops coverage on the money or auth paths fails here.
+    - name: Unit tests + coverage
+      shell: bash
+      run: npm run test:cov -- --silent
+
+    - name: npm audit
+      shell: bash
+      env:
+        STRICT: ${{ inputs.strict-audit }}
+      run: |
+        if npm audit --audit-level=high; then exit 0; fi
+        [ "$STRICT" = "true" ] && exit 1
+        echo "::warning title=npm audit::high-severity advisories present - report-only (set the STRICT_AUDIT variable to 'true' to block)"
+
+    - name: Secret scan
+      uses: gitleaks/gitleaks-action@v2
+      continue-on-error: true
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+
+    # docs/hardening-plan.md #41. Only migrations THIS branch adds are checked —
+    # the pre-existing "..._init" folders are already applied everywhere and stay
+    # as they are (prisma/MIGRATIONS.md#naming). This was a permanent no-op under
+    # deploy.ps1 because the repo had no `origin`; on CI it actually runs.
+    - name: Migration naming convention
+      shell: bash
+      env:
+        BASE_REF: ${{ inputs.base-ref }}
+      run: |
+        set -euo pipefail
+        git fetch --no-tags --depth=200 origin "$BASE_REF" 2>/dev/null || true
+        if ! merge_base=$(git merge-base HEAD "origin/$BASE_REF" 2>/dev/null); then
+          echo "::warning title=Migrations::no origin/$BASE_REF to diff against - naming check skipped"
+          exit 0
+        fi
+        added=$(git diff --name-only --diff-filter=A "$merge_base" -- 'prisma/migrations/*/migration.sql' || true)
+        generic=$(echo "$added" | grep -E '/[0-9]+_(init|update|fix|migration)/' || true)
+        if [ -n "$generic" ]; then
+          echo "::error title=Migrations::generically-named migration(s) added on this branch:"
+          echo "$generic"
+          echo "Use a descriptive suffix - see prisma/MIGRATIONS.md#naming."
+          exit 1
+        fi
+        echo "no generically-named migrations added on this branch"

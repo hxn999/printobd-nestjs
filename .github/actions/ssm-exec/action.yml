@@ -1,0 +1,117 @@
+name: SSM exec
+description: >-
+  Run a shell script on the EC2 host through AWS Systems Manager and surface its
+  stdout, stderr and exit code as if it had run locally.
+
+# Why SSM and not SSH: the host needs no inbound port 22 and GitHub holds no
+# private key. The runner assumes an IAM role via OIDC and SSM Agent executes
+# the script as root on the instance.
+#
+# SSM command parameters are readable in the console, the CLI history and
+# CloudTrail for 30 days. NOTHING SECRET MAY BE PUT IN `script`. That constraint
+# is why the host does its own one-time `docker login` and why .env.dev/.env.prod
+# are maintained on the host rather than shipped per deploy.
+
+inputs:
+  instance-id:
+    description: EC2 instance ID (i-0123456789abcdef0)
+    required: true
+  script:
+    description: Shell script to run on the host. Must contain no secrets.
+    required: true
+  comment:
+    description: Short label shown in the SSM run history (max 100 chars)
+    required: false
+    default: printobd deploy
+  timeout-seconds:
+    description: How long to wait for the command to finish
+    required: false
+    default: "600"
+  fail-on-error:
+    description: Fail the step when the command exits non-zero
+    required: false
+    default: "true"
+
+outputs:
+  status:
+    description: Final SSM invocation status (Success, Failed, TimedOut, ...)
+    value: ${{ steps.run.outputs.status }}
+  exit-code:
+    description: Exit code of the script on the host
+    value: ${{ steps.run.outputs.exit-code }}
+  stdout:
+    description: Captured standard output (SSM truncates this at ~24 000 chars)
+    value: ${{ steps.run.outputs.stdout }}
+
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        SSM_INSTANCE_ID: ${{ inputs.instance-id }}
+        SSM_SCRIPT: ${{ inputs.script }}
+        SSM_COMMENT: ${{ inputs.comment }}
+        SSM_TIMEOUT: ${{ inputs.timeout-seconds }}
+        SSM_FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
+      run: |
+        set -euo pipefail
+
+        # `set -e` inside the remote script too: a failed `docker compose pull`
+        # must not let `up -d` run against a half-pulled tag.
+        remote_script="set -euo pipefail
+        ${SSM_SCRIPT}"
+
+        params=$(jq -n --arg s "$remote_script" --arg t "$SSM_TIMEOUT" \
+          '{commands: [$s], executionTimeout: [$t]}')
+
+        command_id=$(aws ssm send-command \
+          --instance-ids "$SSM_INSTANCE_ID" \
+          --document-name AWS-RunShellScript \
+          --comment "${SSM_COMMENT:0:100}" \
+          --parameters "$params" \
+          --query Command.CommandId --output text)
+
+        echo "::notice title=SSM::command $command_id on $SSM_INSTANCE_ID"
+
+        # Hand-rolled poll rather than `aws ssm wait command-executed`: the
+        # built-in waiter caps out at 150s, which a cold `docker compose pull`
+        # of the ~1 GB worker image regularly exceeds.
+        deadline=$(( SECONDS + SSM_TIMEOUT + 60 ))
+        status=Pending
+        while [ "$SECONDS" -lt "$deadline" ]; do
+          # Right after send-command the invocation may not exist yet.
+          status=$(aws ssm get-command-invocation \
+            --command-id "$command_id" --instance-id "$SSM_INSTANCE_ID" \
+            --query Status --output text 2>/dev/null || echo Pending)
+          case "$status" in
+            Success|Failed|Cancelled|TimedOut|Undeliverable|Terminated) break ;;
+          esac
+          sleep 5
+        done
+
+        invocation=$(aws ssm get-command-invocation \
+          --command-id "$command_id" --instance-id "$SSM_INSTANCE_ID" \
+          --output json 2>/dev/null || echo '{}')
+
+        status=$(jq -r '.Status // "TimedOut"'       <<<"$invocation")
+        code=$(  jq -r '.ResponseCode // 1'          <<<"$invocation")
+        out=$(   jq -r '.StandardOutputContent // ""' <<<"$invocation")
+        err=$(   jq -r '.StandardErrorContent // ""'  <<<"$invocation")
+
+        [ -n "$out" ] && { echo "----- host stdout -----"; echo "$out"; }
+        [ -n "$err" ] && { echo "----- host stderr -----"; echo "$err"; }
+
+        {
+          echo "status=$status"
+          echo "exit-code=$code"
+          delim="stdout_$RANDOM$RANDOM"
+          echo "stdout<<$delim"
+          echo "$out"
+          echo "$delim"
+        } >> "$GITHUB_OUTPUT"
+
+        if [ "$status" != "Success" ] && [ "$SSM_FAIL_ON_ERROR" = "true" ]; then
+          echo "::error title=SSM::command $command_id finished $status (exit $code)"
+          exit 1
+        fi

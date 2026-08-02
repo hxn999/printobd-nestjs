@@ -1,0 +1,115 @@
+name: Container test
+description: >-
+  Run the freshly built images against a throwaway Postgres + Redis, apply the
+  whole migration history from empty, prove migrations and seed are idempotent,
+  check for schema drift and run the e2e smoke test — stage 4 of deploy.ps1.
+
+# The images must already exist in the runner's local Docker daemon under
+# ${dockerhub-user}/printo:${image-tag} and .../worker:${image-tag}, and
+# `npm ci` + `prisma generate` must already have run: the runtime images ship
+# without the Prisma CLI on purpose, so migrations are driven from the runner.
+
+inputs:
+  image-tag:
+    description: Tag of the locally-built images to exercise
+    required: true
+  dockerhub-user:
+    description: Image namespace (matches how the images were tagged)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Start throwaway Postgres + Redis
+      shell: bash
+      env:
+        IMAGE_TAG: ${{ inputs.image-tag }}
+        DOCKERHUB_USER: ${{ inputs.dockerhub-user }}
+      run: |
+        set -euo pipefail
+        # --project-directory . is required: `env_file: [.env.test]` resolves
+        # relative to the project directory, not to the compose file.
+        docker compose -f docker/docker-compose.test.yml --project-directory . \
+          up -d postgres redis
+        bash .github/scripts/wait-healthy.sh printobd-test-postgres-1 90
+        bash .github/scripts/wait-healthy.sh printobd-test-redis-1 60
+
+    - name: Apply migrations from an empty database
+      shell: bash
+      env:
+        DATABASE_URL: postgresql://printobd:printobd@localhost:5433/printobd_test
+      run: |
+        set -euo pipefail
+
+        # docs/hardening-plan.md #39. 20260714000000_aamarpay_default_gateway was
+        # written against "PaymentTransaction" while the table is snake_case, so
+        # its SQL can never succeed on any database. It is superseded by
+        # 20260728000000 and left byte-identical so its checksum still matches the
+        # rows already recorded in the real environments. Because this harness
+        # starts from an EMPTY database every run, the broken statement would be
+        # re-attempted every run; `resolve --applied` records it WITHOUT running
+        # its SQL. It must come BEFORE deploy — once deploy has tried and failed,
+        # Prisma refuses everything with P3009.
+        npx prisma migrate resolve --applied 20260714000000_aamarpay_default_gateway
+        npx prisma migrate deploy
+
+        # Idempotency (#43): a backfill migration or a seed that is not safe to
+        # re-run fails here rather than on the second deploy of a real environment.
+        npx prisma migrate deploy
+        npx prisma db seed
+        npx prisma db seed
+
+    # Drift gate: does schema.prisma still describe what the migrations produce?
+    #
+    # Diffed from the database this job just built out of the full migration
+    # history, rather than with `--from-migrations`. `--from-migrations` replays
+    # the history into a shadow database, which on a clean runner trips over the
+    # broken #39 migration; diffing from the applied result is equivalent in
+    # meaning and strictly stronger, since it compares what actually got applied.
+    # --exit-code: 0 empty, 1 error, 2 drift.
+    - name: Schema drift check
+      shell: bash
+      env:
+        DATABASE_URL: postgresql://printobd:printobd@localhost:5433/printobd_test
+      run: |
+        set -euo pipefail
+        if ! npx prisma migrate diff \
+              --from-config-datasource \
+              --to-schema ./prisma/schema.prisma \
+              --exit-code; then
+          echo "::error title=Drift::schema.prisma has drifted from the migration history - see prisma/MIGRATIONS.md#drift"
+          exit 1
+        fi
+
+    - name: Start api + worker on the built images
+      shell: bash
+      env:
+        IMAGE_TAG: ${{ inputs.image-tag }}
+        DOCKERHUB_USER: ${{ inputs.dockerhub-user }}
+      run: |
+        set -euo pipefail
+        docker compose -f docker/docker-compose.test.yml --project-directory . \
+          up -d api worker
+        # /health green inside the container means Prisma and Redis both answered.
+        bash .github/scripts/wait-healthy.sh printobd-test-api-1 120
+        # The worker only refreshes its heartbeat while Redis answers PING, so
+        # 'healthy' here means it really is consuming the queue.
+        bash .github/scripts/wait-healthy.sh printobd-test-worker-1 90
+
+    - name: E2E smoke test
+      shell: bash
+      env:
+        E2E_BASE_URL: http://localhost:3105
+      run: npm run test:e2e
+
+    - name: Dump logs and tear down
+      if: always()
+      shell: bash
+      env:
+        IMAGE_TAG: ${{ inputs.image-tag }}
+        DOCKERHUB_USER: ${{ inputs.dockerhub-user }}
+      run: |
+        docker compose -f docker/docker-compose.test.yml --project-directory . \
+          logs --tail 120 || true
+        docker compose -f docker/docker-compose.test.yml --project-directory . \
+          down -v --remove-orphans || true

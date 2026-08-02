@@ -1,0 +1,24 @@
+# Review is required on the paths where a mistake is expensive and not caught
+# by tests: money, auth, the schema history, and the deploy machinery itself.
+#
+# Replace @hxn999 with the GitHub team once there is more than one maintainer.
+
+*                           @hxn999
+
+# Migrations are forward-only — `migrate deploy` has no down step, so a bad one
+# cannot be rolled back with the images. See prisma/MIGRATIONS.md.
+/prisma/migrations/         @hxn999
+/prisma/schema.prisma       @hxn999
+
+# Anything here changes what runs in production, or how it gets there.
+/.github/                   @hxn999
+/docker/                    @hxn999
+/deploy/                    @hxn999
+
+# Payment capture and the aamarpay signature check.
+/src/payments/              @hxn999
+# Tokens, cookies, CSRF, lockout.
+/src/auth/                  @hxn999
+/src/common/                @hxn999
+# The boot-time env contract every deploy depends on.
+/src/config/                @hxn999

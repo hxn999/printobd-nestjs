@@ -1,0 +1,40 @@
+# Updates open against `dev`, never `main`: every bump then goes through the
+# same CI gates and a real dev deploy before it can reach production.
+
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+    target-branch: dev
+    open-pull-requests-limit: 5
+    groups:
+      # One PR for the whole framework rather than fifteen: @nestjs/* releases
+      # are versioned together and only make sense upgraded together.
+      nestjs:
+        patterns: ["@nestjs/*"]
+      prisma:
+        patterns: ["prisma", "@prisma/*"]
+      types:
+        patterns: ["@types/*"]
+      dev-tooling:
+        patterns: ["eslint*", "@eslint/*", "typescript*", "jest", "ts-jest", "prettier*"]
+    ignore:
+      # Mongoose is legacy here (the app is on Prisma/Postgres); upgrading it
+      # carries risk with no benefit.
+      - dependency-name: mongoose
+      - dependency-name: "@nestjs/mongoose"
+
+  - package-ecosystem: docker
+    directories:
+      - /docker
+    schedule:
+      interval: weekly
+    target-branch: dev
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    target-branch: dev

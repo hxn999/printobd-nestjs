@@ -1,5 +1,15 @@
 # Deployment
 
+> **The normal path is now GitHub Actions** — push to `dev` and it deploys
+> itself; merge to `main` and it deploys after a reviewer approves. See
+> [`github-actions.md`](./github-actions.md), which is also the guide for setting
+> up a host from scratch.
+>
+> This document describes the local PowerShell pipeline, which is retained as the
+> break-glass path. The two share the host, the compose files and the
+> `.last-good-<stack>` rollback marker, so they interoperate: you can deploy with
+> Actions and roll back with the script, or the reverse.
+
 One command from your PC builds, tests, pushes, migrates and deploys:
 
 ```powershell
@@ -36,7 +46,7 @@ One EC2 instance runs three independent compose projects:
 
 ```
                         ┌───────────────────────────── EC2 ─────────────────────────────┐
-  api.printobd.com ───► │  printobd-edge     traefik (:80/:443, Let's Encrypt) + miskbd │
+  api.printobd.com ───► │  printobd-edge     traefik (:80/:443, Let's Encrypt)          │
   dev-api.printobd.com  │        │                                                       │
                         │        ├── network: web ──┬── printobd-prod  api · worker · redis
                         │                           └── printobd-dev   api · worker · redis
@@ -120,8 +130,9 @@ Then bring up the edge (once — app deploys never touch it):
 docker compose -p printobd-edge -f docker-compose.edge.yml up -d
 ```
 
-`.env.miskbd` must also exist on the host — the unrelated `miskbd` app is parked in the
-edge project so that one project owns everything outside the printobd deploy cycle.
+The edge project holds nothing but Traefik, so it needs no env file of its own.
+(An unrelated `miskbd` app used to be parked here; it has been removed, along with
+the `.env.miskbd` this section used to require.)
 
 ### 5. First deploy
 

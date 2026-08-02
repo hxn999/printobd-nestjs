@@ -1,0 +1,180 @@
+%% All six GitHub Actions workflows for printobd-nestjs, in the order they
+%% actually fire during the life of a change, with every job/step detail.
+%% View with a Mermaid renderer (GitHub renders .mmd/.md fences natively,
+%% or paste into https://mermaid.live).
+
+flowchart TB
+
+%% ════════════════════════════════════════════════════════════════════════
+%% STAGE 0 — TRIGGERS
+%% ════════════════════════════════════════════════════════════════════════
+T1(["dev push OR PR into dev/main\n(any other branch push too)"])
+T2(["push to dev\n(merge of an approved PR)"])
+T3(["push to main\n(merge of dev→main PR)"])
+T4(["manual: Actions ▸ Rollback"])
+T5(["manual: Actions ▸ Deploy edge\n(first-time / config-change only)"])
+
+%% ════════════════════════════════════════════════════════════════════════
+%% WORKFLOW 1 — ci.yml  (verification only, never touches registry/server)
+%% ════════════════════════════════════════════════════════════════════════
+subgraph CI["ci.yml — CI  (concurrency: cancel superseded runs on same ref)"]
+direction TB
+  subgraph CI_GATES["job: gates"]
+  direction TB
+    cg1["checkout --fetch-depth 0\n(needs history for merge-base + gitleaks diff)"]
+    cg2["setup-node 20, npm ci"]
+    cg3["npx prisma generate\n(stale committed client can't hide a schema change)"]
+    cg4["./.github/actions/gates\nlint:ci (report-only unless STRICT_LINT)\ntypecheck (hard gate)\ntest:cov incl. per-path coverage thresholds (hard gate)\nnpm audit --audit-level=high (report-only unless STRICT_AUDIT)\ngitleaks (report-only)\nmigration-naming check vs base-ref"]
+    cg1 --> cg2 --> cg3 --> cg4
+  end
+  subgraph CI_CTEST["job: container-test (parallel with gates)"]
+  direction TB
+    cc1["checkout, setup-node, npm ci, prisma generate"]
+    cc2["setup-buildx"]
+    cc3["build API image → local daemon only\ntag ci-local/printo:sha, push:false\ncache: gha scope=api"]
+    cc4["build worker image → local daemon only\ntag ci-local/worker:sha, push:false\ncache: gha scope=worker (isolated —\n~1GB LibreOffice layer must not evict API cache)"]
+    cc5["./.github/actions/container-test\nthrowaway Postgres+Redis up →\nprisma migrate deploy from EMPTY db →\nmigrate deploy resolve superseded #39 migration →\nmigrate+seed run TWICE (idempotency check) →\nschema-vs-migration drift check →\nboot real api+worker images → wait healthy →\nnpm run test:e2e against localhost:3105 →\ndown -v"]
+    cc1 --> cc2 --> cc3 --> cc4 --> cc5
+  end
+  CI_RESULT{"both jobs green?"}
+  CI_GATES --> CI_RESULT
+  CI_CTEST --> CI_RESULT
+  CI_OK(["PR mergeable —\n'Static gates' + 'Container test'\nare the required status checks"])
+  CI_BLOCK(["PR blocked"])
+  CI_RESULT -->|yes| CI_OK
+  CI_RESULT -->|no| CI_BLOCK
+end
+T1 --> CI
+
+%% ════════════════════════════════════════════════════════════════════════
+%% WORKFLOW 2 — deploy-dev.yml  (thin caller, no reviewer gate)
+%% ════════════════════════════════════════════════════════════════════════
+subgraph DDEV["deploy-dev.yml — Deploy dev"]
+direction TB
+  ddev1["push to dev, paths-ignore docs/**, *.md\n(doc-only commits skip the 15-min pipeline)"]
+  ddev2["job: deploy\ncalls _deploy.yml\nwith stack=dev, environment=dev\nsecrets: inherit"]
+  ddev1 --> ddev2
+end
+T2 --> DDEV
+
+%% ════════════════════════════════════════════════════════════════════════
+%% WORKFLOW 3 — deploy-prod.yml  (branch guard + reviewer gate)
+%% ════════════════════════════════════════════════════════════════════════
+subgraph DPROD["deploy-prod.yml — Deploy production"]
+direction TB
+  dprod1["push to main, paths-ignore docs/**, *.md"]
+  dprod2["job: guard\nrefuse if github.ref != refs/heads/main\n(readable mirror of the Environment's\nbranch restriction, which is the real enforcement)"]
+  dprod3["job: deploy (needs: guard)\ncalls _deploy.yml\nwith stack=prod, environment=production\nsecrets: inherit"]
+  dprod1 --> dprod2 --> dprod3
+end
+T3 --> DPROD
+
+%% ════════════════════════════════════════════════════════════════════════
+%% WORKFLOW 4 — _deploy.yml  (reusable, shared by dev+prod; queued per stack)
+%% ════════════════════════════════════════════════════════════════════════
+subgraph DEPLOY["_deploy.yml — Deploy (reusable workflow_call)\nconcurrency group: deploy-<stack>, queued not cancelled"]
+direction TB
+  subgraph D_PREP["job: prepare"]
+    dp1["compute tag = <stack>-<short-sha>\nand latest = <stack>-latest"]
+  end
+  subgraph D_GATES["job: gates (needs: none, runs parallel to prepare)"]
+    dg1["same ./.github/actions/gates composite\nas ci.yml, base-ref=main"]
+  end
+  subgraph D_BUILD["job: build (needs: prepare, gates)"]
+  direction TB
+    db1["checkout, setup-node, npm ci, prisma generate, buildx"]
+    db2["build API image → local daemon\ntags: <user>/printo:<tag> + :<latest>\ncache: gha scope=api"]
+    db3["build worker image → local daemon\ntags: <user>/worker:<tag> + :<latest>\ncache: gha scope=worker"]
+    db4["./.github/actions/container-test\n(identical harness to ci.yml —\nthe SAME artifact that gets tested\nis the one that gets pushed)"]
+    db5["docker login (DOCKERHUB_USER / DOCKERHUB_TOKEN secret)"]
+    db6["push all 4 tags\nONLY reached if container-test passed —\nan unverified image never reaches Docker Hub"]
+    db1 --> db2 --> db3 --> db4 --> db5 --> db6
+  end
+  subgraph D_DEPLOY["job: deploy (needs: prepare, build)\nenvironment: <dev|production> — PROD PAUSES HERE for reviewer approval,\nAFTER images are already published, so the approver signs off on a proven artifact"]
+  direction TB
+    dd1["checkout, setup-node, npm ci, prisma generate"]
+    dd2["assume AWS role via OIDC\n(configure-aws-credentials, no stored keys)"]
+    dd3["prisma migrate deploy\nDATABASE_URL = secrets.DIRECT_URL (unpooled, Environment-scoped)\nruns from the runner, not the host —\nruntime images ship with no Prisma CLI"]
+    dd4["ssm-exec: read current .last-good-<stack>\nfrom host (BEFORE rolling — this is the rollback target)"]
+    dd5["build remote script: base64-embed\ndocker-compose.app.yml + deploy/remote/roll.sh\ninto one SSM command\n(no git access or open SSH port needed on host)"]
+    dd6["ssm-exec: run roll.sh <stack> <tag> <API_HOST> <user>\n→ docker compose pull && up -d --remove-orphans"]
+    dd7["poll https://API_HOST/health up to health-timeout (120s default)\n(continue-on-error — branches below decide the outcome)"]
+    dd1 --> dd2 --> dd3 --> dd4 --> dd5 --> dd6 --> dd7
+    dd8{"health went green?"}
+    dd7 --> dd8
+
+    dd9["ssm-exec: dump last 200 log lines\n(only if health failed)"]
+    dd10{"was there a\n.last-good tag\nto restore?"}
+    dd11(["FAIL: no rollback point —\nstack left running the failed tag,\nfix forward or bring it down by hand"])
+    dd12["ssm-exec: roll.sh back to PREVIOUS_TAG"]
+    dd13["poll health again"]
+    dd14{"rollback\nhealthy?"}
+    dd15(["FAIL (run goes red), but summary notes:\nrolled back to previous tag,\nsite is back up.\nNOTE: migration already applied —\nnot reverted by an image rollback"])
+    dd16(["FAIL: rollback ALSO unhealthy —\nstack is DOWN, intervene on host now"])
+
+    dd8 -->|no| dd9 --> dd10
+    dd10 -->|no| dd11
+    dd10 -->|yes| dd12 --> dd13 --> dd14
+    dd14 -->|yes| dd15
+    dd14 -->|no| dd16
+
+    dd17["ssm-exec: write new tag into\n.last-good-<stack> on host"]
+    dd18(["SUCCESS: job summary —\ntag, commit, previous tag,\nlink to Rollback workflow to undo"])
+    dd8 -->|yes| dd17 --> dd18
+  end
+  D_PREP --> D_BUILD
+  D_GATES --> D_BUILD
+  D_PREP --> D_DEPLOY
+  D_BUILD --> D_DEPLOY
+end
+DDEV -->|workflow_call| DEPLOY
+DPROD -->|workflow_call| DEPLOY
+
+%% ════════════════════════════════════════════════════════════════════════
+%% WORKFLOW 5 — rollback.yml  (manual, shares deploy-<stack> concurrency lock)
+%% ════════════════════════════════════════════════════════════════════════
+subgraph ROLL["rollback.yml — Rollback\nconcurrency group: deploy-<stack> (never races a live deploy)"]
+direction TB
+  r1["inputs: stack (dev|prod), tag (optional), reason (required)"]
+  r2["environment: production if stack=prod else dev\n(prod rollback goes through the same reviewer gate as a prod deploy)"]
+  r3["assume AWS role via OIDC"]
+  r4["if tag blank: ssm-exec read .last-good-<stack>"]
+  r5["resolve target tag = explicit input OR last-good\nfail if neither exists"]
+  r6["build remote script (compose file re-shipped from\nTHIS branch, not the tag's original commit)"]
+  r7["ssm-exec: roll.sh <stack> <target-tag> ..."]
+  r8["poll health, 120s"]
+  r9["ssm-exec: write target tag as new .last-good-<stack>\n(so a later failed deploy doesn't try to restore\nthe tag this rollback just retired)"]
+  r10["summary: rolled to <tag>, reason, health URL,\nreminder that DB migrations are NOT reverted"]
+  r1 --> r2 --> r3 --> r4 --> r5 --> r6 --> r7 --> r8 --> r9 --> r10
+end
+T4 --> ROLL
+
+%% ════════════════════════════════════════════════════════════════════════
+%% WORKFLOW 6 — edge.yml  (manual, rare — Traefik only, never app code)
+%% ════════════════════════════════════════════════════════════════════════
+subgraph EDGE["edge.yml — Deploy edge (Traefik)\nenvironment: production (same reviewers, since it terminates TLS)"]
+direction TB
+  e1["input: confirm — must literally equal 'edge'"]
+  e2["assume AWS role via OIDC"]
+  e3["build remote script: base64-embed docker-compose.edge.yml\n+ ensure external 'web' network exists (idempotent)\n+ touch/chmod 600 traefik/acme.json\n+ compose -p printobd-edge up -d"]
+  e4["ssm-exec: run it, 300s timeout"]
+  e5["summary: Traefik listening on 80/443,\ncerts issue lazily via HTTP-01 on first request"]
+  e1 --> e2 --> e3 --> e4 --> e5
+end
+T5 --> EDGE
+
+%% ════════════════════════════════════════════════════════════════════════
+%% SHARED COMPOSITE ACTIONS (reused across workflows above)
+%% ════════════════════════════════════════════════════════════════════════
+subgraph SHARED["shared composite actions under .github/actions/"]
+  SA1["gates — lint/typecheck/test/audit/gitleaks/migration-name"]
+  SA2["container-test — throwaway Postgres+Redis, real images, e2e smoke"]
+  SA3["ssm-exec — AWS SSM SendCommand + poll GetCommandInvocation\n(replaces SSH: no open port 22, no key in GitHub)"]
+end
+CI_GATES -. uses .-> SA1
+D_GATES -. uses .-> SA1
+CI_CTEST -. uses .-> SA2
+D_BUILD -. uses .-> SA2
+D_DEPLOY -. uses .-> SA3
+ROLL -. uses .-> SA3
+EDGE -. uses .-> SA3

@@ -373,17 +373,16 @@ else {
     Write-Warn2 'gitleaks not installed - skipping secret scan (https://github.com/gitleaks/gitleaks)'
   }
 
-  # Schema-vs-migration drift (docs/hardening-plan.md #40). This is what would
-  # have caught #39 (a migration referencing "PaymentTransaction" while the
-  # schema maps the table to payment_transaction) before it ever reached Neon.
-  # Needs no database - it diffs the migrations folder against schema.prisma.
-  Invoke-Step -Exe 'npx' -Arguments @(
-    'prisma', 'migrate', 'diff',
-    '--from-migrations', './prisma/migrations',
-    '--to-schema-datamodel', './prisma/schema.prisma',
-    '--exit-code'
-  ) -ErrorMessage 'schema.prisma has drifted from the migration history - see prisma/MIGRATIONS.md#drift.'
-  Write-Ok 'schema matches migration history'
+  # Schema-vs-migration drift (docs/hardening-plan.md #40) used to run here,
+  # against the migrations folder. It has moved to stage 4, where it diffs
+  # schema.prisma against the throwaway database the migration history was just
+  # applied to. Two reasons:
+  #   - Prisma 7 removed --to-schema-datamodel (it is --to-schema now), so the
+  #     old invocation could never have passed on this toolchain.
+  #   - --from-migrations replays the history into a shadow database, which means
+  #     re-attempting the broken #39 migration on every run.
+  # Diffing from the applied result is equivalent in meaning and stronger: it
+  # compares against what the database actually ended up looking like.
 
   # Migration naming convention (docs/hardening-plan.md #41). Only checks
   # folders this branch actually added - the six pre-existing "..._init"
@@ -550,6 +549,18 @@ else {
     Invoke-Step -Exe 'npx' -Arguments @('prisma', 'db', 'seed') `
       -ErrorMessage 'Seed is not idempotent - running it twice failed. See prisma/MIGRATIONS.md#idempotency.'
     Write-Ok 'migrate deploy + db seed are idempotent'
+
+    # Schema-vs-migration drift (docs/hardening-plan.md #40), moved here from
+    # stage 2 - see the note there. DATABASE_URL still points at the throwaway
+    # database, which now holds exactly what the migration history produces, so
+    # any difference from schema.prisma is real drift. --exit-code: 2 = drift.
+    Invoke-Step -Exe 'npx' -Arguments @(
+      'prisma', 'migrate', 'diff',
+      '--from-config-datasource',
+      '--to-schema', './prisma/schema.prisma',
+      '--exit-code'
+    ) -ErrorMessage 'schema.prisma has drifted from the migration history - see prisma/MIGRATIONS.md#drift.'
+    Write-Ok 'schema matches migration history'
 
     Invoke-Step -Exe 'docker' -Arguments (@('compose') + $TestFile + @('up', '-d', 'api', 'worker')) `
       -ErrorMessage 'Could not start the api/worker containers.'

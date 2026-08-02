@@ -1,0 +1,30 @@
+# dev is the integration environment: every push deploys itself, with no human
+# in the loop. The `dev` GitHub Environment therefore has NO required reviewer —
+# that is the whole point of having it separate from `production`.
+#
+# Everything a deploy does is defined in _deploy.yml; this file only says which
+# stack and which Environment.
+
+name: Deploy dev
+
+on:
+  push:
+    branches: [dev]
+    # Doc-only commits do not need a 15-minute pipeline and a container restart.
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - ".github/ISSUE_TEMPLATE/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/_deploy.yml
+    with:
+      stack: dev
+      environment: dev
+    secrets: inherit

@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>printOBD — How to Print</title>
+<style>
+  :root{
+    --primary:      oklch(0.478 0.136 251.8);
+    --primary-ink:  oklch(0.99  0.004 251.8);
+    --accent:       oklch(0.87  0.16  97);
+    --accent-ink:   oklch(0.16  0.018 252);
+    --bg:           oklch(1     0     0);
+    --surface:      oklch(0.975 0.008 252);
+    --ink:          oklch(0.16  0.018 252);
+    --muted:        oklch(0.50  0.018 252);
+    --line:         oklch(0.90  0.012 252);
+
+    --plate-w: 7200;
+    --plate-h: 5763;
+  }
+
+  *{ box-sizing:border-box; margin:0; padding:0; }
+
+  html,body{
+    height:100%;
+    background: oklch(0.93 0.006 252);
+    font-family: -apple-system, "Segoe UI Variable", "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  body{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:3vh 2vw;
+  }
+
+  /* ---------- the printed plate ---------- */
+
+  .plate{
+    position:relative;
+    width: min(94vw, calc(94vh * (var(--plate-w) / var(--plate-h))));
+    aspect-ratio: var(--plate-w) / var(--plate-h);
+    background: var(--bg);
+    overflow:hidden;
+    container-type: size;
+    container-name: plate;
+    box-shadow: 0 1cqh 3cqh -1.4cqh oklch(0.2 0.02 252 / 0.28);
+  }
+
+  /* ---------- header ---------- */
+
+  .header{
+    position:relative;
+    padding: 7.4cqh 6cqi 0 6cqi;
+    text-align:center;
+  }
+
+  h1{
+    font-size:5.4cqi;
+    font-weight:600;
+    letter-spacing:-0.035em;
+    color:var(--ink);
+    line-height:1.05;
+    text-wrap:balance;
+  }
+  h1 span{
+    position:relative;
+    font-weight:700;
+    white-space:nowrap;
+  }
+  h1 span::before{
+    content:"";
+    position:absolute;
+    left:-0.14em; right:-0.14em;
+    bottom:0.05em;
+    height:0.34em;
+    background:var(--accent);
+    z-index:-1;
+    border-radius:0.15em;
+  }
+
+  .subhead{
+    margin-top:2cqh;
+    font-size:1.9cqi;
+    color:var(--muted);
+    font-weight:400;
+    letter-spacing:-0.01em;
+  }
+
+  .rule{
+    margin: 5.4cqh auto 0;
+    width:5.2cqi;
+    height:0.18cqi;
+    background:var(--line);
+    border-radius:1cqi;
+  }
+
+  /* ---------- steps ---------- */
+
+  .steps{
+    position:relative;
+    display:grid;
+    grid-template-columns: 1fr auto 1fr auto 1fr;
+    align-items:start;
+    gap: 0 5cqi;
+    padding: 7.4cqh 6.5cqi 0 6.5cqi;
+  }
+
+  .step{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    text-align:center;
+  }
+
+  .badge{
+    width:5.6cqi; height:5.6cqi;
+    border-radius:50%;
+    background:transparent;
+    border:0.14cqi solid var(--primary);
+    color:var(--primary);
+    display:flex; align-items:center; justify-content:center;
+    font-size:2.3cqi;
+    font-weight:600;
+    letter-spacing:-0.02em;
+  }
+
+  .icon-wrap{
+    margin-top:4.4cqh;
+    width:8.4cqi; height:8.4cqi;
+    display:flex; align-items:center; justify-content:center;
+    color:var(--ink);
+  }
+  .icon-wrap svg{ width:100%; height:100%; }
+
+  .step h2{
+    margin-top:3.2cqh;
+    font-size:2.5cqi;
+    font-weight:700;
+    color:var(--ink);
+    letter-spacing:-0.015em;
+    text-wrap:balance;
+  }
+
+  .step p{
+    margin-top:1.2cqh;
+    font-size:1.85cqi;
+    color:var(--muted);
+    font-weight:400;
+    max-width:25cqi;
+    line-height:1.45;
+  }
+
+  .divider{
+    align-self:stretch;
+    width:0.1cqi;
+    margin-top:2.8cqi;
+    background:var(--line);
+  }
+
+  /* step 1 extra: QR block */
+  .qr-block{
+    position:relative;
+    margin-top:4cqh;
+    padding:1cqi;
+  }
+  .qr-block svg{
+    display:block;
+    width:15.5cqi; height:15.5cqi;
+    border:0.1cqi solid var(--line);
+    border-radius:0.5cqi;
+    padding:0.6cqi;
+    background:var(--bg);
+  }
+  .qr-block::before,
+  .qr-block::after,
+  .qr-block i::before,
+  .qr-block i::after{
+    content:"";
+    position:absolute;
+    width:1.9cqi; height:1.9cqi;
+    border:0.16cqi solid oklch(0.6 0.13 97);
+  }
+  .qr-block::before{ top:-0.15cqi; left:-0.15cqi; border-right:none; border-bottom:none; border-radius:0.3cqi 0 0 0; }
+  .qr-block::after{ top:-0.15cqi; right:-0.15cqi; border-left:none; border-bottom:none; border-radius:0 0.3cqi 0 0; }
+  .qr-block i::before{ bottom:-0.15cqi; left:-0.15cqi; border-right:none; border-top:none; border-radius:0 0 0 0.3cqi; }
+  .qr-block i::after{ bottom:-0.15cqi; right:-0.15cqi; border-left:none; border-top:none; border-radius:0 0 0.3cqi 0; }
+  .scan-label{
+    margin-top:1.4cqh;
+    font-size:1.35cqi;
+    font-weight:600;
+    color:var(--muted);
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+  }
+  .step .url{
+    color:var(--primary);
+    font-weight:700;
+  }
+
+  /* ---------- footer ---------- */
+
+  .footer{
+    position:absolute;
+    left:0; right:0; bottom:5cqh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:0.8cqi;
+    font-size:1.5cqi;
+    color:var(--muted);
+    font-weight:500;
+    letter-spacing:0.01em;
+  }
+  .footer strong{ color:var(--ink); font-weight:700; }
+  .mark{
+    display:grid;
+    grid-template-columns:repeat(2,1fr);
+    gap:0.22cqi;
+    width:0.85cqi; height:0.85cqi;
+  }
+  .mark span{
+    background:var(--primary);
+    border-radius:1px;
+  }
+
+  /* ---------- preview-only caption ---------- */
+
+  .meta{
+    position:fixed;
+    left:0; right:0; bottom:1.4vh;
+    text-align:center;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size:12px;
+    color:oklch(0.5 0.02 252);
+    letter-spacing:0.02em;
+  }
+
+  @media print{
+    @page{ size: 24in 19.21in; margin:0; }
+    html,body{ background:none; padding:0; height:auto; }
+    body{ display:block; }
+    .plate{ width:100%; aspect-ratio:auto; box-shadow:none; border-radius:0; }
+    .meta{ display:none; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="plate" role="img" aria-label="How to print in three steps: visit printobd.com or scan the QR code, upload your files, then pay and collect your prints.">
+    <div class="header">
+      <h1>Print in <span>3 easy steps</span></h1>
+      <div class="subhead">From your phone to your hands — in minutes</div>
+      <div class="rule"></div>
+    </div>
+
+    <div class="steps">
+      <!-- Step 1 -->
+      <div class="step">
+        <div class="badge">1</div>
+        <div class="qr-block">
+          <svg viewBox="0 0 27 27" shape-rendering="crispEdges" aria-label="QR code linking to printobd.com">
+            <path fill="oklch(1 0 0)" d="M0 0h27v27H0z"/>
+            <path stroke="oklch(0.18 0.02 252)" d="M1 1.5h7m1 0h1m4 0h4m1 0h7M1 2.5h1m5 0h1m3 0h3m1 0h1m3 0h1m5 0h1M1 3.5h1m1 0h3m1 0h1m2 0h4m1 0h1m3 0h1m1 0h3m1 0h1M1 4.5h1m1 0h3m1 0h1m1 0h1m1 0h2m1 0h2m1 0h1m1 0h1m1 0h3m1 0h1M1 5.5h1m1 0h3m1 0h1m1 0h1m2 0h2m1 0h2m2 0h1m1 0h3m1 0h1M1 6.5h1m5 0h1m1 0h5m5 0h1m5 0h1M1 7.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M9 8.5h2m4 0h2M1 9.5h1m3 0h1m1 0h4m1 0h1m5 0h5m2 0h1M5 10.5h2m1 0h1m2 0h1m1 0h1m1 0h4m2 0h2m1 0h1M1 11.5h5m1 0h2m2 0h1m1 0h1m1 0h4m3 0h2M4 12.5h3m2 0h4m2 0h1m1 0h3m3 0h2M2 13.5h1m1 0h4m1 0h2m3 0h2m2 0h2m2 0h4M1 14.5h3m1 0h2m4 0h1m1 0h1m1 0h3m3 0h1m2 0h1M3 15.5h3m1 0h2m3 0h5m1 0h6M3 16.5h4m1 0h1m1 0h1m1 0h1m1 0h1m5 0h2m1 0h2M1 17.5h2m2 0h4m1 0h1m2 0h2m1 0h8M9 18.5h2m3 0h2m1 0h1m3 0h1M1 19.5h7m1 0h1m7 0h1m1 0h1m1 0h1M1 20.5h1m5 0h1m5 0h1m1 0h1m1 0h1m3 0h4M1 21.5h1m1 0h3m1 0h1m1 0h4m1 0h2m1 0h9M1 22.5h1m1 0h3m1 0h1m2 0h1m2 0h1m4 0h3m2 0h3M1 23.5h1m1 0h3m1 0h1m2 0h1m1 0h4m1 0h3m2 0h1m1 0h1M1 24.5h1m5 0h1m4 0h1m1 0h1m4 0h6M1 25.5h7m1 0h3m1 0h2m1 0h1m6 0h3"/>
+          </svg>
+          <i aria-hidden="true"></i>
+        </div>
+        <div class="scan-label">Scan me</div>
+        <h2>Visit or scan</h2>
+        <p>Point your camera at the code, or go to <span class="url">printobd.com</span></p>
+      </div>
+
+      <div class="divider" aria-hidden="true"></div>
+
+      <!-- Step 2 -->
+      <div class="step">
+        <div class="badge">2</div>
+        <div class="icon-wrap" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M24 31V6"/>
+            <path d="M14.5 15.5L24 6l9.5 9.5"/>
+            <path d="M7 30v8a2.5 2.5 0 0 0 2.5 2.5h29a2.5 2.5 0 0 0 2.5-2.5v-8"/>
+          </svg>
+        </div>
+        <h2>Upload your files</h2>
+        <p>Choose the documents or photos you want printed</p>
+      </div>
+
+      <div class="divider" aria-hidden="true"></div>
+
+      <!-- Step 3 -->
+      <div class="step">
+        <div class="badge">3</div>
+        <div class="icon-wrap" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M13 17v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7" stroke="currentColor"/>
+            <rect x="7" y="17" width="30" height="15" rx="3" stroke="currentColor"/>
+            <circle cx="31" cy="24.2" r="1.3" fill="currentColor" stroke="none"/>
+            <rect x="13" y="26" width="18" height="14" rx="1" fill="oklch(1 0 0)" stroke="currentColor"/>
+            <circle cx="36" cy="37" r="7.6" fill="oklch(1 0 0)" stroke="oklch(0.6 0.13 97)"/>
+            <path d="M33 37.2l2.1 2.1 4.2-4.6" stroke="oklch(0.6 0.13 97)"/>
+          </svg>
+        </div>
+        <h2>Pay &amp; collect</h2>
+        <p>Tap to pay, then take your prints from the tray</p>
+      </div>
+    </div>
+
+    <div class="footer">
+      <span class="mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+      <span><strong>printOBD</strong> — Instant printing, anywhere</span>
+    </div>
+  </div>
+
+  <div class="meta">Print plate — 7200 × 5763&nbsp;px&nbsp;(24 × 19.21 in @ 300 DPI) · aspect ratio locked, scale-independent</div>
+
+</body>
+</html>

@@ -3,6 +3,15 @@
 A record of the work that turned this repo from "build and deploy by hand" into a
 one-command pipeline. For *how to use* the pipeline, see [`deployment.md`](./deployment.md).
 
+> **Superseded, in part.** The pipeline described below now runs in GitHub
+> Actions — see [`github-actions.md`](./github-actions.md). Every gate, the
+> container test and the health-or-roll-back contract are unchanged; what moved
+> is *where* they run and *how* the host is reached (AWS SSM via OIDC instead of
+> SSH + scp). `deploy/deploy.ps1` is kept as the break-glass path and still
+> works. The "Local PowerShell script, not GitHub Actions" decision in the table
+> below is the one that was reversed; the rest of this document still describes
+> the system accurately.
+
 ---
 
 ## The goal
@@ -16,7 +25,7 @@ one-command pipeline. For *how to use* the pipeline, see [`deployment.md`](./dep
 
 | Question | Choice | Consequence |
 |---|---|---|
-| Where does the pipeline run? | **Local PowerShell script**, not GitHub Actions | No CI minutes, full control, matches the "build locally on my PC" requirement literally |
+| Where does the pipeline run? | ~~**Local PowerShell script**, not GitHub Actions~~ → **GitHub Actions**, with the script retained as break-glass | Originally: no CI minutes, full control, matched "build locally on my PC" literally. Reversed once the repo got a remote: a pipeline that only runs on one Windows machine cannot gate a pull request, and `dev`/`main` branch automation was worth the CI minutes. See [`github-actions.md`](./github-actions.md) |
 | How are dev and prod separated? | **One EC2, two compose stacks** | Cheapest; isolation comes from the compose project name rather than a second machine |
 | Where do the databases live? | **Managed Neon**, one per environment | Automated backups, no data loss on instance replacement; migrations can run from the PC because Neon is publicly reachable |
 | How are `.env` files managed? | **Compose files ship; `.env` does not** | Compose changes flow from the PC; secrets stay hand-managed on the host, so a mistake locally can't overwrite production secrets |

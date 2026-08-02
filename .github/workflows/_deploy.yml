@@ -1,0 +1,322 @@
+# The deploy pipeline, shared by dev and prod.
+#
+# This is deploy/deploy.ps1 turned into a workflow: the same gates, the same
+# container test against the same throwaway Postgres/Redis, the same
+# tag-per-commit images, the same Neon migration step, the same health-or-roll-
+# back contract. The two differences are that SSH+scp became AWS SSM (no inbound
+# port 22, no private key in GitHub), and that prod pauses for a human at the
+# `production` Environment.
+#
+# Nothing here is environment-specific: `stack`, the GitHub Environment and the
+# API host all come from the caller and from Environment-scoped variables, so
+# adding a third environment is a settings change, not a workflow change.
+
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      stack:
+        description: Compose stack / env file suffix — dev or prod
+        required: true
+        type: string
+      environment:
+        description: GitHub Environment supplying DIRECT_URL, API_HOST and EC2_INSTANCE_ID
+        required: true
+        type: string
+      health-timeout:
+        description: Seconds to wait for /health to go green before rolling back
+        required: false
+        type: number
+        default: 120
+
+# Two deploys of the same stack must never interleave: a cancelled run could
+# leave the stack half-rolled. Queue them instead.
+concurrency:
+  group: deploy-${{ inputs.stack }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # OIDC token for the AWS role assumption
+
+env:
+  NODE_VERSION: "20"
+  REMOTE_DIR: /home/ubuntu/printobd
+
+jobs:
+  # ────────────────────────────────────────────────────────────────────────────
+  prepare:
+    name: Prepare
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      latest: ${{ steps.tag.outputs.latest }}
+    steps:
+      - id: tag
+        run: |
+          short=$(echo "${{ github.sha }}" | cut -c1-7)
+          echo "tag=${{ inputs.stack }}-$short"  >> "$GITHUB_OUTPUT"
+          echo "latest=${{ inputs.stack }}-latest" >> "$GITHUB_OUTPUT"
+
+  # ────────────────────────────────────────────────────────────────────────────
+  gates:
+    name: Static gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - run: npm ci
+      - run: npx prisma generate
+
+      - uses: ./.github/actions/gates
+        with:
+          strict-lint: ${{ vars.STRICT_LINT }}
+          strict-audit: ${{ vars.STRICT_AUDIT }}
+          base-ref: main
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # Build, test and push in ONE job, in that order, so the artifact that reaches
+  # Docker Hub is byte-for-byte the artifact the e2e suite passed against.
+  build:
+    name: Build, test and push images
+    needs: [prepare, gates]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - run: npm ci
+      - run: npx prisma generate
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          tags: |
+            ${{ vars.DOCKERHUB_USER }}/printo:${{ needs.prepare.outputs.tag }}
+            ${{ vars.DOCKERHUB_USER }}/printo:${{ needs.prepare.outputs.latest }}
+          load: true
+          push: false
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+
+      - name: Build worker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile.worker
+          tags: |
+            ${{ vars.DOCKERHUB_USER }}/worker:${{ needs.prepare.outputs.tag }}
+            ${{ vars.DOCKERHUB_USER }}/worker:${{ needs.prepare.outputs.latest }}
+          load: true
+          push: false
+          cache-from: type=gha,scope=worker
+          cache-to: type=gha,scope=worker,mode=max
+
+      - uses: ./.github/actions/container-test
+        with:
+          image-tag: ${{ needs.prepare.outputs.tag }}
+          dockerhub-user: ${{ vars.DOCKERHUB_USER }}
+
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USER }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Only reached if the container test passed: an unverified image is never
+      # published, so `<stack>-latest` always points at something that booted.
+      - name: Push all four tags
+        env:
+          USER_NS: ${{ vars.DOCKERHUB_USER }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          LATEST: ${{ needs.prepare.outputs.latest }}
+        run: |
+          set -euo pipefail
+          for ref in "$USER_NS/printo:$TAG" "$USER_NS/printo:$LATEST" \
+                     "$USER_NS/worker:$TAG" "$USER_NS/worker:$LATEST"; do
+            docker push "$ref"
+          done
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # Declaring `environment:` here — and only here — is what makes prod pause for
+  # a reviewer AFTER every gate has passed and the images are already published.
+  # The approver is signing off on a proven artifact, not on a hope.
+  deploy:
+    name: Migrate and deploy
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+      url: https://${{ vars.API_HOST }}/health
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - run: npm ci
+      - run: npx prisma generate
+
+      - name: Assume the deploy role
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: gha-deploy-${{ inputs.stack }}-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # Neon is publicly reachable, so migrations run from the runner — no hop
+      # through the host, and the runtime images stay free of the Prisma CLI.
+      # DIRECT_URL is the UNPOOLED string: `migrate deploy` must not go through
+      # PgBouncer. It is an Environment secret, so dev and prod cannot cross.
+      - name: Migrate the database
+        env:
+          DATABASE_URL: ${{ secrets.DIRECT_URL }}
+        run: |
+          set -euo pipefail
+          npx prisma migrate status || true
+          npx prisma migrate deploy
+
+      # Read BEFORE rolling: this is what the auto-rollback restores to.
+      - name: Read the current rollback point
+        id: previous
+        uses: ./.github/actions/ssm-exec
+        with:
+          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          comment: read last-good ${{ inputs.stack }}
+          timeout-seconds: "60"
+          script: cat ${{ env.REMOTE_DIR }}/.last-good-${{ inputs.stack }} 2>/dev/null || true
+
+      # The compose file and roll.sh travel inside the SSM command itself, so the
+      # host needs neither git access nor an open SSH port. This is also how a
+      # compose change reaches the server: edit the YAML here, redeploy, done.
+      - name: Build the remote roll script
+        id: script
+        env:
+          STACK: ${{ inputs.stack }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          API_HOST: ${{ vars.API_HOST }}
+          USER_NS: ${{ vars.DOCKERHUB_USER }}
+        run: |
+          set -euo pipefail
+          compose_b64=$(base64 -w0 docker/docker-compose.app.yml)
+          roll_b64=$(base64 -w0 deploy/remote/roll.sh)
+          {
+            echo 'script<<REMOTE_EOF'
+            echo "mkdir -p ${REMOTE_DIR}"
+            echo "cd ${REMOTE_DIR}"
+            echo "echo '${compose_b64}' | base64 -d > docker-compose.app.yml"
+            echo "echo '${roll_b64}' | base64 -d > roll.sh"
+            echo "bash roll.sh '${STACK}' '${TAG}' '${API_HOST}' '${USER_NS}'"
+            echo 'REMOTE_EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Roll the stack
+        uses: ./.github/actions/ssm-exec
+        with:
+          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          comment: deploy ${{ needs.prepare.outputs.tag }}
+          timeout-seconds: "900"
+          script: ${{ steps.script.outputs.script }}
+
+      # Polled over public HTTPS, so this proves DNS, Traefik, the certificate,
+      # Neon and Redis all work — not just that a container started.
+      - name: Health check
+        id: health
+        continue-on-error: true
+        run: bash .github/scripts/wait-health-url.sh "https://${{ vars.API_HOST }}/health" ${{ inputs.health-timeout }}
+
+      # ── Everything below only runs when health never went green ─────────────
+      - name: Capture failure logs
+        if: steps.health.outcome == 'failure'
+        uses: ./.github/actions/ssm-exec
+        with:
+          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          comment: logs ${{ inputs.stack }}
+          timeout-seconds: "120"
+          fail-on-error: "false"
+          script: |
+            cd ${{ env.REMOTE_DIR }}
+            STACK='${{ inputs.stack }}' IMAGE_TAG='${{ needs.prepare.outputs.tag }}' \
+              API_HOST='${{ vars.API_HOST }}' DOCKERHUB_USER='${{ vars.DOCKERHUB_USER }}' \
+              docker compose -p printobd-${{ inputs.stack }} -f docker-compose.app.yml \
+              logs --tail 200
+
+      - name: No rollback point
+        if: steps.health.outcome == 'failure' && steps.previous.outputs.stdout == ''
+        run: |
+          echo "::error title=Deploy failed::${{ inputs.stack }} is left running the failed tag - there is no known-good tag to restore. Fix forward, or bring the stack down on the host."
+          exit 1
+
+      - name: Roll back
+        if: steps.health.outcome == 'failure' && steps.previous.outputs.stdout != ''
+        id: rollback
+        uses: ./.github/actions/ssm-exec
+        with:
+          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          comment: rollback ${{ inputs.stack }}
+          timeout-seconds: "900"
+          script: |
+            cd ${{ env.REMOTE_DIR }}
+            PREVIOUS_TAG=$(cat .last-good-${{ inputs.stack }})
+            echo "restoring $PREVIOUS_TAG"
+            bash roll.sh '${{ inputs.stack }}' "$PREVIOUS_TAG" '${{ vars.API_HOST }}' '${{ vars.DOCKERHUB_USER }}'
+
+      - name: Verify the rollback
+        if: steps.health.outcome == 'failure' && steps.previous.outputs.stdout != ''
+        run: |
+          set -euo pipefail
+          if ! bash .github/scripts/wait-health-url.sh "https://${{ vars.API_HOST }}/health" ${{ inputs.health-timeout }}; then
+            echo "::error title=DOWN::the rollback ALSO failed its health check. ${{ inputs.stack }} is down - intervene on the host now."
+            exit 1
+          fi
+          {
+            echo "### Rolled back"
+            echo ""
+            echo "\`${{ needs.prepare.outputs.tag }}\` was **not** deployed; the previous tag is serving again."
+            echo ""
+            echo "> The migration step already ran. If the failure was migration-related, that schema change is still live."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error title=Deploy failed::rolled ${{ inputs.stack }} back to the previous tag"
+          exit 1
+
+      # ── Success ─────────────────────────────────────────────────────────────
+      - name: Record the new rollback point
+        if: steps.health.outcome == 'success'
+        uses: ./.github/actions/ssm-exec
+        with:
+          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          comment: record last-good ${{ needs.prepare.outputs.tag }}
+          timeout-seconds: "60"
+          script: echo '${{ needs.prepare.outputs.tag }}' > ${{ env.REMOTE_DIR }}/.last-good-${{ inputs.stack }}
+
+      - name: Summary
+        if: steps.health.outcome == 'success'
+        run: |
+          {
+            echo "### Deployed \`${{ needs.prepare.outputs.tag }}\` to **${{ inputs.stack }}**"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Health | https://${{ vars.API_HOST }}/health |"
+            echo "| Commit | \`${{ github.sha }}\` |"
+            echo "| Previous | \`${{ steps.previous.outputs.stdout || 'none (first deploy)' }}\` |"
+            echo ""
+            echo "To undo this, run the **Rollback** workflow for \`${{ inputs.stack }}\`."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,43 @@
+# Production. A merge to main runs every gate, builds the images and pushes
+# them — and then stops at the `production` Environment until a reviewer
+# approves. Configure that Environment with:
+#
+#   Required reviewers      → at least one person
+#   Deployment branches     → Selected branches → main
+#
+# The branch rule is the real enforcement; the guard job below is the readable
+# version of the same rule, and mirrors deploy.ps1's "prod must come from main".
+
+name: Deploy production
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - ".github/ISSUE_TEMPLATE/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  guard:
+    name: Guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse anything that is not main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error title=Branch::production deploys must come from 'main' (got ${{ github.ref }})"
+          exit 1
+
+  deploy:
+    needs: guard
+    uses: ./.github/workflows/_deploy.yml
+    with:
+      stack: prod
+      environment: production
+    secrets: inherit

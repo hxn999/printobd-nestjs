@@ -1,0 +1,143 @@
+# Manual rollback — the Actions equivalent of `deploy.ps1 -Rollback`.
+#
+# Run it from the Actions tab: pick a stack, optionally pin a tag, say why.
+# With no tag it restores `.last-good-<stack>` from the host, which is the tag
+# of the last deploy that actually passed its health check.
+#
+# IMPORTANT: this rolls IMAGES, not the database. `prisma migrate deploy` has no
+# down-migrations, so a schema change made by the deploy you are undoing is
+# still live. Keep migrations backward-compatible for one release (expand →
+# deploy → contract) and a rollback is always safe; skip that discipline and an
+# older image may meet a newer schema. See docs/github-actions.md#rollback.
+
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      stack:
+        description: Which stack to roll back
+        required: true
+        type: choice
+        options: [dev, prod]
+      tag:
+        description: "Image tag to restore (blank = the host's last known-good)"
+        required: false
+        type: string
+      reason:
+        description: Why (goes into the run summary and the SSM audit trail)
+        required: true
+        type: string
+
+concurrency:
+  group: deploy-${{ inputs.stack }} # shares the deploy lock: never both at once
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  REMOTE_DIR: /home/ubuntu/printobd
+
+jobs:
+  rollback:
+    name: Roll ${{ inputs.stack }} back
+    runs-on: ubuntu-latest
+    # Rolling production back is still a production change, so it goes through
+    # the same reviewer gate as deploying to it.
+    environment:
+      name: ${{ inputs.stack == 'prod' && 'production' || 'dev' }}
+      url: https://${{ vars.API_HOST }}/health
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assume the deploy role
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: gha-rollback-${{ inputs.stack }}-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Read the host's last known-good tag
+        id: previous
+        if: inputs.tag == ''
+        uses: ./.github/actions/ssm-exec
+        with:
+          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          comment: read last-good ${{ inputs.stack }}
+          timeout-seconds: "60"
+          script: cat ${{ env.REMOTE_DIR }}/.last-good-${{ inputs.stack }} 2>/dev/null || true
+
+      - name: Resolve the target tag
+        id: target
+        env:
+          EXPLICIT: ${{ inputs.tag }}
+          LAST_GOOD: ${{ steps.previous.outputs.stdout }}
+        run: |
+          set -euo pipefail
+          tag="${EXPLICIT:-$(echo "$LAST_GOOD" | tr -d '[:space:]')}"
+          if [ -z "$tag" ]; then
+            echo "::error title=Rollback::no tag given and no .last-good-${{ inputs.stack }} on the host - nothing to roll back to"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "restoring $tag"
+
+      # The compose file is re-shipped from THIS branch, not from the commit the
+      # target tag was built at. If the rollback also needs the older compose
+      # topology, roll the repo back first and deploy normally.
+      - name: Build the remote roll script
+        id: script
+        env:
+          STACK: ${{ inputs.stack }}
+          TAG: ${{ steps.target.outputs.tag }}
+          API_HOST: ${{ vars.API_HOST }}
+          USER_NS: ${{ vars.DOCKERHUB_USER }}
+        run: |
+          set -euo pipefail
+          compose_b64=$(base64 -w0 docker/docker-compose.app.yml)
+          roll_b64=$(base64 -w0 deploy/remote/roll.sh)
+          {
+            echo 'script<<REMOTE_EOF'
+            echo "mkdir -p ${REMOTE_DIR}"
+            echo "cd ${REMOTE_DIR}"
+            echo "echo '${compose_b64}' | base64 -d > docker-compose.app.yml"
+            echo "echo '${roll_b64}' | base64 -d > roll.sh"
+            echo "bash roll.sh '${STACK}' '${TAG}' '${API_HOST}' '${USER_NS}'"
+            echo 'REMOTE_EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Roll the stack
+        uses: ./.github/actions/ssm-exec
+        with:
+          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          comment: "rollback ${{ inputs.stack }} -> ${{ steps.target.outputs.tag }}"
+          timeout-seconds: "900"
+          script: ${{ steps.script.outputs.script }}
+
+      - name: Health check
+        run: bash .github/scripts/wait-health-url.sh "https://${{ vars.API_HOST }}/health" 120
+
+      # .last-good means "the tag currently serving that passed a health check",
+      # so it is updated here too — otherwise the next failed deploy would try to
+      # restore the very tag this rollback just took out of service.
+      - name: Record the restored tag as known-good
+        uses: ./.github/actions/ssm-exec
+        with:
+          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          comment: record last-good ${{ steps.target.outputs.tag }}
+          timeout-seconds: "60"
+          script: echo '${{ steps.target.outputs.tag }}' > ${{ env.REMOTE_DIR }}/.last-good-${{ inputs.stack }}
+
+      - name: Summary
+        run: |
+          {
+            echo "### Rolled **${{ inputs.stack }}** back to \`${{ steps.target.outputs.tag }}\`"
+            echo ""
+            echo "**Reason:** ${{ inputs.reason }}"
+            echo ""
+            echo "Healthy at https://${{ vars.API_HOST }}/health"
+            echo ""
+            echo "> Images were rolled back. Database migrations were **not** — see docs/github-actions.md#rollback."
+          } >> "$GITHUB_STEP_SUMMARY"

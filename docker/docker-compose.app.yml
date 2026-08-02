@@ -66,16 +66,23 @@ services:
     image: redis:alpine
     container_name: redis-${STACK}
     restart: unless-stopped
+    # The same env file as the app, purely so REDIS_PASSWORD reaches this
+    # container. It cannot come from `environment:` interpolation: compose would
+    # resolve ${REDIS_PASSWORD} from the *deploy host's* shell, which would mean
+    # shipping the password through the deploy channel on every roll.
+    env_file:
+      - .env.${STACK}
+    # `$$` escapes compose interpolation so the value is expanded by the
+    # container's shell, from the env file, at start time. Without a password
+    # here the API cannot boot in prod at all: env.validation.ts requires
+    # REDIS_PASSWORD when NODE_ENV=production (#32), and a passwordless server
+    # rejects the resulting AUTH with "Client sent AUTH, but no password is set".
     command:
-      [
-        "redis-server",
-        "--appendonly",
-        "yes",
-        "--maxmemory",
-        "256mb",
-        "--maxmemory-policy",
-        "noeviction",
-      ]
+      - sh
+      - -c
+      - >-
+        exec redis-server --appendonly yes --maxmemory 256mb
+        --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"
     volumes:
       - redis_data:/data
     # Deliberately NOT published to the host: the previous compose exposed
@@ -83,7 +90,7 @@ services:
     networks:
       - internal
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" ping | grep -q PONG']
       interval: 5s
       timeout: 3s
       retries: 5

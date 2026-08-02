@@ -1,0 +1,99 @@
+# Verification only — this workflow never touches a registry or a server.
+#
+# It runs the exact gates a deploy runs, so a green PR means the branch is
+# deployable. `gates` and `container-test` are the two checks to mark as
+# required in the branch protection rules for `dev` and `main`.
+
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches-ignore: [dev, main] # dev/main are covered by the deploy workflows
+  workflow_dispatch:
+
+# A new push to a PR makes the previous run's answer worthless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "20"
+
+jobs:
+  gates:
+    name: Static gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The migration naming check needs history to find a merge base, and
+          # gitleaks needs it to scan the diff.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - run: npm ci
+      # The generated client is committed, but regenerate so a stale commit
+      # cannot mask a schema change.
+      - run: npx prisma generate
+
+      - uses: ./.github/actions/gates
+        with:
+          strict-lint: ${{ vars.STRICT_LINT }}
+          strict-audit: ${{ vars.STRICT_AUDIT }}
+          base-ref: ${{ github.base_ref || 'main' }}
+
+  container-test:
+    name: Container test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - run: npm ci
+      - run: npx prisma generate
+
+      - uses: docker/setup-buildx-action@v3
+
+      # load: true puts the result in the local daemon so the compose harness
+      # runs the image that was just built, not the last one pulled.
+      - name: Build API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          tags: ci-local/printo:${{ github.sha }}
+          load: true
+          push: false
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+
+      - name: Build worker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile.worker
+          tags: ci-local/worker:${{ github.sha }}
+          load: true
+          push: false
+          # Separate scope: the worker's ~1 GB LibreOffice layer must not evict
+          # the API's much smaller cache.
+          cache-from: type=gha,scope=worker
+          cache-to: type=gha,scope=worker,mode=max
+
+      - uses: ./.github/actions/container-test
+        with:
+          image-tag: ${{ github.sha }}
+          dockerhub-user: ci-local
