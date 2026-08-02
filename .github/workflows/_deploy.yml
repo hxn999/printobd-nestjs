@@ -53,6 +53,24 @@ jobs:
       tag: ${{ steps.tag.outputs.tag }}
       latest: ${{ steps.tag.outputs.latest }}
     steps:
+      # Fails in seconds instead of ~10 minutes into `build` with a cryptic
+      # "invalid reference format" once an unset var silently interpolates to
+      # "". These are repo-level (not Environment-scoped), so they're readable
+      # here; API_HOST/EC2_INSTANCE_ID/etc. are checked in `deploy` instead —
+      # see the comment there for why.
+      - name: Validate required repo secrets and variables
+        env:
+          DOCKERHUB_USER: ${{ vars.DOCKERHUB_USER }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          missing=()
+          [ -z "$DOCKERHUB_USER" ]  && missing+=("vars.DOCKERHUB_USER")
+          [ -z "$DOCKERHUB_TOKEN" ] && missing+=("secrets.DOCKERHUB_TOKEN")
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error title=Missing configuration::${missing[*]} not set — add under Settings > Secrets and variables > Actions"
+            exit 1
+          fi
+
       - id: tag
         run: |
           short=$(echo "${{ github.sha }}" | cut -c1-7)
@@ -165,6 +183,29 @@ jobs:
       url: https://${{ vars.API_HOST }}/health
     steps:
       - uses: actions/checkout@v4
+
+      # Checked here, not in `prepare`: these are Environment-scoped (the
+      # `environment:` block above), so they only resolve inside a job that
+      # declares that same context — and this is deliberately the first job
+      # that does, so approval still happens after gates+build, not before.
+      - name: Validate required Environment secrets and variables
+        env:
+          API_HOST: ${{ vars.API_HOST }}
+          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+        run: |
+          missing=()
+          [ -z "$API_HOST" ]            && missing+=("vars.API_HOST")
+          [ -z "$EC2_INSTANCE_ID" ]     && missing+=("vars.EC2_INSTANCE_ID")
+          [ -z "$AWS_REGION" ]          && missing+=("vars.AWS_REGION")
+          [ -z "$AWS_DEPLOY_ROLE_ARN" ] && missing+=("secrets.AWS_DEPLOY_ROLE_ARN")
+          [ -z "$DIRECT_URL" ]          && missing+=("secrets.DIRECT_URL")
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error title=Missing Environment configuration::'${{ inputs.environment }}' Environment is missing: ${missing[*]}"
+            exit 1
+          fi
 
       - uses: actions/setup-node@v4
         with:

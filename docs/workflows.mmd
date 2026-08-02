@@ -75,7 +75,10 @@ T3 --> DPROD
 subgraph DEPLOY["_deploy.yml — Deploy (reusable workflow_call)\nconcurrency group: deploy-<stack>, queued not cancelled"]
 direction TB
   subgraph D_PREP["job: prepare"]
+  direction TB
+    dp0["validate repo-level config:\nvars.DOCKERHUB_USER, secrets.DOCKERHUB_TOKEN set?\n(fail fast — before gates/build spend any time)"]
     dp1["compute tag = <stack>-<short-sha>\nand latest = <stack>-latest"]
+    dp0 --> dp1
   end
   subgraph D_GATES["job: gates (needs: none, runs parallel to prepare)"]
     dg1["same ./.github/actions/gates composite\nas ci.yml, base-ref=main"]
@@ -92,14 +95,16 @@ direction TB
   end
   subgraph D_DEPLOY["job: deploy (needs: prepare, build)\nenvironment: <dev|production> — PROD PAUSES HERE for reviewer approval,\nAFTER images are already published, so the approver signs off on a proven artifact"]
   direction TB
-    dd1["checkout, setup-node, npm ci, prisma generate"]
+    dd0["checkout"]
+    dd0b["validate Environment config:\nvars.API_HOST, vars.EC2_INSTANCE_ID, vars.AWS_REGION,\nsecrets.AWS_DEPLOY_ROLE_ARN, secrets.DIRECT_URL set?\n(fail fast — checked here, not in prepare, because\nthese are Environment-scoped and only resolve\ninside a job carrying this environment: block)"]
+    dd1["setup-node, npm ci, prisma generate"]
     dd2["assume AWS role via OIDC\n(configure-aws-credentials, no stored keys)"]
     dd3["prisma migrate deploy\nDATABASE_URL = secrets.DIRECT_URL (unpooled, Environment-scoped)\nruns from the runner, not the host —\nruntime images ship with no Prisma CLI"]
     dd4["ssm-exec: read current .last-good-<stack>\nfrom host (BEFORE rolling — this is the rollback target)"]
     dd5["build remote script: base64-embed\ndocker-compose.app.yml + deploy/remote/roll.sh\ninto one SSM command\n(no git access or open SSH port needed on host)"]
     dd6["ssm-exec: run roll.sh <stack> <tag> <API_HOST> <user>\n→ docker compose pull && up -d --remove-orphans"]
     dd7["poll https://API_HOST/health up to health-timeout (120s default)\n(continue-on-error — branches below decide the outcome)"]
-    dd1 --> dd2 --> dd3 --> dd4 --> dd5 --> dd6 --> dd7
+    dd0 --> dd0b --> dd1 --> dd2 --> dd3 --> dd4 --> dd5 --> dd6 --> dd7
     dd8{"health went green?"}
     dd7 --> dd8
 
@@ -137,6 +142,7 @@ subgraph ROLL["rollback.yml — Rollback\nconcurrency group: deploy-<stack> (nev
 direction TB
   r1["inputs: stack (dev|prod), tag (optional), reason (required)"]
   r2["environment: production if stack=prod else dev\n(prod rollback goes through the same reviewer gate as a prod deploy)"]
+  r2b["validate Environment config:\nvars.API_HOST, vars.EC2_INSTANCE_ID, vars.AWS_REGION,\nvars.DOCKERHUB_USER, secrets.AWS_DEPLOY_ROLE_ARN set?"]
   r3["assume AWS role via OIDC"]
   r4["if tag blank: ssm-exec read .last-good-<stack>"]
   r5["resolve target tag = explicit input OR last-good\nfail if neither exists"]
@@ -145,7 +151,7 @@ direction TB
   r8["poll health, 120s"]
   r9["ssm-exec: write target tag as new .last-good-<stack>\n(so a later failed deploy doesn't try to restore\nthe tag this rollback just retired)"]
   r10["summary: rolled to <tag>, reason, health URL,\nreminder that DB migrations are NOT reverted"]
-  r1 --> r2 --> r3 --> r4 --> r5 --> r6 --> r7 --> r8 --> r9 --> r10
+  r1 --> r2 --> r2b --> r3 --> r4 --> r5 --> r6 --> r7 --> r8 --> r9 --> r10
 end
 T4 --> ROLL
 
@@ -155,11 +161,12 @@ T4 --> ROLL
 subgraph EDGE["edge.yml — Deploy edge (Traefik)\nenvironment: production (same reviewers, since it terminates TLS)"]
 direction TB
   e1["input: confirm — must literally equal 'edge'"]
+  e1b["validate Environment config:\nvars.API_HOST, vars.EC2_INSTANCE_ID, vars.AWS_REGION,\nsecrets.AWS_DEPLOY_ROLE_ARN set?"]
   e2["assume AWS role via OIDC"]
   e3["build remote script: base64-embed docker-compose.edge.yml\n+ ensure external 'web' network exists (idempotent)\n+ touch/chmod 600 traefik/acme.json\n+ compose -p printobd-edge up -d"]
   e4["ssm-exec: run it, 300s timeout"]
   e5["summary: Traefik listening on 80/443,\ncerts issue lazily via HTTP-01 on first request"]
-  e1 --> e2 --> e3 --> e4 --> e5
+  e1 --> e1b --> e2 --> e3 --> e4 --> e5
 end
 T5 --> EDGE
 
