@@ -59,8 +59,18 @@ runs:
 
         # `set -e` inside the remote script too: a failed `docker compose pull`
         # must not let `up -d` run against a half-pulled tag.
-        remote_script="set -euo pipefail
-        ${SSM_SCRIPT}"
+        #
+        # AWS-RunShellScript runs its payload under /bin/sh, which on Ubuntu is
+        # dash — and dash has no `pipefail`, so `set -euo pipefail` aborts on
+        # line 1 with "Illegal option -o pipefail". Hand the real script to bash
+        # on stdin instead. The heredoc delimiter is quoted so the body travels
+        # verbatim: `$` and backticks are not expanded twice, and the single
+        # quotes in `roll.sh 'prod' 'prod-a1b2c3d'` survive — which they would
+        # not inside a `bash -c '...'` wrapper.
+        remote_script="exec /usr/bin/env bash -s <<'PRINTOBD_SCRIPT_EOF'
+        set -euo pipefail
+        ${SSM_SCRIPT}
+        PRINTOBD_SCRIPT_EOF"
 
         params=$(jq -n --arg s "$remote_script" --arg t "$SSM_TIMEOUT" \
           '{commands: [$s], executionTimeout: [$t]}')
