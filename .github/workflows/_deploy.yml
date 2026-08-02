@@ -215,6 +215,21 @@ jobs:
       - run: npm ci
       - run: npx prisma generate
 
+      # TEMPORARY — prints the actual sub/aud/environment claims GitHub is
+      # sending, so they can be diffed against the role's trust policy
+      # byte-for-byte instead of guessed at. Remove once OIDC assumption works.
+      - name: Debug OIDC claims
+        run: |
+          set -euo pipefail
+          token=$(curl -sLS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r '.value')
+          payload=$(echo "$token" | cut -d. -f2 | tr '_-' '/+')
+          case $((${#payload} % 4)) in
+            2) payload="${payload}==" ;;
+            3) payload="${payload}=" ;;
+          esac
+          echo "$payload" | base64 -d | jq '{sub, aud, repository, ref, environment}'
+
       - name: Assume the deploy role
         uses: aws-actions/configure-aws-credentials@v4
         with:
