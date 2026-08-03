@@ -66,17 +66,24 @@ trap 'rm -rf "$WORK_DIR"' EXIT
 # ── The AWS CLI is not on a stock Ubuntu AMI ──────────────────────────────────
 # Installed here rather than in the workflow so a rebuilt host self-heals on the
 # first deploy instead of failing with "aws: command not found".
+#
+# Always the official curl+unzip installer, never `snap install aws-cli`: a
+# snap mounted by one process tree (e.g. an interactive SSH session) is not
+# guaranteed visible to another (the long-running amazon-ssm-agent service),
+# since each was cloned from a different mount namespace - `sudo which aws`
+# can find /snap/bin/aws via secure_path while it's still unusable from
+# anything the SSM agent spawns. Confirmed on this host: a manual `snap
+# install aws-cli` was visible to an SSH session but not to this script,
+# while a snap installed BY this script (same process tree as its own later
+# use of it) worked fine. The static binary from awscliv2.zip under
+# /usr/local/bin has no mount to propagate, so it has no such gap.
 if ! command -v aws >/dev/null 2>&1; then
   echo "aws CLI not found - installing"
-  if command -v snap >/dev/null 2>&1; then
-    snap install aws-cli --classic
-  else
-    apt-get update -qq
-    apt-get install -y -qq unzip curl
-    curl -sSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "${WORK_DIR}/awscliv2.zip"
-    unzip -q "${WORK_DIR}/awscliv2.zip" -d "$WORK_DIR"
-    "${WORK_DIR}/aws/install" --update
-  fi
+  apt-get update -qq
+  apt-get install -y -qq unzip curl
+  curl -sSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "${WORK_DIR}/awscliv2.zip"
+  unzip -q "${WORK_DIR}/awscliv2.zip" -d "$WORK_DIR"
+  "${WORK_DIR}/aws/install" --update
   command -v aws >/dev/null 2>&1 || { echo "FATAL: aws CLI install failed" >&2; exit 1; }
 fi
 
@@ -100,6 +107,17 @@ if ! aws ssm get-parameters-by-path \
   --output json >"${WORK_DIR}/params.json" 2>"${WORK_DIR}/aws.err"; then
   echo "FATAL: could not read ${PARAM_PREFIX}/ - does the instance role have" >&2
   echo "       ssm:GetParametersByPath and kms:Decrypt? See docs/parameter-store.md." >&2
+  cat "${WORK_DIR}/aws.err" >&2
+  exit 1
+fi
+
+# Belt and braces: the CLI has been seen to exit 0 with empty stdout right
+# after a fresh install (see the snap-vs-curl comment above). Fail with a
+# clear message here instead of a Python traceback out of render.py.
+if [ ! -s "${WORK_DIR}/params.json" ]; then
+  echo "FATAL: aws ssm get-parameters-by-path returned no output for ${PARAM_PREFIX}/" >&2
+  echo "       even though it exited 0. Re-run the workflow; if it persists," >&2
+  echo "       check 'aws --version' and IAM permissions on the host." >&2
   cat "${WORK_DIR}/aws.err" >&2
   exit 1
 fi

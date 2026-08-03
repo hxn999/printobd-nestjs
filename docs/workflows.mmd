@@ -1,4 +1,4 @@
-%% All six GitHub Actions workflows for printobd-nestjs, in the order they
+%% All eight GitHub Actions workflows for printobd-nestjs, in the order they
 %% actually fire during the life of a change, with every job/step detail.
 %% View with a Mermaid renderer (GitHub renders .mmd/.md fences natively,
 %% or paste into https://mermaid.live).
@@ -13,6 +13,8 @@ T2(["push to dev\n(merge of an approved PR)"])
 T3(["push to main\n(merge of dev→main PR)"])
 T4(["manual: Actions ▸ Rollback"])
 T5(["manual: Actions ▸ Deploy edge\n(first-time / config-change only)"])
+T6(["manual: Actions ▸ Apply env\n(after editing a value in Parameter Store)"])
+T7(["manual: Actions ▸ Deploy observability\n(first-time / config-change only)"])
 
 %% ════════════════════════════════════════════════════════════════════════
 %% WORKFLOW 1 — ci.yml  (verification only, never touches registry/server)
@@ -101,8 +103,8 @@ direction TB
     dd2["assume AWS role via OIDC\n(configure-aws-credentials, no stored keys)"]
     dd3["prisma migrate deploy\nDATABASE_URL = secrets.DIRECT_URL (unpooled, Environment-scoped)\nruns from the runner, not the host —\nruntime images ship with no Prisma CLI"]
     dd4["ssm-exec: read current .last-good-<stack>\nfrom host (BEFORE rolling — this is the rollback target)"]
-    dd5["build remote script: base64-embed\ndocker-compose.app.yml + deploy/remote/roll.sh\ninto one SSM command\n(no git access or open SSH port needed on host)"]
-    dd6["ssm-exec: run roll.sh <stack> <tag> <API_HOST> <user>\n→ docker compose pull && up -d --remove-orphans"]
+    dd5["build remote script: base64-embed\ndocker-compose.app.yml + deploy/remote/roll.sh\n+ deploy/remote/render-env.sh into one SSM command\n(no git access or open SSH port needed on host)"]
+    dd6["ssm-exec: run roll.sh <stack> <tag> <API_HOST> <user>\n→ docker pull api image →\nrender-env.sh <stack> apply: rebuild .env.<stack>\nfrom AWS Parameter Store, validated against THIS\nimage's env.validation.ts, before anything restarts →\ndocker compose pull && up -d --remove-orphans"]
     dd7["poll https://API_HOST/health up to health-timeout (120s default)\n(continue-on-error — branches below decide the outcome)"]
     dd0 --> dd0b --> dd1 --> dd2 --> dd3 --> dd4 --> dd5 --> dd6 --> dd7
     dd8{"health went green?"}
@@ -111,7 +113,7 @@ direction TB
     dd9["ssm-exec: dump last 200 log lines\n(only if health failed)"]
     dd10{"was there a\n.last-good tag\nto restore?"}
     dd11(["FAIL: no rollback point —\nstack left running the failed tag,\nfix forward or bring it down by hand"])
-    dd12["ssm-exec: roll.sh back to PREVIOUS_TAG"]
+    dd12["ssm-exec: roll.sh back to PREVIOUS_TAG\n(re-renders env from Parameter Store too)"]
     dd13["poll health again"]
     dd14{"rollback\nhealthy?"}
     dd15(["FAIL (run goes red), but summary notes:\nrolled back to previous tag,\nsite is back up.\nNOTE: migration already applied —\nnot reverted by an image rollback"])
@@ -146,8 +148,8 @@ direction TB
   r3["assume AWS role via OIDC"]
   r4["if tag blank: ssm-exec read .last-good-<stack>"]
   r5["resolve target tag = explicit input OR last-good\nfail if neither exists"]
-  r6["build remote script (compose file re-shipped from\nTHIS branch, not the tag's original commit)"]
-  r7["ssm-exec: roll.sh <stack> <target-tag> ..."]
+  r6["build remote script: base64-embed\ndocker-compose.app.yml + roll.sh + render-env.sh\n(compose file re-shipped from THIS branch,\nnot the tag's original commit)"]
+  r7["ssm-exec: roll.sh <stack> <target-tag> ...\n(re-renders env from Parameter Store on the way)"]
   r8["poll health, 120s"]
   r9["ssm-exec: write target tag as new .last-good-<stack>\n(so a later failed deploy doesn't try to restore\nthe tag this rollback just retired)"]
   r10["summary: rolled to <tag>, reason, health URL,\nreminder that DB migrations are NOT reverted"]
@@ -171,12 +173,83 @@ end
 T5 --> EDGE
 
 %% ════════════════════════════════════════════════════════════════════════
-%% SHARED COMPOSITE ACTIONS (reused across workflows above)
+%% WORKFLOW 7 — apply-env.yml  (manual — push a Parameter Store edit live,
+%% no image build, no migration; shares the deploy-<stack> concurrency lock)
 %% ════════════════════════════════════════════════════════════════════════
-subgraph SHARED["shared composite actions under .github/actions/"]
+subgraph AENV["apply-env.yml — Apply env\nconcurrency group: deploy-<stack> (never races a live deploy)"]
+direction TB
+  ae1["inputs: stack (dev|prod|obs),\nmode (diff-only|apply), reason (required)"]
+  ae2["environment: dev if stack=dev else production\n(prod AND obs go through the reviewer gate —\nobs can read production logs)"]
+  ae3["validate Environment config:\nvars.EC2_INSTANCE_ID, vars.AWS_REGION, secrets.AWS_DEPLOY_ROLE_ARN\n(+ vars.API_HOST, vars.DOCKERHUB_USER unless stack=obs)"]
+  ae4["assume AWS role via OIDC"]
+  ae5["build remote script: base64-embed\nrender-env.sh + roll.sh +\ndocker-compose.app.yml + docker-compose.obs.yml"]
+  ae6["ssm-exec: upload the host scripts\n(shipped fresh every run — works even on a box\nthat has never been deployed to)"]
+  ae1 --> ae2 --> ae3 --> ae4 --> ae5 --> ae6
+
+  ae7{"mode?"}
+  ae6 --> ae7
+
+  subgraph AE_DIFF["diff-only — read-only, nothing written or restarted"]
+    aed1["ssm-exec: render-env.sh <stack> diff-only\n(VALIDATE_IMAGE=- for obs, else auto-detect\nfrom the running api container)\n→ fetch /printobd/<stack>/* from Parameter Store\n→ redacted diff: KEY names only, never values\n→ validate against env.validation.ts\n→ .env.<stack> left untouched"]
+  end
+  ae7 -->|diff-only| AE_DIFF
+
+  subgraph AE_APPLY_APP["apply, stack != obs"]
+  direction TB
+    aea1["ssm-exec: read current .last-good-<stack>"]
+    aea2{"tag found?"}
+    aea3(["FAIL: no .last-good-<stack> on the host —\ndeploy the stack once (push to dev/main)\nbefore changing its env"])
+    aea4["ssm-exec: FORCE_RECREATE=true roll.sh <stack> <tag> <API_HOST> <user>\n(env-file changes alone don't always make compose\nrecreate a container; REDIS_PASSWORD only reaches\nredis via a fresh container)"]
+    aea5["poll /health, 180s"]
+    aea6{"healthy?"}
+    aea7["ssm-exec: cp .env.<stack>.bak back to .env.<stack>\n(render-env.sh always keeps this backup)\n+ compose up -d --force-recreate"]
+    aea8["poll /health again"]
+    aea9{"restore\nhealthy?"}
+    aea10(["FAIL: reverted — .env.<stack> restored,\nstack back up. Parameters under\n/printobd/<stack>/ are STILL changed —\nfix them in the console first"])
+    aea11(["FAIL: restore ALSO unhealthy —\n<stack> is DOWN, intervene on host now"])
+    aea12(["SUCCESS: summary — which keys changed\n(names only), stack recreated and healthy"])
+    aea1 --> aea2
+    aea2 -->|no| aea3
+    aea2 -->|yes| aea4 --> aea5 --> aea6
+    aea6 -->|no| aea7 --> aea8 --> aea9
+    aea9 -->|no| aea11
+    aea9 -->|yes| aea10
+    aea6 -->|yes| aea12
+  end
+  ae7 -->|apply, stack≠obs| AE_APPLY_APP
+
+  subgraph AE_APPLY_OBS["apply, stack == obs"]
+    aeo1["ssm-exec: render-env.sh obs apply (VALIDATE_IMAGE=-)\n+ compose -p printobd-obs up -d --force-recreate\n(no health URL, no last-good, no auto-rollback —\nsame reasoning as roll-obs.sh)"]
+  end
+  ae7 -->|apply, stack=obs| AE_APPLY_OBS
+end
+T6 --> AENV
+
+%% ════════════════════════════════════════════════════════════════════════
+%% WORKFLOW 8 — observability.yml  (manual, rare — Loki/Alloy/Grafana only,
+%% never restarted by an app deploy so in-flight logs survive it)
+%% ════════════════════════════════════════════════════════════════════════
+subgraph OBS["observability.yml — Deploy observability (Loki + Grafana)\nenvironment: production (reads production logs)"]
+direction TB
+  o1["input: confirm — must literally equal 'obs'"]
+  o1b["validate Environment config:\nvars.EC2_INSTANCE_ID, vars.AWS_REGION,\nsecrets.AWS_DEPLOY_ROLE_ARN set?"]
+  o2["assume AWS role via OIDC"]
+  o3["build remote script: base64-embed\ndocker-compose.obs.yml + loki-config.yaml +\nalloy-config.alloy + grafana datasource/dashboard\nprovisioning + printobd-logs.json dashboard +\nrender-env.sh + roll-obs.sh\n(host needs no git access)"]
+  o4["ssm-exec: run roll-obs.sh\n→ check ≥2GB free on / (fail) / ≥4GB (warn) —\nLoki keeps 7 days of chunks →\nrender-env.sh obs apply: Grafana admin creds\nfrom /printobd/obs/ in Parameter Store →\ncompose -p printobd-obs pull && up -d --remove-orphans"]
+  o5["summary: Grafana on 127.0.0.1:3000 (not internet-reachable) —\nreach it with scripts/logs-tunnel.ps1,\ndashboard 'PrintOBD logs'"]
+  o1 --> o1b --> o2 --> o3 --> o4 --> o5
+end
+T7 --> OBS
+
+%% ════════════════════════════════════════════════════════════════════════
+%% SHARED COMPOSITE ACTIONS AND HOST SCRIPTS (reused across workflows above)
+%% ════════════════════════════════════════════════════════════════════════
+subgraph SHARED["shared composite actions (.github/actions/) and\nhost scripts (deploy/remote/), both shipped fresh into every SSM command"]
   SA1["gates — lint/typecheck/test/audit/gitleaks/migration-name"]
   SA2["container-test — throwaway Postgres+Redis, real images, e2e smoke"]
-  SA3["ssm-exec — AWS SSM SendCommand + poll GetCommandInvocation\n(replaces SSH: no open port 22, no key in GitHub)"]
+  SA3["ssm-exec — AWS SSM SendCommand + poll GetCommandInvocation\n(replaces SSH: no open port 22, no key in GitHub).\nHands the script to `bash -s` on stdin rather than\nletting AWS-RunShellScript's default /bin/sh (dash)\nrun it — dash has no `pipefail`"]
+  SA4["render-env.sh — runs ON the host: fetches\n/printobd/<stack>/* from Parameter Store,\nwrites redacted key-only diff, validates against\nenv.validation.ts, writes .env.<stack> (+ .bak)"]
+  SA5["roll.sh — runs ON the host: docker pull →\nrender-env.sh apply → compose pull && up -d\n(shared by _deploy.yml, rollback.yml, apply-env.yml\nso the three can never drift apart)"]
 end
 CI_GATES -. uses .-> SA1
 D_GATES -. uses .-> SA1
@@ -185,3 +258,12 @@ D_BUILD -. uses .-> SA2
 D_DEPLOY -. uses .-> SA3
 ROLL -. uses .-> SA3
 EDGE -. uses .-> SA3
+AENV -. uses .-> SA3
+OBS -. uses .-> SA3
+D_DEPLOY -. ships+runs .-> SA5
+ROLL -. ships+runs .-> SA5
+AE_APPLY_APP -. ships+runs .-> SA5
+SA5 -. calls .-> SA4
+AE_DIFF -. ships+runs .-> SA4
+AE_APPLY_OBS -. ships+runs .-> SA4
+OBS -. ships+runs .-> SA4
