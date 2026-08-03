@@ -1,0 +1,128 @@
+# The observability stack — Loki, Grafana Alloy and Grafana, deployed once and
+# then only when its config changes.
+#
+# Deliberately a separate, manual workflow, for the same reason edge.yml is one:
+# an app deploy must never restart log collection. If it did, the logs of the
+# deploy you are debugging would be the ones that go missing.
+#
+# Grafana ends up listening on 127.0.0.1:3000 on the instance and nowhere else.
+# Reach it with scripts/logs-tunnel.ps1. See docs/observability.md.
+
+name: Deploy observability (Loki + Grafana)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type "obs" to confirm — this restarts log collection
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  REMOTE_DIR: /home/ubuntu/printobd
+
+jobs:
+  observability:
+    name: Roll the observability stack
+    runs-on: ubuntu-latest
+    # The production Environment: this stack can read production logs, so the
+    # same reviewers gate it.
+    environment:
+      name: production
+    steps:
+      - name: Confirm
+        if: inputs.confirm != 'obs'
+        run: |
+          echo '::error title=Confirm::type "obs" to run this workflow'
+          exit 1
+
+      - uses: actions/checkout@v4
+
+      - name: Validate required Environment secrets and variables
+        env:
+          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          missing=()
+          [ -z "$EC2_INSTANCE_ID" ]     && missing+=("vars.EC2_INSTANCE_ID")
+          [ -z "$AWS_REGION" ]          && missing+=("vars.AWS_REGION")
+          [ -z "$AWS_DEPLOY_ROLE_ARN" ] && missing+=("secrets.AWS_DEPLOY_ROLE_ARN")
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error title=Missing Environment configuration::production Environment is missing: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Assume the deploy role
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: gha-obs-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # Every config file travels inside the SSM command, the same way the app
+      # compose file does — the host needs no git access. None of them contains
+      # a secret: Grafana's admin password comes from Parameter Store, read on
+      # the box by render-env.sh.
+      - name: Build the remote script
+        id: script
+        run: |
+          set -euo pipefail
+          b64() { base64 -w0 "$1"; }
+
+          obs_b64=$(b64 docker/docker-compose.obs.yml)
+          loki_b64=$(b64 docker/observability/loki-config.yaml)
+          alloy_b64=$(b64 docker/observability/alloy-config.alloy)
+          ds_b64=$(b64 docker/observability/grafana/provisioning/datasources/loki.yaml)
+          dp_b64=$(b64 docker/observability/grafana/provisioning/dashboards/dashboards.yaml)
+          dash_b64=$(b64 docker/observability/grafana/dashboards/printobd-logs.json)
+          render_b64=$(b64 deploy/remote/render-env.sh)
+          rollobs_b64=$(b64 deploy/remote/roll-obs.sh)
+
+          {
+            echo 'script<<REMOTE_EOF'
+            echo "mkdir -p ${REMOTE_DIR}/observability/grafana/provisioning/datasources"
+            echo "mkdir -p ${REMOTE_DIR}/observability/grafana/provisioning/dashboards"
+            echo "mkdir -p ${REMOTE_DIR}/observability/grafana/dashboards"
+            echo "cd ${REMOTE_DIR}"
+            echo "echo '${obs_b64}'     | base64 -d > docker-compose.obs.yml"
+            echo "echo '${loki_b64}'    | base64 -d > observability/loki-config.yaml"
+            echo "echo '${alloy_b64}'   | base64 -d > observability/alloy-config.alloy"
+            echo "echo '${ds_b64}'      | base64 -d > observability/grafana/provisioning/datasources/loki.yaml"
+            echo "echo '${dp_b64}'      | base64 -d > observability/grafana/provisioning/dashboards/dashboards.yaml"
+            echo "echo '${dash_b64}'    | base64 -d > observability/grafana/dashboards/printobd-logs.json"
+            echo "echo '${render_b64}'  | base64 -d > render-env.sh"
+            echo "echo '${rollobs_b64}' | base64 -d > roll-obs.sh"
+            echo "bash roll-obs.sh"
+            echo 'REMOTE_EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Roll the observability stack
+        uses: ./.github/actions/ssm-exec
+        with:
+          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          comment: deploy observability stack
+          timeout-seconds: "900"
+          script: ${{ steps.script.outputs.script }}
+
+      - name: Summary
+        run: |
+          {
+            echo "### Observability stack rolled"
+            echo ""
+            echo "Loki, Alloy and Grafana are up. Alloy picks up the dev and prod"
+            echo "containers within ~10s and keeps doing so across future deploys."
+            echo ""
+            echo "Grafana listens on \`127.0.0.1:3000\` on the instance and is **not**"
+            echo "reachable from the internet. To open it:"
+            echo ""
+            echo '```'
+            echo "pwsh scripts/logs-tunnel.ps1 -InstanceId ${{ vars.EC2_INSTANCE_ID }} -Region ${{ vars.AWS_REGION }}"
+            echo '```'
+            echo ""
+            echo "then browse to <http://localhost:3000> — dashboard **PrintOBD logs**."
+          } >> "$GITHUB_STEP_SUMMARY"

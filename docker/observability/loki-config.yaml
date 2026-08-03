@@ -1,0 +1,73 @@
+# Single-binary Loki on local disk. There is one small EC2 host and two stacks
+# on it; a microservices deployment or object storage would be all cost and no
+# benefit here.
+#
+# The root volume is 8 GB and already needs `docker image prune` on every roll
+# (deploy/remote/roll.sh). The limits below exist so Loki is never the thing
+# that fills it: 7 days of retention, an enabled compactor to actually delete,
+# and an ingestion cap so a crash-looping worker cannot write the disk full in
+# an afternoon.
+
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9096
+  # Loki's own logs go to the json-file driver, and Alloy then ships them back
+  # into Loki. `warn` keeps that loop quiet.
+  log_level: warn
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: 2024-04-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+limits_config:
+  retention_period: 168h # 7 days
+  ingestion_rate_mb: 4
+  ingestion_burst_size_mb: 8
+  # `stack` × `service` × `container` over three compose projects is a couple of
+  # dozen streams. A cap this far above that only catches a label explosion.
+  max_global_streams_per_user: 5000
+  max_streams_per_user: 5000
+  # A container that has been down and comes back with a backlog of old lines
+  # should not silently rewrite history at the retention boundary.
+  reject_old_samples: true
+  reject_old_samples_max_age: 168h
+  volume_enabled: true
+  allow_structured_metadata: true
+
+compactor:
+  working_directory: /loki/compactor
+  # Without this, retention_period above is decorative — nothing ever deletes.
+  retention_enabled: true
+  delete_request_store: filesystem
+  compaction_interval: 10m
+  retention_delete_delay: 2h
+  retention_delete_worker_count: 50
+
+analytics:
+  reporting_enabled: false
+
+ruler:
+  storage:
+    type: local
+    local:
+      directory: /loki/rules

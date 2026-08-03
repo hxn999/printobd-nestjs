@@ -1,0 +1,65 @@
+// Ship every printobd container's stdout/stderr into Loki, labelled by stack
+// and service so one dashboard serves dev, prod and the edge.
+//
+// Discovery is dynamic: `roll.sh` replaces printo-dev / worker-dev with new
+// containers on every deploy and they are picked up on the next refresh, with
+// no restart of this stack.
+
+discovery.docker "printobd" {
+	host             = "unix:///var/run/docker.sock"
+	refresh_interval = "10s"
+}
+
+discovery.relabel "printobd" {
+	targets = discovery.docker.printobd.targets
+
+	// Only containers belonging to a printobd compose project. Anything else
+	// someone runs by hand on the box stays out of Loki.
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+		regex         = "printobd-.*"
+		action        = "keep"
+	}
+
+	// printobd-dev -> dev, printobd-prod -> prod, printobd-edge -> edge,
+	// printobd-obs -> obs. This is the dashboard's top-level selector.
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+		regex         = "printobd-(.*)"
+		target_label  = "stack"
+		replacement   = "$1"
+	}
+
+	// api / worker / redis / traefik / loki / grafana / alloy.
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		target_label  = "service"
+	}
+
+	// Docker reports container names with a leading slash.
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/?(.*)"
+		target_label  = "container"
+		replacement   = "$1"
+	}
+
+	// No `image` label on purpose. com_docker_compose_image resolves to the
+	// image *ID* (sha256:…), not the `prod-a1b2c3d` tag, so it reads as noise —
+	// and because it changes on every deploy it would mint a whole new Loki
+	// stream each time, for a value nobody can act on. Which build a line came
+	// from is answered by its timestamp against the deploy's run log.
+}
+
+loki.source.docker "printobd" {
+	host             = "unix:///var/run/docker.sock"
+	targets          = discovery.relabel.printobd.output
+	forward_to       = [loki.write.default.receiver]
+	refresh_interval = "10s"
+}
+
+loki.write "default" {
+	endpoint {
+		url = "http://loki:3100/loki/api/v1/push"
+	}
+}

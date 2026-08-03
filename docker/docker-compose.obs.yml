@@ -1,0 +1,106 @@
+# Observability — Loki + Grafana Alloy + Grafana, deployed once by
+# .github/workflows/observability.yml and never touched by an app deploy.
+#
+#   docker compose -p printobd-obs -f docker-compose.obs.yml up -d
+#
+# Alloy discovers every printobd container through the Docker socket, so
+# rolling the dev or prod stack needs no change here: the new containers are
+# picked up within one refresh interval.
+#
+# ── Why nothing is published to the internet ──────────────────────────────────
+# Grafana binds 127.0.0.1 only. It is reached with an SSM port-forwarding
+# session (scripts/logs-tunnel.ps1), which needs an IAM identity, so there is no
+# new public host, no new certificate and no new login page facing the world.
+# Loki and Alloy have no host ports at all.
+
+name: printobd-obs
+
+services:
+  loki:
+    image: grafana/loki:3.3.2
+    container_name: loki
+    restart: unless-stopped
+    command: -config.file=/etc/loki/loki-config.yaml
+    volumes:
+      - ./observability/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - loki_data:/loki
+    networks:
+      - obs
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:3100/ready | grep -q ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  alloy:
+    image: grafana/alloy:v1.5.1
+    container_name: alloy
+    restart: unless-stopped
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./observability/alloy-config.alloy:/etc/alloy/config.alloy:ro
+      # Read-only, the same exposure Traefik already has in
+      # docker-compose.edge.yml. Deliberately NOT the Loki docker log-driver
+      # plugin: that one sits in the container start path and can block a
+      # deploy when Loki is unavailable. Reading the logs API cannot.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+    depends_on:
+      loki:
+        condition: service_healthy
+    networks:
+      - obs
+    logging: *logging
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: grafana
+    restart: unless-stopped
+    # Loopback ONLY. Changing this to "3000:3000" publishes the log UI for
+    # every environment to the internet.
+    ports:
+      - "127.0.0.1:3000:3000"
+    # Holds GF_SECURITY_ADMIN_USER / GF_SECURITY_ADMIN_PASSWORD, rendered from
+    # /printobd/obs/ in Parameter Store by deploy/remote/render-env.sh.
+    env_file:
+      - .env.obs
+    environment:
+      GF_SERVER_HTTP_ADDR: 0.0.0.0
+      # Matches the local port scripts/logs-tunnel.ps1 forwards to.
+      GF_SERVER_ROOT_URL: http://localhost:3000
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      loki:
+        condition: service_healthy
+    networks:
+      - obs
+    logging: *logging
+
+volumes:
+  loki_data:
+  grafana_data:
+  alloy_data:
+
+networks:
+  # Private to this project. The app stacks are never reached over the network
+  # by anything here — Alloy reads their logs through the Docker socket.
+  obs:

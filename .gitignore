@@ -36,7 +36,12 @@ lerna-debug.log*
 !.vscode/extensions.json
 
 # dotenv environment variable files
+# Broad by default, then re-allow the *.example templates: docs/parameter-store.md
+# walks you through pulling the live .env.dev / .env.prod down to your machine to
+# seed Parameter Store, and those must never be committable even for a minute.
 .env
+.env.*
+!.env.*.example
 .env.development.local
 .env.test.local
 .env.production.local

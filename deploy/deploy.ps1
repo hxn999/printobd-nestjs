@@ -11,7 +11,7 @@
     4  Container test throwaway Postgres/Redis, migrate, smoke the real images
     5  Push           non-interactive Docker Hub login + push
     6  Migrate        prisma migrate deploy against the target Neon database
-    7  Sync           scp compose files to EC2 (never .env)
+    7  Sync           scp compose files to EC2, render .env from Parameter Store
     8  Snapshot       record the currently running tag for rollback
     9  Roll           compose pull + up -d for this environment's stack
    10  Verify         poll https://<API_HOST>/health, auto-rollback on failure
@@ -655,24 +655,26 @@ else {
 Write-Stage 'Sync compose files to EC2'
 
 Write-Info 'This is how compose changes reach the server: edit the YAML here, redeploy, done.'
-Write-Info '.env.dev / .env.prod on the host are never read or overwritten.'
+Write-Info 'Env values are NOT sent from here - the host renders them from AWS Parameter Store.'
 
 Invoke-Step -Exe 'ssh' -Arguments ($SshArgs + @("mkdir -p $REMOTE_DIR"))
 Invoke-Step -Exe 'scp' -Arguments ($ScpArgs + @(
     'docker/docker-compose.app.yml',
     'docker/docker-compose.edge.yml',
+    'deploy/remote/render-env.sh',
     "${EC2_USER}@${EC2_HOST}:$REMOTE_DIR/"
   )) -ErrorMessage 'Failed to copy the compose files to the host.'
-Write-Ok "docker-compose.app.yml + docker-compose.edge.yml -> $REMOTE_DIR"
+Write-Ok "docker-compose.app.yml + docker-compose.edge.yml + render-env.sh -> $REMOTE_DIR"
 
-# The stack cannot start without its env file, and a missing one is far clearer
-# reported here than as a container crash-loop two stages later.
+# Same source of truth as the Actions path, so break-glass and normal deploys
+# can never disagree about what the environment contains. The values are read on
+# the host with the instance role - nothing passes through this PC.
 if (-not $DryRun) {
-  $envCheck = Invoke-Capture -Exe 'ssh' -Arguments ($SshArgs + @("test -f $REMOTE_DIR/.env.$Environment && echo present || echo missing"))
-  if ($envCheck -notmatch 'present') {
-    Fail "$REMOTE_DIR/.env.$Environment does not exist on the host. Create it from .env.$Environment.example - see docs/deployment.md."
-  }
-  Write-Ok ".env.$Environment present on the host"
+  Write-Info "Rendering .env.$Environment from /printobd/$Environment/ in Parameter Store"
+  $renderCmd = "cd $REMOTE_DIR && VALIDATE_IMAGE=- bash render-env.sh $Environment apply"
+  Invoke-Step -Exe 'ssh' -Arguments ($SshArgs + @($renderCmd)) `
+    -ErrorMessage "Could not render $REMOTE_DIR/.env.$Environment from Parameter Store. See docs/parameter-store.md."
+  Write-Ok ".env.$Environment rendered on the host"
 }
 
 # ═══════════════════════════════════════════════════════════════════════════

@@ -35,6 +35,12 @@ graph TB
             WORKPROD["worker · worker-prod<br/>BullMQ, mem_limit 1g"]
             REDISPROD[("redis-prod<br/>appendonly, 256mb")]
         end
+
+        subgraph obsstack["compose project: printobd-obs — network 'obs'"]
+            ALLOY["alloy<br/>reads /var/run/docker.sock :ro"]
+            LOKI[("loki<br/>filesystem, 7d retention")]
+            GRAFANA["grafana<br/>binds 127.0.0.1:3000 ONLY"]
+        end
     end
 
     BROWSER --> TRAEFIK
@@ -62,5 +68,17 @@ graph TB
     APIDEV --> AAMARPAY
     APIPROD --> AAMARPAY
 
+    ALLOY -- "docker logs API" --> APIDEV
+    ALLOY -- "docker logs API" --> WORKDEV
+    ALLOY -- "docker logs API" --> APIPROD
+    ALLOY -- "docker logs API" --> WORKPROD
+    ALLOY -- "docker logs API" --> TRAEFIK
+    ALLOY -- "push, labelled stack/service/container" --> LOKI
+    LOKI --> GRAFANA
+    OPS["Operator's laptop"] -- "aws ssm start-session<br/>AWS-StartPortForwardingSession :3000<br/>no public host, no TLS, IAM-gated" --> GRAFANA
+
+    SSM[("AWS Parameter Store<br/>/printobd/{dev,prod,obs}/{KEY}")]
+    SSM -- "render-env.sh, EC2 instance role<br/>→ .env.{stack} on the host" --> ec2
+
     classDef ext fill:#f5f0e8,stroke:#8a7a5c
-    class AAMARPAY,R2,NEONDEV,NEONPROD ext
+    class AAMARPAY,R2,NEONDEV,NEONPROD,SSM ext

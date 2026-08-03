@@ -40,6 +40,12 @@ graph TB
             WORKPROD["worker · worker-prod<br/>BullMQ, mem_limit 1g"]
             REDISPROD[("redis-prod<br/>appendonly, 256mb")]
         end
+
+        subgraph obsstack["compose project: printobd-obs — network 'obs'"]
+            ALLOY["alloy<br/>reads /var/run/docker.sock :ro"]
+            LOKI[("loki<br/>filesystem, 7d retention")]
+            GRAFANA["grafana<br/>binds 127.0.0.1:3000 ONLY"]
+        end
     end
 
     BROWSER --> TRAEFIK
@@ -67,8 +73,20 @@ graph TB
     APIDEV --> AAMARPAY
     APIPROD --> AAMARPAY
 
+    ALLOY -- "docker logs API" --> APIDEV
+    ALLOY -- "docker logs API" --> WORKDEV
+    ALLOY -- "docker logs API" --> APIPROD
+    ALLOY -- "docker logs API" --> WORKPROD
+    ALLOY -- "docker logs API" --> TRAEFIK
+    ALLOY -- "push, labelled stack/service/container" --> LOKI
+    LOKI --> GRAFANA
+    OPS["Operator's laptop"] -- "aws ssm start-session<br/>AWS-StartPortForwardingSession :3000<br/>no public host, no TLS, IAM-gated" --> GRAFANA
+
+    SSM[("AWS Parameter Store<br/>/printobd/{dev,prod,obs}/{KEY}")]
+    SSM -- "render-env.sh, EC2 instance role<br/>→ .env.{stack} on the host" --> ec2
+
     classDef ext fill:#f5f0e8,stroke:#8a7a5c
-    class AAMARPAY,R2,NEONDEV,NEONPROD ext
+    class AAMARPAY,R2,NEONDEV,NEONPROD,SSM ext
 ```
 
 **Isolation model.** `docker/docker-compose.app.yml` is a single parameterized stack
@@ -721,24 +739,71 @@ what the tiered rate card is meant to price.
 ## 11. CI/CD & Deploy Flow
 
 ```mermaid
-flowchart LR
-    DEV["Developer<br/>deploy-dev.bat / deploy-prod.bat"] --> PS["deploy.ps1 -Env dev|prod"]
-    PS --> BUILD["docker build<br/>Dockerfile → printo:{env}-{sha}<br/>Dockerfile.worker → worker:{env}-{sha}"]
-    BUILD --> PUSH["docker push → Docker Hub"]
-    PUSH --> SCP["scp docker/docker-compose.app.yml → EC2"]
-    SCP --> UP["STACK=env IMAGE_TAG=… API_HOST=…<br/>docker compose -p printobd-{env} up -d"]
-    UP --> MIG["prisma migrate deploy"]
-    MIG --> HC{"GET /health<br/>database + redis"}
-    HC -- green --> DONE["Deploy complete"]
-    HC -- red --> RB["Roll back to previous IMAGE_TAG"]
+flowchart TB
+    subgraph gh["GitHub Actions"]
+        TRIG["push to dev<br/>merge to main"] --> GATES["gates<br/>lint · typecheck · test:cov · audit"]
+        GATES --> BUILD["build API + worker<br/>container-test, THEN push<br/>{stack}-{sha} → Docker Hub"]
+        BUILD --> APPROVE{"Environment gate<br/>production = required reviewer"}
+        APPROVE --> MIG["prisma migrate deploy<br/>secrets.DIRECT_URL, unpooled"]
+        MIG --> OIDC["assume AWS_DEPLOY_ROLE_ARN<br/>via OIDC — no SSH key, no stored keys"]
+    end
 
-    NOTE[".env.dev / .env.prod live on the host,<br/>never shipped by the pipeline"] -.-> UP
+    OIDC -- "ssm send-command:<br/>compose.yml + roll.sh + render-env.sh<br/>NO SECRETS" --> ROLL
+
+    subgraph ec2["EC2 host — /home/ubuntu/printobd"]
+        ROLL["roll.sh {stack} {tag}"] --> PULL["docker pull printo:{tag}"]
+        PULL --> RENDER["render-env.sh {stack} apply"]
+        RENDER --> VAL{"validateEnv&#40;&#41;<br/>run inside the NEW image"}
+        VAL -- "fail" --> ABORT["abort · .env untouched<br/>nothing restarted"]
+        VAL -- "ok" --> WRITE[".env.{stack} 0600<br/>previous kept as .env.{stack}.bak"]
+        WRITE --> UP["docker compose -p printobd-{stack}<br/>up -d --remove-orphans"]
+    end
+
+    SSM[("AWS Parameter Store<br/>/printobd/{stack}/{KEY}<br/>SecureString + String")]
+    SSM -- "GetParametersByPath + kms:Decrypt<br/>EC2 INSTANCE role, not the runner" --> RENDER
+
+    UP --> HC{"runner polls<br/>https://{API_HOST}/health<br/>database + redis"}
+    HC -- "green" --> GOOD["record .last-good-{stack}"]
+    HC -- "red" --> LOGS["capture compose logs --tail 200"]
+    LOGS --> RBK["roll.sh {previous tag}"]
+    RBK --> RECHECK{"health again"}
+    RECHECK -- "green" --> REVERTED["rolled back · run fails"]
+    RECHECK -- "red" --> DOWN["DOWN · intervene on the host"]
+
+    subgraph manual["Manual workflows — workflow_dispatch"]
+        AENV["Apply env<br/>diff-only → apply<br/>redacted diff, key names only"]
+        RB2["Rollback<br/>blank tag = .last-good"]
+        EDGE["Deploy edge · Traefik"]
+        OBS["Deploy observability<br/>Loki + Alloy + Grafana"]
+    end
+
+    AENV -. "edit a value in the AWS console,<br/>then run this" .-> SSM
+    AENV -. "FORCE_RECREATE=true" .-> ROLL
+    RB2 -.-> ROLL
+
+    classDef store fill:#f5f0e8,stroke:#8a7a5c
+    classDef bad fill:#f8e3e3,stroke:#b05656
+    class SSM store
+    class ABORT,DOWN,REVERTED bad
 ```
 
-`validateEnv()` runs at boot in **both** the API and the worker, so a malformed
-`.env` on the host kills the container instead of serving traffic that 500s on
-the first payment callback — which is exactly what makes the health-check gate
-above able to trigger an automatic rollback.
+**Nothing secret travels with a deploy.** GitHub holds no SSH key: the runner
+assumes an IAM role via OIDC and sends a shell script through SSM, whose text is
+readable in CloudTrail for 30 days — so it carries only the compose file, the
+scripts and an image tag. Env values are fetched from Parameter Store **by the
+EC2 instance role, on the box**, and never pass through the runner. The Actions
+log shows which keys changed, never their values.
+
+`validateEnv()` runs **twice**: once in `render-env.sh` against the very image
+about to run it, so a bad parameter aborts before anything restarts; and again
+at boot in both the API and the worker, so a malformed `.env` kills the
+container instead of serving traffic that 500s on the first payment callback —
+which is what makes the health-check gate above able to trigger an automatic
+rollback.
+
+`deploy/deploy.ps1` still exists as the break-glass path for when GitHub or SSM
+is unavailable. It renders the env from the same Parameter Store path, so the
+two routes cannot disagree about what the environment contains.
 
 ---
 

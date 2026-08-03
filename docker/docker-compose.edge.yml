@@ -38,6 +38,14 @@ services:
       - ./traefik/acme.json:/letsencrypt/acme.json
     networks:
       - web
+    # Matches the cap the app stack has always had. Without it the access log
+    # grows unbounded on an 8 GB root volume — and it is the one log here that
+    # gets a line per request.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 networks:
   web:

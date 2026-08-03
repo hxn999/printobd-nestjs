@@ -1,0 +1,24 @@
+# Provisioned from the repo so the datasource survives a volume wipe and is
+# never something someone has to remember to click together again.
+apiVersion: 1
+
+datasources:
+  - name: Loki
+    type: loki
+    uid: printobd-loki
+    access: proxy
+    url: http://loki:3100
+    isDefault: true
+    editable: false
+    jsonData:
+      # The log panel in printobd-logs.json is the main view; the default of
+      # 1000 truncates a busy worker's output mid-incident.
+      maxLines: 5000
+      timeout: 60
+      # Turns a `requestId` in a log line into a clickable filter — the same id
+      # AllExceptionsFilter returns to the client (src/common/all-exceptions.filter.ts).
+      derivedFields:
+        - name: requestId
+          matcherRegex: '"?requestId"?[=:]\s*"?([0-9a-fA-F-]{36})'
+          url: '/d/printobd-logs/printobd-logs?var-search=$${__value.raw}'
+          datasourceUid: printobd-loki

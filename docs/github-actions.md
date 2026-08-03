@@ -12,7 +12,7 @@ day-to-day runbook.
 - [2. Branch model and workflows](#2-branch-model-and-workflows)
 - [3. First-time setup: AWS](#3-first-time-setup-aws)
 - [4. First-time setup: the EC2 host](#4-first-time-setup-the-ec2-host)
-- [5. Environment files](#5-environment-files)
+- [5. Environment values](#5-environment-values)
 - [6. First-time setup: GitHub](#6-first-time-setup-github)
 - [7. The first deploy, end to end](#7-the-first-deploy-end-to-end)
 - [8. Everyday operations](#8-everyday-operations)
@@ -74,9 +74,11 @@ either app stack never restarts TLS or re-issues a certificate.
 assumes an IAM role via OIDC and sends a shell script through SSM. SSM command
 text is auditable — and readable — in CloudTrail, so it carries only the compose
 file, the roll script and an image tag. The stack's actual credentials live in
-`/home/ubuntu/printobd/.env.dev` and `.env.prod`, maintained on the host and
-never shipped, and the Docker Hub pull credential is a one-time `docker login`
-in the host's `~/.docker/config.json`.
+AWS Parameter Store and are fetched **by the instance**, not by the runner:
+`render-env.sh` writes `/home/ubuntu/printobd/.env.<stack>` on the box using the
+EC2 instance role, so no value is ever in a workflow log or an SSM payload. The
+Docker Hub pull credential is a one-time `docker login` in the host's
+`~/.docker/config.json`.
 
 ---
 
@@ -323,25 +325,42 @@ docker login -u hxn101          # paste the read-only token as the password
 This writes `~/.docker/config.json` and persists across reboots. It is why no
 registry credential is ever sent through SSM.
 
-### 4.5 The environment files
+### 4.5 The environment values
 
-Create `~/printobd/.env.dev` and `~/printobd/.env.prod` from the templates in
-the repo — this is the subject of the next section, and the single most common
-reason a first deploy fails.
+Seed AWS Parameter Store under `/printobd/dev/` and `/printobd/prod/` — this is
+the subject of the next section, and the single most common reason a first
+deploy fails. The instance role also needs read access to it; see
+[docs/parameter-store.md](parameter-store.md#1-iam).
 
 ---
 
-## 5. Environment files
+## 5. Environment values
 
-`.env.dev` and `.env.prod` live **only** on the host, at
-`/home/ubuntu/printobd/.env.<stack>`. The pipeline never reads, writes or
-overwrites them. Both the API and the worker validate every key at boot through
+**Source of truth: AWS Parameter Store**, one parameter per key at
+`/printobd/<stack>/<KEY>`. `deploy/remote/render-env.sh` renders
+`/home/ubuntu/printobd/.env.<stack>` from it on every roll, reading the values
+with the **EC2 instance role** — so no value ever passes through GitHub Actions
+or an SSM command payload, which are readable in CloudTrail for 30 days.
+
+Nobody edits a file on the host. To change a value: edit the parameter in the
+AWS console, then run the **Apply env** workflow (`diff-only` first, then
+`apply`). The full operational guide is [docs/parameter-store.md](parameter-store.md).
+
+Both the API and the worker validate every key at boot through
 `src/config/env.validation.ts` and **exit** if one is wrong — which is by
-design: a bad env file becomes a failed health check and an automatic rollback,
-not a half-working environment.
+design: a bad env becomes a failed health check and an automatic rollback, not a
+half-working environment. `render-env.sh` runs that same validator against the
+new values *before* replacing anything, so a bad parameter usually fails the
+workflow instead.
 
-Copy the templates from the repo (`.env.dev.example`, `.env.prod.example`) and
-fill them in. The tables below are the authoritative list.
+`.env.dev.example` / `.env.prod.example` in the repo are the annotated key list.
+Fill a copy in and seed Parameter Store from it:
+
+```powershell
+./scripts/seed-parameters.ps1 -Stack dev -EnvFile .\.env.dev -Region <region>
+```
+
+The tables below are the authoritative list of keys.
 
 ### 5.1 Required in every environment
 
@@ -507,8 +526,9 @@ In order. Each step assumes the previous one succeeded.
 2. **Deploy the edge.** Actions → *Deploy edge (Traefik)* → Run workflow → type
    `edge`. Approve it (it uses the `production` Environment). This creates the
    `web` network, the ACME store and starts Traefik.
-3. **Write `.env.dev` on the host** (section 5). Do not skip a key — the
-   container will tell you which one, but only after a failed deploy.
+3. **Seed `/printobd/dev/` in Parameter Store** (section 5) and give the instance
+   role read access to it. Do not skip a key — the pre-flight validator will tell
+   you which one.
 4. **Push to `dev`.** The run appears immediately. Expect ~10–20 minutes for the
    first one: the worker image's LibreOffice layer is ~1 GB and nothing is cached
    yet. Subsequent runs are far quicker.
@@ -517,15 +537,20 @@ In order. Each step assumes the previous one succeeded.
    curl -s https://dev-api.printobd.com/health | jq
    # {"status":"ok","info":{"database":{"status":"up"},"redis":{"status":"up"}}, ...}
    ```
-6. **Prove the safety net works** before you trust it with prod. Push a commit to
-   `dev` that breaks a value in `.env.dev` (or point `REDIS_PASSWORD` at the wrong
-   value), and watch the run: health fails, logs are dumped, the previous tag is
-   restored, the site stays up, the run goes red. Then undo it.
+6. **Prove the safety net works** before you trust it with prod. Set
+   `/printobd/dev/JWT_SECRET` to something under 32 characters and run *Apply env*
+   in `diff-only`: the pre-flight validator fails, nothing is written and nothing
+   restarts. Then set `/printobd/dev/DATABASE_URL` to a dead host and run `apply`:
+   health fails, the previous env is restored, the site stays up, the run goes
+   red. Undo both.
 7. **Exercise `rollback.yml`** on `dev` with the tag field blank; confirm it
    reads `.last-good-dev` and restores it.
-8. **Now do production.** Write `.env.prod` on the host, open a PR from `dev` to
-   `main`, merge it, and watch the run stop at *Review pending deployments*.
-   Approve. Verify `https://api.printobd.com/health`.
+8. **Now do production.** Seed `/printobd/prod/`, open a PR from `dev` to `main`,
+   merge it, and watch the run stop at *Review pending deployments*. Approve.
+   Verify `https://api.printobd.com/health`.
+9. **Turn on the logs.** Actions → *Deploy observability (Loki + Grafana)* → type
+   `obs`. Then `./scripts/logs-tunnel.ps1` and browse to
+   <http://localhost:3000>. See [docs/observability.md](observability.md).
 
 ---
 

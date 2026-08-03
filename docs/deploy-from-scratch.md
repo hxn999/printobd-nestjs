@@ -61,13 +61,25 @@ docker login -u <dockerhub-user>   # read-only token
 
 Security group: 80 + 443 open to `0.0.0.0/0`, 22 restricted to your IP only.
 
-## 4. Environment files on the host
+## 4. Environment values in Parameter Store
 
-Copy `.env.dev.example` / `.env.prod.example` from the repo to
-`~/printobd/.env.dev` and `~/printobd/.env.prod`, fill in every key, `chmod 600`.
-**Never** committed, **never** shipped by the pipeline. Both containers
-validate every key at boot (`src/config/env.validation.ts`) and refuse to
-start if one's wrong.
+Fill in a local copy of `.env.dev.example` / `.env.prod.example`, then push each
+key to AWS Parameter Store under `/printobd/<stack>/<KEY>`:
+
+```powershell
+./scripts/seed-parameters.ps1 -Stack dev  -EnvFile .\.env.dev  -Region $REGION
+./scripts/seed-parameters.ps1 -Stack prod -EnvFile .\.env.prod -Region $REGION
+```
+
+Give the **EC2 instance role** `ssm:GetParametersByPath` + `ssm:GetParameters` on
+`arn:aws:ssm:$REGION:$ACCOUNT:parameter/printobd/*` and `kms:Decrypt` on
+`alias/aws/ssm` — the host renders `~/printobd/.env.<stack>` from this on every
+deploy. Nothing is placed on the box by hand and no value passes through GitHub.
+Full detail: [parameter-store.md](parameter-store.md).
+
+Both containers validate every key at boot (`src/config/env.validation.ts`) and
+refuse to start if one's wrong; the render script runs the same validator before
+it replaces anything.
 
 Things that must differ between dev and prod: `JWT_SECRET`, `CSRF_SECRET`,
 `R2_BUCKET`, the Neon project, `AAMARPAY_*` (sandbox vs live),
@@ -110,15 +122,18 @@ aws ssm send-command --instance-ids "$INSTANCE_ID" \
 ```
 
 1. Actions → **Deploy edge (Traefik)** → run, type `edge`, approve → creates `web` network + starts Traefik
-2. Confirm `.env.dev` is on the host (step 4)
+2. Confirm `/printobd/dev/` is seeded (step 4) — Actions → **Apply env**, stack `dev`, mode `diff-only`
 3. Push to `dev` → watch the run (~10–20 min first time, image layers uncached)
 4. `curl -s https://dev-api.printobd.com/health | jq` → expect `{"status":"ok",...}`
-5. Write `.env.prod` on the host, PR `dev` → `main`, merge, approve the production deployment
+5. Seed `/printobd/prod/`, PR `dev` → `main`, merge, approve the production deployment
 6. `curl -s https://api.printobd.com/health | jq`
+7. Actions → **Deploy observability (Loki + Grafana)** → type `obs` → then `./scripts/logs-tunnel.ps1`
 
 ## Everyday use after this
 
 - Normal change: branch off `dev` → PR → merge → dev auto-deploys → PR `dev`→`main` → merge → approve prod
+- Env change: edit the parameter in the AWS console → Actions → **Apply env** (`diff-only`, then `apply`)
+- Logs: `./scripts/logs-tunnel.ps1` → <http://localhost:3000>
 - Rollback: Actions → **Rollback**, pick stack, leave tag blank to restore last known-good
 - Break-glass (GitHub/SSM down): `npm run deploy:dev` / `npm run deploy:prod` from your PC — needs `deploy/deploy.config.ps1` (copy from `.example`) and SSH access on port 22
 

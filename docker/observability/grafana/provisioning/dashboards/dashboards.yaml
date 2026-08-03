@@ -1,0 +1,17 @@
+# Dashboards are files in this repo, mounted read-only at
+# /var/lib/grafana/dashboards. Editing one in the UI is deliberately not
+# persisted: change the JSON here and re-run the observability workflow, so what
+# is on the box is always what is in git.
+apiVersion: 1
+
+providers:
+  - name: printobd
+    orgId: 1
+    folder: PrintOBD
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

@@ -1,0 +1,254 @@
+# Apply environment configuration from AWS Parameter Store.
+#
+# Edit a value in the AWS console under /printobd/<stack>/<KEY>, then run this.
+# Nothing else on the box needs to be touched, and no value ever passes through
+# GitHub: the runner only tells the instance to re-read its own parameters.
+# See docs/parameter-store.md.
+#
+# Run it in `diff-only` first. That renders the file, prints which KEYS would
+# change (never their values) and validates the result against
+# src/config/env.validation.ts — without replacing anything or restarting a
+# container. Then run `apply`.
+
+name: Apply env
+
+on:
+  workflow_dispatch:
+    inputs:
+      stack:
+        description: Which stack's env to apply
+        required: true
+        type: choice
+        options: [dev, prod, obs]
+      mode:
+        description: "diff-only = show what would change and validate it; apply = write it and restart"
+        required: true
+        default: diff-only
+        type: choice
+        options: [diff-only, apply]
+      reason:
+        description: Why (goes into the run summary and the SSM audit trail)
+        required: true
+        type: string
+
+concurrency:
+  # Shares the deploy lock: an env change and a deploy must never race for the
+  # same compose project.
+  group: deploy-${{ inputs.stack }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  REMOTE_DIR: /home/ubuntu/printobd
+
+jobs:
+  apply-env:
+    name: ${{ inputs.mode }} ${{ inputs.stack }} env
+    runs-on: ubuntu-latest
+    # Changing production configuration is a production change, so it goes
+    # through the same reviewer gate as deploying to it. `obs` reads prod logs,
+    # so it is gated too.
+    environment:
+      name: ${{ inputs.stack == 'dev' && 'dev' || 'production' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate required Environment secrets and variables
+        env:
+          API_HOST: ${{ vars.API_HOST }}
+          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          DOCKERHUB_USER: ${{ vars.DOCKERHUB_USER }}
+          AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          missing=()
+          [ -z "$EC2_INSTANCE_ID" ]     && missing+=("vars.EC2_INSTANCE_ID")
+          [ -z "$AWS_REGION" ]          && missing+=("vars.AWS_REGION")
+          [ -z "$AWS_DEPLOY_ROLE_ARN" ] && missing+=("secrets.AWS_DEPLOY_ROLE_ARN")
+          if [ '${{ inputs.stack }}' != 'obs' ]; then
+            [ -z "$API_HOST" ]       && missing+=("vars.API_HOST")
+            [ -z "$DOCKERHUB_USER" ] && missing+=("vars.DOCKERHUB_USER")
+          fi
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error title=Missing Environment configuration::this Environment is missing: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Assume the deploy role
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: gha-env-${{ inputs.stack }}-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # Shipped from this branch rather than assumed to be on the host, so this
+      # workflow works on a freshly rebuilt instance and before the first deploy.
+      - name: Build the script-upload payload
+        id: upload
+        run: |
+          set -euo pipefail
+          render_b64=$(base64 -w0 deploy/remote/render-env.sh)
+          roll_b64=$(base64 -w0 deploy/remote/roll.sh)
+          compose_b64=$(base64 -w0 docker/docker-compose.app.yml)
+          obs_b64=$(base64 -w0 docker/docker-compose.obs.yml)
+          {
+            echo 'script<<REMOTE_EOF'
+            echo "mkdir -p ${REMOTE_DIR}"
+            echo "cd ${REMOTE_DIR}"
+            echo "echo '${render_b64}' | base64 -d > render-env.sh"
+            echo "echo '${roll_b64}' | base64 -d > roll.sh"
+            echo "echo '${compose_b64}' | base64 -d > docker-compose.app.yml"
+            echo "echo '${obs_b64}' | base64 -d > docker-compose.obs.yml"
+            echo "echo uploaded"
+            echo 'REMOTE_EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Upload the host scripts
+        uses: ./.github/actions/ssm-exec
+        with:
+          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          comment: upload env scripts
+          timeout-seconds: "120"
+          script: ${{ steps.upload.outputs.script }}
+
+      # ── diff-only ───────────────────────────────────────────────────────────
+      # Renders, diffs and validates. Leaves .env.<stack> and every container
+      # exactly as they were.
+      - name: Render and diff
+        if: inputs.mode == 'diff-only'
+        uses: ./.github/actions/ssm-exec
+        with:
+          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          comment: env diff ${{ inputs.stack }}
+          timeout-seconds: "600"
+          script: |
+            cd ${{ env.REMOTE_DIR }}
+            # '-' skips the validator: the obs stack has no NestJS image to run
+            # it in. Empty means "auto-detect from the running api container".
+            export VALIDATE_IMAGE='${{ inputs.stack == 'obs' && '-' || '' }}'
+            bash render-env.sh '${{ inputs.stack }}' diff-only
+
+      # ── apply ───────────────────────────────────────────────────────────────
+      - name: Read the tag currently serving
+        if: inputs.mode == 'apply' && inputs.stack != 'obs'
+        id: current
+        uses: ./.github/actions/ssm-exec
+        with:
+          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          comment: read last-good ${{ inputs.stack }}
+          timeout-seconds: "60"
+          script: cat ${{ env.REMOTE_DIR }}/.last-good-${{ inputs.stack }} 2>/dev/null || true
+
+      - name: Resolve the tag
+        if: inputs.mode == 'apply' && inputs.stack != 'obs'
+        id: tag
+        env:
+          LAST_GOOD: ${{ steps.current.outputs.stdout }}
+        run: |
+          set -euo pipefail
+          tag="$(echo "$LAST_GOOD" | tr -d '[:space:]')"
+          if [ -z "$tag" ]; then
+            echo "::error title=No tag::there is no .last-good-${{ inputs.stack }} on the host - deploy the stack once before changing its env"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      # roll.sh calls render-env.sh itself, so one call renders the env, runs
+      # the validator against the image that is about to run it, and recreates
+      # the stack. FORCE_RECREATE because an env_file change alone does not
+      # always make compose replace a container — and REDIS_PASSWORD only
+      # reaches redis through a fresh one (.env.prod.example, "changing it
+      # requires recreating the redis container").
+      - name: Apply and recreate the app stack
+        if: inputs.mode == 'apply' && inputs.stack != 'obs'
+        id: apply
+        uses: ./.github/actions/ssm-exec
+        with:
+          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          comment: apply env ${{ inputs.stack }}
+          timeout-seconds: "900"
+          script: |
+            cd ${{ env.REMOTE_DIR }}
+            FORCE_RECREATE=true bash roll.sh '${{ inputs.stack }}' \
+              '${{ steps.tag.outputs.tag }}' '${{ vars.API_HOST }}' '${{ vars.DOCKERHUB_USER }}'
+
+      - name: Apply and recreate the observability stack
+        if: inputs.mode == 'apply' && inputs.stack == 'obs'
+        uses: ./.github/actions/ssm-exec
+        with:
+          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          comment: apply env obs
+          timeout-seconds: "600"
+          script: |
+            cd ${{ env.REMOTE_DIR }}
+            VALIDATE_IMAGE=- bash render-env.sh obs apply
+            docker compose -p printobd-obs -f docker-compose.obs.yml up -d --force-recreate
+            docker compose -p printobd-obs -f docker-compose.obs.yml ps
+
+      - name: Health check
+        if: inputs.mode == 'apply' && inputs.stack != 'obs'
+        id: health
+        continue-on-error: true
+        run: bash .github/scripts/wait-health-url.sh "https://${{ vars.API_HOST }}/health" 180
+
+      # ── The env changed and the stack did not come back ─────────────────────
+      # render-env.sh keeps the previous file as .env.<stack>.bak precisely for
+      # this. Restoring it and recreating is the whole undo: no image changed.
+      - name: Restore the previous env
+        if: inputs.mode == 'apply' && inputs.stack != 'obs' && steps.health.outcome == 'failure'
+        uses: ./.github/actions/ssm-exec
+        with:
+          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          comment: restore env ${{ inputs.stack }}
+          timeout-seconds: "600"
+          fail-on-error: "false"
+          script: |
+            cd ${{ env.REMOTE_DIR }}
+            if [ ! -f .env.${{ inputs.stack }}.bak ]; then
+              echo "FATAL: no .env.${{ inputs.stack }}.bak to restore" >&2
+              exit 1
+            fi
+            cp -p .env.${{ inputs.stack }}.bak .env.${{ inputs.stack }}
+            STACK='${{ inputs.stack }}' IMAGE_TAG='${{ steps.tag.outputs.tag }}' \
+              API_HOST='${{ vars.API_HOST }}' DOCKERHUB_USER='${{ vars.DOCKERHUB_USER }}' \
+              docker compose -p printobd-${{ inputs.stack }} -f docker-compose.app.yml \
+              up -d --force-recreate
+            docker compose -p printobd-${{ inputs.stack }} -f docker-compose.app.yml logs --tail 100
+
+      - name: Verify the restore
+        if: inputs.mode == 'apply' && inputs.stack != 'obs' && steps.health.outcome == 'failure'
+        run: |
+          set -euo pipefail
+          if ! bash .github/scripts/wait-health-url.sh "https://${{ vars.API_HOST }}/health" 180; then
+            echo "::error title=DOWN::restoring the previous env ALSO failed its health check. ${{ inputs.stack }} is down - intervene on the host now."
+            exit 1
+          fi
+          {
+            echo "### Env change reverted"
+            echo ""
+            echo "\`.env.${{ inputs.stack }}\` was restored from the backup and the stack is serving again."
+            echo ""
+            echo "> The parameters under \`/printobd/${{ inputs.stack }}/\` are **still changed** — fix them in the console before re-running."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error title=Env apply failed::rolled ${{ inputs.stack }} back to the previous env"
+          exit 1
+
+      - name: Summary
+        if: steps.health.outcome != 'failure'
+        run: |
+          {
+            echo "### \`${{ inputs.mode }}\` on **${{ inputs.stack }}**"
+            echo ""
+            echo "**Reason:** ${{ inputs.reason }}"
+            echo ""
+            if [ '${{ inputs.mode }}' = 'diff-only' ]; then
+              echo "Nothing was written and nothing was restarted. Re-run with \`apply\` to commit it."
+            else
+              echo "\`.env.${{ inputs.stack }}\` was rendered from \`/printobd/${{ inputs.stack }}/\` and the stack recreated."
+            fi
+            echo ""
+            echo "> Which keys changed is in the step log above. Values are never printed."
+          } >> "$GITHUB_STEP_SUMMARY"

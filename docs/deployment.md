@@ -107,15 +107,20 @@ docker network create web
 touch traefik/acme.json && chmod 600 traefik/acme.json
 ```
 
-Create the two env files from the templates in this repo (`.env.dev.example`,
-`.env.prod.example`). **They are never shipped by the pipeline** — this is deliberate,
-so a mistake on your PC cannot overwrite production secrets:
+Env values live in **AWS Parameter Store**, not in a file you place on the host.
+Fill in a local copy of the templates in this repo (`.env.dev.example`,
+`.env.prod.example`) and seed them:
 
-```bash
-nano /home/ubuntu/printobd/.env.prod
-nano /home/ubuntu/printobd/.env.dev
-chmod 600 /home/ubuntu/printobd/.env.*
+```powershell
+./scripts/seed-parameters.ps1 -Stack prod -EnvFile .\.env.prod -Region <region>
+./scripts/seed-parameters.ps1 -Stack dev  -EnvFile .\.env.dev  -Region <region>
 ```
+
+`deploy/remote/render-env.sh` then writes `/home/ubuntu/printobd/.env.<stack>` on
+the box on every roll, reading the values with the **instance** role — so nothing
+secret is ever shipped by the pipeline or visible in a workflow log. To change a
+value afterwards, edit it in the AWS console and run the **Apply env** workflow.
+See [parameter-store.md](parameter-store.md).
 
 Every key in the templates is **required**. The API and worker both run
 `src/config/env.validation.ts` at boot and exit if one is missing — which is what turns

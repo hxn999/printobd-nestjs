@@ -1,0 +1,159 @@
+{
+  "uid": "printobd-logs",
+  "title": "PrintOBD logs",
+  "description": "api / worker / redis / traefik logs for every stack. Pick a stack, narrow to a service, and paste a requestId into Search to find the stack trace behind an error a user reported.",
+  "tags": ["printobd", "logs"],
+  "timezone": "browser",
+  "editable": false,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "stack",
+        "label": "Stack",
+        "type": "query",
+        "datasource": { "type": "loki", "uid": "printobd-loki" },
+        "query": "label_values(stack)",
+        "refresh": 1,
+        "includeAll": false,
+        "multi": false,
+        "current": {}
+      },
+      {
+        "name": "service",
+        "label": "Service",
+        "type": "query",
+        "datasource": { "type": "loki", "uid": "printobd-loki" },
+        "query": "label_values({stack=\"$stack\"}, service)",
+        "refresh": 2,
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "current": {}
+      },
+      {
+        "name": "search",
+        "label": "Search",
+        "description": "Plain substring filter. A requestId from a 500 response goes straight in here.",
+        "type": "textbox",
+        "query": "",
+        "current": { "text": "", "value": "" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Lines per service — $stack",
+      "description": "A worker that has stopped consuming jobs shows up here as a flat line long before anyone notices a stuck order.",
+      "datasource": { "type": "loki", "uid": "printobd-loki" },
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "logs",
+          "custom": { "drawStyle": "line", "fillOpacity": 10, "lineWidth": 1 }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "printobd-loki" },
+          "expr": "sum by (service) (count_over_time({stack=\"$stack\", service=~\"$service\"} |= \"$search\" [$__auto]))",
+          "legendFormat": "{{service}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Errors per service — $stack",
+      "description": "Matches ERROR/FATAL/exception case-insensitively. NestJS's Logger and AllExceptionsFilter both write ERROR, so a spike here is real.",
+      "datasource": { "type": "loki", "uid": "printobd-loki" },
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "logs",
+          "color": { "mode": "palette-classic" },
+          "custom": { "drawStyle": "bars", "fillOpacity": 60, "lineWidth": 0 }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "printobd-loki" },
+          "expr": "sum by (service) (count_over_time({stack=\"$stack\", service=~\"$service\"} |= \"$search\" |~ \"(?i)(error|fatal|exception)\" [$__auto]))",
+          "legendFormat": "{{service}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "logs",
+      "title": "Logs — $stack / $service",
+      "description": "Newest first. Expand a line to see its labels; Loki also tags each one with a detected_level you can filter on.",
+      "datasource": { "type": "loki", "uid": "printobd-loki" },
+      "gridPos": { "h": 17, "w": 24, "x": 0, "y": 7 },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "printobd-loki" },
+          "expr": "{stack=\"$stack\", service=~\"$service\"} |= \"$search\"",
+          "maxLines": 5000
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "logs",
+      "title": "Errors only — $stack",
+      "description": "Every service in the stack, filtered to error-shaped lines. Ignores the Service selector on purpose: an api error is often explained by a worker error.",
+      "datasource": { "type": "loki", "uid": "printobd-loki" },
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 24 },
+      "options": {
+        "showTime": true,
+        "showLabels": true,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "printobd-loki" },
+          "expr": "{stack=\"$stack\"} |~ \"(?i)(error|fatal|exception|unhandled)\" |= \"$search\"",
+          "maxLines": 2000
+        }
+      ]
+    }
+  ]
+}
