@@ -12,19 +12,47 @@
 #                   is restarted. Blank = auto-detect from the running api
 #                   container; "-" = skip validation (used for the obs stack,
 #                   which has no NestJS image).
+#   DEBUG           1 = also turn on `set -x`. Off by default only because the
+#                   trace is noisy, not because it is unsafe: no parameter value
+#                   is ever held in a shell variable here (they go
+#                   file -> python -> file), so xtrace cannot expand one.
 #
 # ── Why the fetch happens HERE and not on the GitHub runner ───────────────────
 # SSM command parameters and their output are readable in the console, the CLI
 # history and CloudTrail for 30 days (see .github/actions/ssm-exec/action.yml).
 # So the runner is only ever allowed to say "render your env"; the values are
 # read by the *instance role*, decrypted on the box, and written to a 0600 file.
-# Nothing this script prints contains a parameter value — the diff is key names
-# only, deliberately.
+#
+# ── The one rule for everything this script prints ────────────────────────────
+# It is deliberately LOUD, because it runs somewhere nobody can attach a shell
+# to mid-failure and every diagnosis so far has been an inference from too
+# little output. Key names, byte counts, versions, timestamps, IAM identities
+# and file modes are all fair game and all get printed.
+#
+# A parameter VALUE is never printed. Not truncated, not partially masked, not
+# "just this once for debugging". If you add a diagnostic here, it prints
+# something ABOUT a value - its length, its type - and never the value itself.
 #
 # Parameters are one-per-key under /printobd/<stack>/<KEY>, so each key has its
 # own version history in the console and can be rolled back individually.
 
-set -euo pipefail
+set -Eeuo pipefail
+
+[ "${DEBUG:-0}" = "1" ] && set -x
+
+# ── Logging ───────────────────────────────────────────────────────────────────
+# Timestamps because SSM interleaves stdout and stderr in the console with no
+# ordering guarantee, and "which of these two happened first" has mattered.
+_ts() { date -u '+%H:%M:%S'; }
+log()     { echo "[$(_ts)] $*"; }
+warn()    { echo "[$(_ts)] WARN  $*" >&2; }
+section() { echo; echo "[$(_ts)] ═══ $* ═══"; }
+die()     { echo "[$(_ts)] FATAL $*" >&2; exit 1; }
+
+# Where did it blow up, and on what. With `set -e` and no ERR trap, a failing
+# command anywhere in here exits silently with a bare status code, which is how
+# earlier rounds of this bug produced a Python traceback and no context.
+trap 'rc=$?; echo "[$(_ts)] FATAL line ${LINENO}: \`${BASH_COMMAND}\` exited ${rc}" >&2' ERR
 
 # The awscli v2 static install location, called by absolute path throughout.
 # Nothing here resolves `aws` through PATH - see the install block below.
@@ -35,18 +63,12 @@ MODE="${2:-apply}"
 
 case "$STACK" in
   dev | prod | obs) ;;
-  *)
-    echo "FATAL: unknown stack '${STACK}' (expected dev, prod or obs)" >&2
-    exit 1
-    ;;
+  *) die "unknown stack '${STACK}' (expected dev, prod or obs)" ;;
 esac
 
 case "$MODE" in
   diff-only | apply) ;;
-  *)
-    echo "FATAL: unknown mode '${MODE}' (expected diff-only or apply)" >&2
-    exit 1
-    ;;
+  *) die "unknown mode '${MODE}' (expected diff-only or apply)" ;;
 esac
 
 REMOTE_DIR="${REMOTE_DIR:-/home/ubuntu/printobd}"
@@ -62,6 +84,25 @@ mkdir -p "$REMOTE_DIR"
 
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
+
+# ── Where am I, and as whom ───────────────────────────────────────────────────
+# All of this was guessed at during the snap diagnosis. Print it instead.
+section "context"
+log "script     render-env.sh ${STACK} ${MODE}"
+log "host       $(hostname 2>/dev/null || echo '?')  $(uname -srm 2>/dev/null || echo '?')"
+log "user       $(id -un 2>/dev/null || echo '?') ($(id -u 2>/dev/null || echo '?'))  home=${HOME:-<unset>}"
+log "shell      ${BASH_VERSION:-<not bash>}  pid=$$  ppid=${PPID}"
+log "cwd        $(pwd)"
+log "workdir    ${WORK_DIR}"
+log "remote_dir ${REMOTE_DIR}"
+log "env_file   ${ENV_FILE}"
+log "PATH       ${PATH}"
+# The mount namespace ID is THE number that distinguishes an SSM-agent process
+# tree from an SSH session, which is the entire snap failure mode.
+log "mount ns   $(readlink /proc/self/ns/mnt 2>/dev/null || echo '?')"
+log "python3    $(command -v python3 2>/dev/null || echo '<missing>') $(python3 -V 2>&1 || true)"
+log "docker     $(docker --version 2>&1 | head -1 || echo '<missing>')"
+log "disk       $(df -Ph "$REMOTE_DIR" 2>/dev/null | awk 'NR==2 {print $4" free of "$2}' || echo '?')"
 
 # ── The AWS CLI is not on a stock Ubuntu AMI ──────────────────────────────────
 # Installed here rather than in the workflow so a rebuilt host self-heals on the
@@ -90,65 +131,134 @@ trap 'rm -rf "$WORK_DIR"' EXIT
 #
 # So do not probe for "some working aws" at all. Test for THE binary we want,
 # by path, and call it by path everywhere below. PATH never enters into it.
+section "aws cli"
+log "candidates on this host:"
+for candidate in /usr/local/bin/aws /usr/bin/aws /snap/bin/aws; do
+  if [ -e "$candidate" ]; then
+    log "  $(ls -ld "$candidate" 2>&1)"
+  else
+    log "  ${candidate} - absent"
+  fi
+done
+log "PATH would resolve 'aws' to: $(command -v aws 2>/dev/null || echo '<nothing>')"
+
 if [ ! -x "$AWS_BIN" ]; then
-  echo "no ${AWS_BIN} - installing awscliv2"
+  log "no ${AWS_BIN} - installing awscliv2"
   apt-get update -qq
   apt-get install -y -qq unzip curl
   curl -sSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "${WORK_DIR}/awscliv2.zip"
+  log "downloaded $(wc -c <"${WORK_DIR}/awscliv2.zip" | tr -d ' ') bytes of awscliv2.zip"
   unzip -q "${WORK_DIR}/awscliv2.zip" -d "$WORK_DIR"
   "${WORK_DIR}/aws/install" --update
-  [ -x "$AWS_BIN" ] || { echo "FATAL: aws CLI install did not produce ${AWS_BIN}" >&2; exit 1; }
+  [ -x "$AWS_BIN" ] || die "aws CLI install did not produce ${AWS_BIN}"
+  log "installed"
 fi
-echo "using ${AWS_BIN} ($("$AWS_BIN" --version 2>&1))"
+log "using      ${AWS_BIN}"
+log "version    $("$AWS_BIN" --version 2>&1)"
 
 # The CLI cannot always infer the region from the instance profile alone, and a
 # missing region fails with an opaque "You must specify a region".
 if [ -z "${AWS_DEFAULT_REGION:-}" ]; then
+  log "AWS_DEFAULT_REGION unset - asking IMDSv2"
   imds_token="$(curl -sS -m 5 -X PUT "http://169.254.169.254/latest/api/token" \
     -H "X-aws-ec2-metadata-token-ttl-seconds: 60" || true)"
+  [ -n "$imds_token" ] || warn "IMDSv2 token request returned nothing (hop limit? IMDS disabled?)"
   AWS_DEFAULT_REGION="$(curl -sS -m 5 -H "X-aws-ec2-metadata-token: ${imds_token}" \
     "http://169.254.169.254/latest/meta-data/placement/region" || true)"
   export AWS_DEFAULT_REGION
+  log "region from IMDS: ${AWS_DEFAULT_REGION:-<none>}"
+else
+  log "region from environment: ${AWS_DEFAULT_REGION}"
 fi
-[ -n "${AWS_DEFAULT_REGION:-}" ] || { echo "FATAL: could not determine the AWS region" >&2; exit 1; }
+[ -n "${AWS_DEFAULT_REGION:-}" ] || die "could not determine the AWS region"
+
+# Which role is doing the reading. When this fails on permissions, this line is
+# the one you need in order to fix the policy - without it "AccessDenied" does
+# not say WHO was denied.
+section "identity"
+if caller_id="$("$AWS_BIN" sts get-caller-identity --output json 2>"${WORK_DIR}/sts.err")"; then
+  log "$(printf '%s' "$caller_id" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("arn     %s" % d.get("Arn","?"))')"
+  log "$(printf '%s' "$caller_id" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("account %s" % d.get("Account","?"))')"
+else
+  warn "sts get-caller-identity failed - the instance profile may be missing entirely"
+  cat "${WORK_DIR}/sts.err" >&2 || true
+fi
 
 # ── Fetch ─────────────────────────────────────────────────────────────────────
-echo "reading ${PARAM_PREFIX}/ from Parameter Store (${AWS_DEFAULT_REGION})"
-if ! "$AWS_BIN" ssm get-parameters-by-path \
+section "fetch ${PARAM_PREFIX}/"
+log "region ${AWS_DEFAULT_REGION}, recursive, with-decryption"
+fetch_rc=0
+"$AWS_BIN" ssm get-parameters-by-path \
   --path "${PARAM_PREFIX}/" \
   --recursive \
   --with-decryption \
-  --output json >"${WORK_DIR}/params.json" 2>"${WORK_DIR}/aws.err"; then
-  echo "FATAL: could not read ${PARAM_PREFIX}/ - does the instance role have" >&2
-  echo "       ssm:GetParametersByPath and kms:Decrypt? See docs/parameter-store.md." >&2
-  cat "${WORK_DIR}/aws.err" >&2
-  exit 1
-fi
+  --output json >"${WORK_DIR}/params.json" 2>"${WORK_DIR}/aws.err" || fetch_rc=$?
 
-# The exit code alone has proven not to be enough here twice, and every time we
-# have been left guessing what was actually in params.json. So say so, always.
-# Byte count only - the file holds decrypted secrets and this goes to the
-# Actions log, so its CONTENT must never be echoed.
-echo "fetched $(wc -c <"${WORK_DIR}/params.json" | tr -d ' ') bytes of JSON"
+log "exit code  ${fetch_rc}"
+log "stdout     $(wc -c <"${WORK_DIR}/params.json" | tr -d ' ') bytes"
+log "stderr     $(wc -c <"${WORK_DIR}/aws.err" | tr -d ' ') bytes"
 if [ -s "${WORK_DIR}/aws.err" ]; then
-  echo "----- aws stderr (exit was 0) -----" >&2
+  echo "----- aws stderr -----" >&2
   cat "${WORK_DIR}/aws.err" >&2
-  echo "-----------------------------------" >&2
+  echo "----------------------" >&2
 fi
 
-# Belt and braces: the CLI has been seen to exit 0 with empty stdout (see the
-# snap-vs-curl comment above). Fail with a clear message here instead of a
-# Python traceback out of render.py.
+if [ "$fetch_rc" -ne 0 ]; then
+  die "could not read ${PARAM_PREFIX}/ - does the instance role (see the identity
+      section above) have ssm:GetParametersByPath and kms:Decrypt on it?
+      See docs/parameter-store.md."
+fi
+
+# The exit code alone has proven not to be enough here twice.
 if [ ! -s "${WORK_DIR}/params.json" ]; then
-  echo "FATAL: ${AWS_BIN} ssm get-parameters-by-path returned no output for" >&2
-  echo "       ${PARAM_PREFIX}/ even though it exited 0. Re-run the workflow;" >&2
-  echo "       if it persists, check IAM permissions on the instance role." >&2
-  cat "${WORK_DIR}/aws.err" >&2
-  exit 1
+  die "get-parameters-by-path returned NO output for ${PARAM_PREFIX}/ despite
+      exiting 0. That is the broken-CLI signature, not an IAM problem: check
+      the 'aws cli' section above for which binary actually ran."
+fi
+
+# Not the content - just enough shape to tell "valid JSON, zero parameters"
+# from "valid JSON, wrong shape" from "not JSON at all", which are three very
+# different bugs that all used to surface as one JSONDecodeError.
+log "first byte '$(head -c 1 "${WORK_DIR}/params.json")'  (expect '{')"
+
+# ── Inventory ─────────────────────────────────────────────────────────────────
+# One line per parameter: name, type, version, when it changed, and how long
+# the value is. The LENGTH is here because a silently truncated or
+# accidentally-empty secret is otherwise invisible until the app crash-loops.
+section "parameters found"
+python3 - "${WORK_DIR}/params.json" <<'PYTHON'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as fh:
+    doc = json.load(fh)
+
+params = doc.get("Parameters", [])
+print("  %-34s %-12s %4s %8s  %s" % ("NAME", "TYPE", "VER", "BYTES", "LAST MODIFIED"))
+for p in sorted(params, key=lambda x: x.get("Name", "")):
+    modified = str(p.get("LastModifiedDate", "?"))[:19]
+    print("  %-34s %-12s %4s %8d  %s" % (
+        p.get("Name", "?"),
+        p.get("Type", "?"),
+        p.get("Version", "?"),
+        len(p.get("Value", "")),
+        modified,
+    ))
+print("  %d parameter(s); NextToken=%s" % (len(params), doc.get("NextToken", "none")))
+PYTHON
+
+# get-parameters-by-path pages at 10 results. If a NextToken ever shows up
+# above, the render below is silently working from a partial env - which would
+# look exactly like "someone deleted half my parameters".
+if python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("NextToken") else 1)' \
+     "${WORK_DIR}/params.json" 2>/dev/null; then
+  die "the response was PAGINATED (NextToken present) - this script would only
+      render the first page. Add --no-paginate handling before trusting it."
 fi
 
 # python3 rather than jq: it ships on the Ubuntu AMI, jq does not, and it can
 # enforce the value rules below in the same pass.
+section "render"
 cat >"${WORK_DIR}/render.py" <<'PYTHON'
 import json
 import re
@@ -156,8 +266,19 @@ import sys
 
 params_path, out_path, prefix = sys.argv[1], sys.argv[2], sys.argv[3]
 
-with open(params_path, encoding="utf-8") as fh:
-    parameters = json.load(fh).get("Parameters", [])
+try:
+    with open(params_path, encoding="utf-8") as fh:
+        doc = json.load(fh)
+except ValueError as exc:
+    # The failure that started all of this. Say what was actually in the file
+    # rather than letting a bare JSONDecodeError stand as the whole report.
+    with open(params_path, "rb") as fh:
+        raw = fh.read()
+    sys.stderr.write("FATAL: %s is not valid JSON: %s\n" % (params_path, exc))
+    sys.stderr.write("       %d bytes, starts with %r\n" % (len(raw), raw[:40]))
+    sys.exit(1)
+
+parameters = doc.get("Parameters", [])
 
 KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 rendered, problems = {}, []
@@ -176,6 +297,14 @@ for param in parameters:
     if key in rendered:
         problems.append(f"{key}: defined more than once under {prefix}/")
         continue
+    # Cheap tripwires for the mistakes that are invisible in the console.
+    if value != value.strip():
+        sys.stderr.write("  NOTE %s has leading/trailing whitespace (%d bytes)\n"
+                         % (key, len(value)))
+    if (value.startswith('"') and value.endswith('"')) or \
+       (value.startswith("'") and value.endswith("'")):
+        sys.stderr.write("  NOTE %s looks hand-quoted; compose will NOT strip these "
+                         "quotes from a Parameter Store value (see df168bb)\n" % key)
     rendered[key] = value
 
 if problems:
@@ -202,15 +331,23 @@ with open(out_path, "w", encoding="utf-8", newline="\n") as fh:
     for key in sorted(rendered):
         fh.write("%s=%s\n" % (key, rendered[key]))
 
-sys.stderr.write("rendered %d keys\n" % len(rendered))
+sys.stderr.write("rendered %d keys into %s\n" % (len(rendered), out_path))
 PYTHON
 
 python3 "${WORK_DIR}/render.py" "${WORK_DIR}/params.json" "$NEW_FILE" "$PARAM_PREFIX"
 chmod 600 "$NEW_FILE"
+log "candidate  $(ls -l "$NEW_FILE" | awk '{print $1, $5" bytes"}')"
 
 # ── Redacted diff ─────────────────────────────────────────────────────────────
 # This output travels back through SSM into the Actions log, so it names keys
 # and never values.
+section "diff against ${ENV_FILE}"
+if [ -f "$ENV_FILE" ]; then
+  log "current    $(ls -l "$ENV_FILE" | awk '{print $1, $5" bytes,", $6, $7, $8}')"
+else
+  log "current    ${ENV_FILE} does not exist yet - every key will read as added"
+fi
+
 cat >"${WORK_DIR}/diff.py" <<'PYTHON'
 import os
 import sys
@@ -221,8 +358,13 @@ def load(path):
         return values
     with open(path, encoding="utf-8") as fh:
         for line in fh:
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
+            # Strip the line ending ONLY. A .strip() here would discard
+            # trailing whitespace that is part of the value, making a key that
+            # differs from Parameter Store by exactly that whitespace compare
+            # equal and report as unchanged - and making the byte counts below
+            # disagree with the ones in the inventory section.
+            line = line.rstrip("\r\n")
+            if not line.strip() or line.lstrip().startswith("#") or "=" not in line:
                 continue
             key, _, value = line.partition("=")
             values[key.strip()] = value
@@ -233,25 +375,28 @@ current, incoming = load(sys.argv[1]), load(sys.argv[2])
 added = sorted(set(incoming) - set(current))
 removed = sorted(set(current) - set(incoming))
 changed = sorted(k for k in set(current) & set(incoming) if current[k] != incoming[k])
+same = sorted(k for k in set(current) & set(incoming) if current[k] == incoming[k])
 
 for key in added:
-    print("  + %s added" % key)
+    print("  + %s added (%d bytes)" % (key, len(incoming[key])))
 for key in changed:
-    print("  ~ %s changed" % key)
+    # Lengths, not values: enough to spot "my secret became the empty string"
+    # or "this got truncated" without disclosing either version of it.
+    print("  ~ %s changed (%d -> %d bytes)" % (key, len(current[key]), len(incoming[key])))
 for key in removed:
     print("  - %s removed" % key)
+print("  = %d key(s) unchanged" % len(same))
 
 print("::CHANGES=%d" % (len(added) + len(changed) + len(removed)))
 PYTHON
 
-echo "----- env diff (key names only) -----"
 diff_output="$(python3 "${WORK_DIR}/diff.py" "$ENV_FILE" "$NEW_FILE")"
 change_count="$(printf '%s\n' "$diff_output" | sed -n 's/^::CHANGES=//p')"
 printf '%s\n' "$diff_output" | grep -v '^::CHANGES=' || true
-echo "------------------------------------"
+log "${change_count} change(s)"
 
 if [ "$change_count" -eq 0 ]; then
-  echo "unchanged: ${ENV_FILE} already matches ${PARAM_PREFIX}/"
+  log "unchanged: ${ENV_FILE} already matches ${PARAM_PREFIX}/"
   rm -f "$NEW_FILE"
   echo "env-changed=false"
   exit 0
@@ -263,28 +408,35 @@ echo "env-changed=true"
 # src/config/env.validation.ts is the single source of truth for what a valid
 # env looks like. Running it here means a bad parameter fails BEFORE the running
 # containers are touched, instead of after, as a crash-loop and a rollback.
-if [ "$VALIDATE_IMAGE" != "-" ]; then
+section "pre-flight validation"
+if [ "$VALIDATE_IMAGE" = "-" ]; then
+  log "skipped (VALIDATE_IMAGE='-', this stack has no NestJS image)"
+else
   if [ -z "$VALIDATE_IMAGE" ]; then
+    log "auto-detecting the image from container printo-${STACK}"
     VALIDATE_IMAGE="$(docker inspect -f '{{.Config.Image}}' "printo-${STACK}" 2>/dev/null || true)"
   fi
   if [ -z "$VALIDATE_IMAGE" ]; then
-    echo "WARNING: no api image found for ${STACK}; skipping the env pre-flight check" >&2
+    warn "no api image found for ${STACK}; skipping the env pre-flight check."
+    warn "the new env will be applied WITHOUT having been validated first."
   else
-    echo "validating the new env against ${VALIDATE_IMAGE}"
+    log "validating against ${VALIDATE_IMAGE}"
     if ! docker run --rm --env-file "$NEW_FILE" --network none \
       --entrypoint node "$VALIDATE_IMAGE" \
       -e "require('/app/dist/src/config/env.validation').validateEnv(process.env); console.log('env ok')"; then
-      echo "FATAL: the rendered env fails src/config/env.validation.ts." >&2
-      echo "       ${ENV_FILE} was NOT replaced and nothing was restarted." >&2
-      echo "       Fix the parameter under ${PARAM_PREFIX}/ and run this again." >&2
       rm -f "$NEW_FILE"
-      exit 1
+      die "the rendered env fails src/config/env.validation.ts (the validator's
+      own complaint is immediately above this line).
+      ${ENV_FILE} was NOT replaced and nothing was restarted.
+      Fix the parameter under ${PARAM_PREFIX}/ and run this again."
     fi
+    log "validator passed"
   fi
 fi
 
 if [ "$MODE" = "diff-only" ]; then
-  echo "diff-only: ${ENV_FILE} left untouched"
+  section "done"
+  log "diff-only: ${ENV_FILE} left untouched"
   rm -f "$NEW_FILE"
   exit 0
 fi
@@ -292,11 +444,14 @@ fi
 # ── Apply ─────────────────────────────────────────────────────────────────────
 # The backup is what the workflow restores if the health check goes red after
 # the restart.
+section "apply"
 if [ -f "$ENV_FILE" ]; then
   cp -p "$ENV_FILE" "$BAK_FILE"
-  echo "backed up the previous env to ${BAK_FILE}"
+  log "backed up the previous env to ${BAK_FILE}"
+else
+  log "no previous ${ENV_FILE} to back up"
 fi
 
 mv "$NEW_FILE" "$ENV_FILE"
 chmod 600 "$ENV_FILE"
-echo "wrote ${ENV_FILE}"
+log "wrote ${ENV_FILE} ($(ls -l "$ENV_FILE" | awk '{print $1, $5" bytes"}'))"
