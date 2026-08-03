@@ -122,7 +122,7 @@ foreach ($line in Get-Content -LiteralPath $EnvFile) {
         )
         if ($Overwrite) { $cliArgs += '--overwrite' }
 
-        $version = & aws @cliArgs 2>&1
+        $version = & { $ErrorActionPreference = 'Continue'; aws @cliArgs 2>&1 }
         if ($LASTEXITCODE -ne 0) {
             if ("$version" -match 'ParameterAlreadyExists') {
                 Write-Warning "$name already exists - re-run with -Overwrite to replace it"

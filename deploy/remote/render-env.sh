@@ -26,9 +26,11 @@
 
 set -euo pipefail
 
-# Under SSM the shell is root's, whose PATH may not include snap or the awscli
-# v2 install location.
-export PATH="$PATH:/snap/bin:/usr/local/bin"
+# Under SSM the shell is root's, whose PATH may not include the awscli v2
+# install location. /usr/local/bin goes FIRST so the static binary always wins
+# over a leftover /snap/bin/aws (see the install block below for why that
+# matters).
+export PATH="/usr/local/bin:$PATH"
 
 STACK="${1:?usage: render-env.sh <stack> [diff-only|apply]}"
 MODE="${2:-apply}"
@@ -77,15 +79,24 @@ trap 'rm -rf "$WORK_DIR"' EXIT
 # while a snap installed BY this script (same process tree as its own later
 # use of it) worked fine. The static binary from awscliv2.zip under
 # /usr/local/bin has no mount to propagate, so it has no such gap.
-if ! command -v aws >/dev/null 2>&1; then
-  echo "aws CLI not found - installing"
+#
+# `command -v aws` is NOT a sufficient test. /snap/bin/aws is an ordinary
+# executable wrapper script that stays on disk and stays visible even when the
+# squashfs it execs into is not mounted in this namespace - so the lookup
+# succeeds and every later call quietly produces nothing on stdout. That is
+# precisely the failure this whole block exists to prevent, so probe the
+# binary by actually running it.
+if ! aws --version >/dev/null 2>&1; then
+  echo "no working aws CLI on PATH - installing awscliv2 to /usr/local/bin"
   apt-get update -qq
   apt-get install -y -qq unzip curl
   curl -sSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "${WORK_DIR}/awscliv2.zip"
   unzip -q "${WORK_DIR}/awscliv2.zip" -d "$WORK_DIR"
   "${WORK_DIR}/aws/install" --update
-  command -v aws >/dev/null 2>&1 || { echo "FATAL: aws CLI install failed" >&2; exit 1; }
+  hash -r 2>/dev/null || true
+  aws --version >/dev/null 2>&1 || { echo "FATAL: aws CLI install failed" >&2; exit 1; }
 fi
+echo "using $(command -v aws) ($(aws --version 2>&1))"
 
 # The CLI cannot always infer the region from the instance profile alone, and a
 # missing region fails with an opaque "You must specify a region".
