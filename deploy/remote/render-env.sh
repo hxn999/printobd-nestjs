@@ -26,11 +26,9 @@
 
 set -euo pipefail
 
-# Under SSM the shell is root's, whose PATH may not include the awscli v2
-# install location. /usr/local/bin goes FIRST so the static binary always wins
-# over a leftover /snap/bin/aws (see the install block below for why that
-# matters).
-export PATH="/usr/local/bin:$PATH"
+# The awscli v2 static install location, called by absolute path throughout.
+# Nothing here resolves `aws` through PATH - see the install block below.
+AWS_BIN=/usr/local/bin/aws
 
 STACK="${1:?usage: render-env.sh <stack> [diff-only|apply]}"
 MODE="${2:-apply}"
@@ -80,23 +78,28 @@ trap 'rm -rf "$WORK_DIR"' EXIT
 # use of it) worked fine. The static binary from awscliv2.zip under
 # /usr/local/bin has no mount to propagate, so it has no such gap.
 #
-# `command -v aws` is NOT a sufficient test. /snap/bin/aws is an ordinary
-# executable wrapper script that stays on disk and stays visible even when the
-# squashfs it execs into is not mounted in this namespace - so the lookup
-# succeeds and every later call quietly produces nothing on stdout. That is
-# precisely the failure this whole block exists to prevent, so probe the
-# binary by actually running it.
-if ! aws --version >/dev/null 2>&1; then
-  echo "no working aws CLI on PATH - installing awscliv2 to /usr/local/bin"
+# Neither `command -v aws` NOR `aws --version` is a sufficient test, and both
+# have now failed here in turn:
+#
+#   command -v aws  - /snap/bin/aws is an ordinary wrapper script that stays on
+#                     disk, and stays resolvable, even when the squashfs it
+#                     execs into is not mounted in this namespace.
+#   aws --version   - the same wrapper can answer --version perfectly well
+#                     while every real API call yields nothing on stdout, so
+#                     the probe passes and the install below never runs.
+#
+# So do not probe for "some working aws" at all. Test for THE binary we want,
+# by path, and call it by path everywhere below. PATH never enters into it.
+if [ ! -x "$AWS_BIN" ]; then
+  echo "no ${AWS_BIN} - installing awscliv2"
   apt-get update -qq
   apt-get install -y -qq unzip curl
   curl -sSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "${WORK_DIR}/awscliv2.zip"
   unzip -q "${WORK_DIR}/awscliv2.zip" -d "$WORK_DIR"
   "${WORK_DIR}/aws/install" --update
-  hash -r 2>/dev/null || true
-  aws --version >/dev/null 2>&1 || { echo "FATAL: aws CLI install failed" >&2; exit 1; }
+  [ -x "$AWS_BIN" ] || { echo "FATAL: aws CLI install did not produce ${AWS_BIN}" >&2; exit 1; }
 fi
-echo "using $(command -v aws) ($(aws --version 2>&1))"
+echo "using ${AWS_BIN} ($("$AWS_BIN" --version 2>&1))"
 
 # The CLI cannot always infer the region from the instance profile alone, and a
 # missing region fails with an opaque "You must specify a region".
@@ -111,7 +114,7 @@ fi
 
 # ── Fetch ─────────────────────────────────────────────────────────────────────
 echo "reading ${PARAM_PREFIX}/ from Parameter Store (${AWS_DEFAULT_REGION})"
-if ! aws ssm get-parameters-by-path \
+if ! "$AWS_BIN" ssm get-parameters-by-path \
   --path "${PARAM_PREFIX}/" \
   --recursive \
   --with-decryption \
@@ -122,13 +125,24 @@ if ! aws ssm get-parameters-by-path \
   exit 1
 fi
 
-# Belt and braces: the CLI has been seen to exit 0 with empty stdout right
-# after a fresh install (see the snap-vs-curl comment above). Fail with a
-# clear message here instead of a Python traceback out of render.py.
+# The exit code alone has proven not to be enough here twice, and every time we
+# have been left guessing what was actually in params.json. So say so, always.
+# Byte count only - the file holds decrypted secrets and this goes to the
+# Actions log, so its CONTENT must never be echoed.
+echo "fetched $(wc -c <"${WORK_DIR}/params.json" | tr -d ' ') bytes of JSON"
+if [ -s "${WORK_DIR}/aws.err" ]; then
+  echo "----- aws stderr (exit was 0) -----" >&2
+  cat "${WORK_DIR}/aws.err" >&2
+  echo "-----------------------------------" >&2
+fi
+
+# Belt and braces: the CLI has been seen to exit 0 with empty stdout (see the
+# snap-vs-curl comment above). Fail with a clear message here instead of a
+# Python traceback out of render.py.
 if [ ! -s "${WORK_DIR}/params.json" ]; then
-  echo "FATAL: aws ssm get-parameters-by-path returned no output for ${PARAM_PREFIX}/" >&2
-  echo "       even though it exited 0. Re-run the workflow; if it persists," >&2
-  echo "       check 'aws --version' and IAM permissions on the host." >&2
+  echo "FATAL: ${AWS_BIN} ssm get-parameters-by-path returned no output for" >&2
+  echo "       ${PARAM_PREFIX}/ even though it exited 0. Re-run the workflow;" >&2
+  echo "       if it persists, check IAM permissions on the instance role." >&2
   cat "${WORK_DIR}/aws.err" >&2
   exit 1
 fi
