@@ -49,15 +49,19 @@ export function isServerIssuedAnonId(value: unknown): value is string {
  * hardcoded — see #27, which is the same bug on the auth cookies.
  */
 export function guestSessionCookieOptions(): CookieOptions {
-  const isProduction = process.env.NODE_ENV === 'production';
   const domain = process.env.COOKIE_DOMAIN?.trim();
+  // See AuthService's constructor (#27): gating on NODE_ENV === 'production'
+  // alone missed deployed-but-non-prod stacks (real HTTPS, real subdomains,
+  // e.g. the dev sandbox) that still need secure + domain cookies. Presence
+  // of COOKIE_DOMAIN is what actually signals "deployed", not NODE_ENV.
+  const isDeployed = process.env.NODE_ENV === 'production' || Boolean(domain);
 
   return {
     httpOnly: true,
     path: '/',
     sameSite: 'lax',
-    secure: isProduction,
+    secure: isDeployed,
     maxAge: GUEST_SESSION_MAX_AGE_MS,
-    ...(isProduction && domain ? { domain } : {}),
+    ...(isDeployed && domain ? { domain } : {}),
   };
 }

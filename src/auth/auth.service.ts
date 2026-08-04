@@ -69,8 +69,16 @@ export class AuthService {
     // SMTP disconnected — re-add to restore password reset emails.
     // private mailService: MailService,
   ) {
+    // #27 was gated on NODE_ENV === 'production' alone, so a deployed-but-
+    // NODE_ENV=development stack (the dev sandbox — real HTTPS, two real
+    // subdomains) minted secure:false, domain-less cookies: host-only on
+    // dev-api.printobd.com and invisible to dev.printobd.com. COOKIE_DOMAIN
+    // is only ever set for a real deployment (see .env.*), so its presence
+    // is what actually distinguishes "deployed behind HTTPS" from "running
+    // on bare localhost" — that's the condition secure/domain should follow.
     this.isProduction =
-      this.configService.get<string>('NODE_ENV') === 'production';
+      this.configService.get<string>('NODE_ENV') === 'production' ||
+      Boolean(this.configService.get<string>('COOKIE_DOMAIN')?.trim());
 
     this.googleClientId = this.configService.get<string>('GOOGLE_CLIENT_ID');
     if (this.googleClientId) {

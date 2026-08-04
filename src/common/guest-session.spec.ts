@@ -88,11 +88,20 @@ describe('guest session', () => {
       expect(guestSessionCookieOptions().domain).toBe('.printobd.com');
     });
 
-    it('sets no domain outside production', () => {
+    it('sets no domain when COOKIE_DOMAIN is unset, regardless of NODE_ENV', () => {
+      process.env.NODE_ENV = 'development';
+      delete process.env.COOKIE_DOMAIN;
+
+      expect(guestSessionCookieOptions().domain).toBeUndefined();
+    });
+
+    it('applies COOKIE_DOMAIN outside production too — a deployed dev stack (real HTTPS, real subdomains) needs it just as much as prod (#27)', () => {
       process.env.NODE_ENV = 'development';
       process.env.COOKIE_DOMAIN = '.printobd.com';
 
-      expect(guestSessionCookieOptions().domain).toBeUndefined();
+      const options = guestSessionCookieOptions();
+      expect(options.domain).toBe('.printobd.com');
+      expect(options.secure).toBe(true);
     });
   });
 

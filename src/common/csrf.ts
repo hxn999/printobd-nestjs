@@ -18,15 +18,19 @@ import { withApiPrefix } from './api-prefix';
  */
 
 function csrfCookieOptions(): CookieOptions {
-  const isProduction = process.env.NODE_ENV === 'production';
   const domain = process.env.COOKIE_DOMAIN?.trim();
+  // See AuthService's constructor (#27): gating on NODE_ENV === 'production'
+  // alone missed deployed-but-non-prod stacks (real HTTPS, real subdomains,
+  // e.g. the dev sandbox) that still need secure + domain cookies. Presence
+  // of COOKIE_DOMAIN is what actually signals "deployed", not NODE_ENV.
+  const isDeployed = process.env.NODE_ENV === 'production' || Boolean(domain);
 
   return {
     httpOnly: true,
     path: '/',
     sameSite: 'lax',
-    secure: isProduction,
-    ...(isProduction && domain ? { domain } : {}),
+    secure: isDeployed,
+    ...(isDeployed && domain ? { domain } : {}),
   };
 }
 
