@@ -87,6 +87,7 @@ describe('RefreshTokenService', () => {
       ['empty id half', '.secret'],
       ['non-numeric id', 'abc.secret'],
       ['empty cookie', ''],
+      ['id beyond the safe integer range', '99999999999999999999.secret'],
     ])('writes nothing for a %s cookie', async (_label, cookie) => {
       prisma.refreshToken.findUnique.mockResolvedValue(storedToken);
       bcrypt.compare.mockResolvedValue(true);

@@ -26,6 +26,24 @@ const bcrypt = require('bcrypt') as {
   hash: jest.Mock;
 };
 
+// A single shared `verifyIdToken` mock across every `new OAuth2Client(...)`
+// call, since AuthService builds its own client in the constructor and each
+// test needs to reach the one belonging to its own service instance.
+jest.mock('google-auth-library', () => {
+  const verifyIdToken = jest.fn();
+  return {
+    OAuth2Client: jest.fn().mockImplementation(() => ({ verifyIdToken })),
+  };
+});
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { OAuth2Client } = require('google-auth-library') as {
+  OAuth2Client: jest.Mock;
+};
+const lastGoogleClient = () =>
+  OAuth2Client.mock.results[OAuth2Client.mock.results.length - 1]
+    .value as { verifyIdToken: jest.Mock };
+
 describe('AuthService', () => {
   let service: AuthService;
 
@@ -47,6 +65,7 @@ describe('AuthService', () => {
     setPasswordHash: jest.fn(),
     recordFailedLogin: jest.fn(),
     resetFailedLogins: jest.fn(),
+    findOrCreateByGoogle: jest.fn(),
   };
 
   const jwtService = { signAsync: jest.fn() };
@@ -958,6 +977,136 @@ describe('AuthService', () => {
         );
         expect(refreshTokenService.revokeAllForUser).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  describe('googleLogin', () => {
+    const googlePayload = {
+      sub: 'google-sub-1',
+      email: 'googler@example.com',
+      email_verified: true,
+      name: 'Googler',
+      picture: 'https://example.com/pic.png',
+    };
+
+    it('rejects when GOOGLE_CLIENT_ID is not configured', async () => {
+      const svc = await buildService({});
+
+      await expect(
+        svc.googleLogin('id-token', makeRes()),
+      ).rejects.toThrow(ServiceUnavailableException);
+      expect(userService.findOrCreateByGoogle).not.toHaveBeenCalled();
+    });
+
+    it('rejects an idToken that fails verification, without leaking the library message', async () => {
+      const svc = await buildService({ GOOGLE_CLIENT_ID: 'client-id' });
+      lastGoogleClient().verifyIdToken.mockRejectedValue(
+        new Error('Wrong recipient, payload audience != client-id'),
+      );
+
+      await expect(
+        svc.googleLogin('bad-token', makeRes()),
+      ).rejects.toThrow(new UnauthorizedException('Invalid Google token'));
+    });
+
+    it.each([
+      ['no email', { ...googlePayload, email: undefined }],
+      ['an unverified email', { ...googlePayload, email_verified: false }],
+      ['no sub', { ...googlePayload, sub: undefined }],
+    ])('rejects a payload with %s', async (_label, payload) => {
+      const svc = await buildService({ GOOGLE_CLIENT_ID: 'client-id' });
+      lastGoogleClient().verifyIdToken.mockResolvedValue({
+        getPayload: () => payload,
+      });
+
+      await expect(
+        svc.googleLogin('id-token', makeRes()),
+      ).rejects.toThrow(
+        new UnauthorizedException('Google account has no verified email'),
+      );
+      expect(userService.findOrCreateByGoogle).not.toHaveBeenCalled();
+    });
+
+    it('rejects a deactivated google-linked account', async () => {
+      const svc = await buildService({ GOOGLE_CLIENT_ID: 'client-id' });
+      lastGoogleClient().verifyIdToken.mockResolvedValue({
+        getPayload: () => googlePayload,
+      });
+      bcrypt.hash.mockResolvedValue('random-hash');
+      userService.findOrCreateByGoogle.mockResolvedValue({
+        user: { ...mockUser, isActive: false },
+        isNewUser: false,
+      });
+
+      await expect(
+        svc.googleLogin('id-token', makeRes()),
+      ).rejects.toThrow(new UnauthorizedException('Account is deactivated'));
+      expect(refreshTokenService.createToken).not.toHaveBeenCalled();
+    });
+
+    it('creates/links the account by google sub and issues a session', async () => {
+      const svc = await buildService({ GOOGLE_CLIENT_ID: 'client-id' });
+      lastGoogleClient().verifyIdToken.mockResolvedValue({
+        getPayload: () => googlePayload,
+      });
+      bcrypt.hash.mockResolvedValue('random-hash');
+      userService.findOrCreateByGoogle.mockResolvedValue({
+        user: mockUser,
+        isNewUser: true,
+      });
+      userService.getUserRoles.mockResolvedValue(['STAFF']);
+      jwtService.signAsync.mockResolvedValue('access-token');
+      const expiresAt = new Date(Date.now() + 60_000);
+      refreshTokenService.createToken.mockResolvedValue({
+        cookieValue: '1.random',
+        expiresAt,
+      });
+
+      const res = makeRes();
+      await svc.googleLogin('id-token', res);
+
+      expect(lastGoogleClient().verifyIdToken).toHaveBeenCalledWith({
+        idToken: 'id-token',
+        audience: 'client-id',
+      });
+      expect(userService.findOrCreateByGoogle).toHaveBeenCalledWith(
+        {
+          googleId: googlePayload.sub,
+          email: googlePayload.email,
+          fullName: googlePayload.name,
+          avatarUrl: googlePayload.picture,
+        },
+        'random-hash',
+      );
+      expect(res.json).toHaveBeenCalledWith({
+        user: { name: mockUser.fullName, email: mockUser.email },
+        isNewUser: true,
+      });
+    });
+
+    it("falls back to 'New User' when Google reports no display name", async () => {
+      const svc = await buildService({ GOOGLE_CLIENT_ID: 'client-id' });
+      lastGoogleClient().verifyIdToken.mockResolvedValue({
+        getPayload: () => ({ ...googlePayload, name: undefined }),
+      });
+      bcrypt.hash.mockResolvedValue('random-hash');
+      userService.findOrCreateByGoogle.mockResolvedValue({
+        user: mockUser,
+        isNewUser: false,
+      });
+      userService.getUserRoles.mockResolvedValue([]);
+      jwtService.signAsync.mockResolvedValue('access-token');
+      refreshTokenService.createToken.mockResolvedValue({
+        cookieValue: '1.random',
+        expiresAt: new Date(),
+      });
+
+      await svc.googleLogin('id-token', makeRes());
+
+      expect(userService.findOrCreateByGoogle).toHaveBeenCalledWith(
+        expect.objectContaining({ fullName: 'New User' }),
+        'random-hash',
+      );
     });
   });
 });
