@@ -1,5 +1,9 @@
 # Logs — Grafana + Loki
 
+> Standing the stack up for the first time, or looking for the step-by-step of
+> using it per environment? See **[docs/observability-setup.md](observability-setup.md)**.
+> This file is the design rationale.
+
 `api`, `worker`, `redis` and `traefik` logs from **every** stack land in one
 searchable place. No SSH, no `aws ssm send-command`, no 24 000-character
 truncation, and logs survive a container being replaced.

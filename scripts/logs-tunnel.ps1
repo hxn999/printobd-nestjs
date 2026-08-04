@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   Grafana binds 127.0.0.1:3000 on the instance and is not published to the
-  internet — there is no logs.printobd.com and no login page facing the world.
+  internet - there is no logs.printobd.com and no login page facing the world.
   Access goes through AWS Systems Manager instead, so the only thing that grants
   it is an IAM identity, and every session is recorded in CloudTrail.
 
@@ -42,10 +42,10 @@ foreach ($tool in 'aws', 'session-manager-plugin') {
     }
 }
 
-$parameters = @{
+$parameters = (@{
     portNumber      = @("3000")
     localPortNumber = @("$LocalPort")
-} | ConvertTo-Json -Compress
+} | ConvertTo-Json -Compress) -replace '"', '\"'
 
 Write-Host "Opening a port-forwarding session to $InstanceId ($Region)..." -ForegroundColor Cyan
 Write-Host "Grafana will be at http://localhost:$LocalPort - Ctrl-C here closes it." -ForegroundColor Cyan
