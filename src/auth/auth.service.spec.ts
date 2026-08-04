@@ -41,6 +41,7 @@ describe('AuthService', () => {
     findOne: jest.fn(),
     findByEmail: jest.fn(),
     findOneWithPassword: jest.fn(),
+    getUserRoles: jest.fn(),
     getUserPermissions: jest.fn(),
     update: jest.fn(),
     setPasswordHash: jest.fn(),
@@ -129,10 +130,10 @@ describe('AuthService', () => {
   });
 
   describe('login', () => {
-    it('signs a permissions-bearing token and sets both cookies', async () => {
+    it('signs a roles-bearing token and sets both cookies', async () => {
       userService.findByEmail.mockResolvedValue(mockUser);
       bcrypt.compare.mockResolvedValue(true);
-      userService.getUserPermissions.mockResolvedValue(['print:create']);
+      userService.getUserRoles.mockResolvedValue(['STAFF']);
       jwtService.signAsync.mockResolvedValue('access-token');
       const expiresAt = new Date(Date.now() + 60_000);
       refreshTokenService.createToken.mockResolvedValue({
@@ -150,7 +151,7 @@ describe('AuthService', () => {
       );
       expect(jwtService.signAsync).toHaveBeenCalledWith({
         id: mockUser.id,
-        permissions: ['print:create'],
+        roles: ['STAFF'],
       });
       expect(refreshTokenService.createToken).toHaveBeenCalledWith(mockUser.id);
       expect(res.cookie).toHaveBeenCalledWith(
@@ -306,7 +307,7 @@ describe('AuthService', () => {
         lockedUntil: new Date(Date.now() - 60_000),
       });
       bcrypt.compare.mockResolvedValue(true);
-      userService.getUserPermissions.mockResolvedValue([]);
+      userService.getUserRoles.mockResolvedValue([]);
       jwtService.signAsync.mockResolvedValue('access-token');
       refreshTokenService.createToken.mockResolvedValue({
         cookieValue: '1.random',
@@ -320,7 +321,7 @@ describe('AuthService', () => {
     it('resets the failed-attempt counter on a successful login', async () => {
       userService.findByEmail.mockResolvedValue(mockUser);
       bcrypt.compare.mockResolvedValue(true);
-      userService.getUserPermissions.mockResolvedValue([]);
+      userService.getUserRoles.mockResolvedValue([]);
       jwtService.signAsync.mockResolvedValue('access-token');
       refreshTokenService.createToken.mockResolvedValue({
         cookieValue: '1.random',
@@ -434,7 +435,7 @@ describe('AuthService', () => {
     const successfulLogin = async (svc: AuthService) => {
       userService.findByEmail.mockResolvedValue(mockUser);
       bcrypt.compare.mockResolvedValue(true);
-      userService.getUserPermissions.mockResolvedValue([]);
+      userService.getUserRoles.mockResolvedValue([]);
       jwtService.signAsync.mockResolvedValue('access-token');
       refreshTokenService.createToken.mockResolvedValue({
         cookieValue: '1.random',
@@ -529,7 +530,7 @@ describe('AuthService', () => {
   });
 
   describe('refreshAccessToken', () => {
-    it('rotates the refresh token and re-signs current permissions', async () => {
+    it('rotates the refresh token and re-signs current roles', async () => {
       const expiresAt = new Date(Date.now() + 60_000);
       refreshTokenService.validateAndRotate.mockResolvedValue({
         cookieValue: '2.rotated',
@@ -537,7 +538,7 @@ describe('AuthService', () => {
         userId: mockUser.id,
       });
       userService.findOne.mockResolvedValue(mockUser);
-      userService.getUserPermissions.mockResolvedValue(['print:read']);
+      userService.getUserRoles.mockResolvedValue(['STAFF']);
       jwtService.signAsync.mockResolvedValue('new-access');
 
       const res = makeRes();
@@ -551,7 +552,7 @@ describe('AuthService', () => {
       );
       expect(jwtService.signAsync).toHaveBeenCalledWith({
         id: mockUser.id,
-        permissions: ['print:read'],
+        roles: ['STAFF'],
       });
       expect(res.cookie).toHaveBeenCalledWith(
         'refresh_token',
@@ -650,14 +651,14 @@ describe('AuthService', () => {
       ).rejects.toThrow(new UnauthorizedException('Invalid refresh token'));
     });
 
-    it('re-signs whatever permissions the user holds now, not the ones in the old token', async () => {
+    it('re-signs whatever roles the user holds now, not the ones in the old token', async () => {
       refreshTokenService.validateAndRotate.mockResolvedValue({
         cookieValue: '2.rotated',
         expiresAt: new Date(Date.now() + 60_000),
         userId: mockUser.id,
       });
       userService.findOne.mockResolvedValue(mockUser);
-      userService.getUserPermissions.mockResolvedValue(['US_R']);
+      userService.getUserRoles.mockResolvedValue(['STAFF']);
       jwtService.signAsync.mockResolvedValue('new-access');
 
       await service.refreshAccessToken(
@@ -665,12 +666,15 @@ describe('AuthService', () => {
         makeRes(),
       );
 
-      // Refresh is the only point a revoked permission actually stops
-      // working — re-signing the old payload would extend it another 30 days.
-      expect(userService.getUserPermissions).toHaveBeenCalledWith(mockUser.id);
+      // A role reassignment takes full effect at the latest by the next
+      // refresh — re-signing the old payload would extend the stale roles
+      // another 30 days. (Permission-level revocation now also propagates
+      // within the cache's ~60s TTL, independent of refresh — see
+      // PermissionsCacheService.)
+      expect(userService.getUserRoles).toHaveBeenCalledWith(mockUser.id);
       expect(jwtService.signAsync).toHaveBeenCalledWith({
         id: mockUser.id,
-        permissions: ['US_R'],
+        roles: ['STAFF'],
       });
     });
   });
@@ -722,8 +726,9 @@ describe('AuthService', () => {
   });
 
   describe('getCurrentUser', () => {
-    it('returns public fields plus permissions and never the password', async () => {
+    it('returns public fields plus roles and permissions and never the password', async () => {
       userService.findOne.mockResolvedValue(mockUser);
+      userService.getUserRoles.mockResolvedValue(['STAFF']);
       userService.getUserPermissions.mockResolvedValue(['user:read']);
 
       const result = await service.getCurrentUser(mockUser.id);
@@ -733,6 +738,7 @@ describe('AuthService', () => {
         email: mockUser.email,
         fullName: mockUser.fullName,
         isActive: mockUser.isActive,
+        roles: ['STAFF'],
         permissions: ['user:read'],
       });
       expect(result).not.toHaveProperty('password');

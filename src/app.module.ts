@@ -17,6 +17,7 @@ import { PrintModule } from './printing/print/print.module';
 import { PrintOrderModule } from './printing/print-order/print-order.module';
 import { RoleModule } from './rbac/role/role.module';
 import { PermissionModule } from './rbac/permission/permission.module';
+import { PermissionsCacheModule } from './rbac/permissions-cache.module';
 import { FileProcessModule } from './printing/file-process/file-process.module';
 import { R2Module } from './r2/r2.module';
 import { BullModule } from '@nestjs/bullmq';
@@ -42,6 +43,7 @@ import { GuestSessionMiddleware } from './common/guest-session.middleware';
     PrinterModule,
     PrintModule,
     PrintOrderModule,
+    PermissionsCacheModule,
     RoleModule,
     PermissionModule,
     FileProcessModule,

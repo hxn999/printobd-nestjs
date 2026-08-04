@@ -2,6 +2,7 @@ import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from './auth.guard';
+import { PermissionsCacheService } from '../rbac/permissions-cache.service';
 
 /** Minimal ExecutionContext stub carrying a fake request. */
 const contextWith = (request: Record<string, unknown>) =>
@@ -14,14 +15,19 @@ const contextWith = (request: Record<string, unknown>) =>
 describe('AuthGuard', () => {
   let jwtService: jest.Mocked<Pick<JwtService, 'verifyAsync'>>;
   let reflector: jest.Mocked<Pick<Reflector, 'getAllAndOverride'>>;
+  let permissionsCacheService: jest.Mocked<
+    Pick<PermissionsCacheService, 'getPermissions'>
+  >;
   let guard: AuthGuard;
 
   beforeEach(() => {
     jwtService = { verifyAsync: jest.fn() };
     reflector = { getAllAndOverride: jest.fn() };
+    permissionsCacheService = { getPermissions: jest.fn() };
     guard = new AuthGuard(
       jwtService as unknown as JwtService,
       reflector as unknown as Reflector,
+      permissionsCacheService as unknown as PermissionsCacheService,
     );
   });
 
@@ -46,17 +52,19 @@ describe('AuthGuard', () => {
     ).rejects.toThrow(UnauthorizedException);
   });
 
-  it('attaches the decoded payload to the request on a valid token', async () => {
+  it('attaches the decoded payload plus resolved permissions to the request on a valid token', async () => {
     reflector.getAllAndOverride.mockReturnValue(false);
-    const payload = { sub: 1, phone: '01700000000' };
+    const payload = { id: 1, roles: ['STAFF'] };
     jwtService.verifyAsync.mockResolvedValue(payload);
+    permissionsCacheService.getPermissions.mockResolvedValue(['US_R']);
     const request: Record<string, unknown> = {
       cookies: { accessToken: 'good-token' },
     };
 
     await expect(guard.canActivate(contextWith(request))).resolves.toBe(true);
     expect(jwtService.verifyAsync).toHaveBeenCalledWith('good-token');
-    expect(request.user).toEqual(payload);
+    expect(permissionsCacheService.getPermissions).toHaveBeenCalledWith(1);
+    expect(request.user).toEqual({ ...payload, permissions: ['US_R'] });
   });
 
   it('rejects an expired or malformed token', async () => {
@@ -113,11 +121,17 @@ describe('AuthGuard', () => {
         signOptions: { expiresIn: '15m' },
       });
       reflector.getAllAndOverride.mockReturnValue(false);
-      realGuard = new AuthGuard(real, reflector as unknown as Reflector);
+      permissionsCacheService.getPermissions.mockResolvedValue([]);
+      realGuard = new AuthGuard(
+        real,
+        reflector as unknown as Reflector,
+        permissionsCacheService as unknown as PermissionsCacheService,
+      );
     });
 
-    it('accepts a token this service signed and attaches its payload', async () => {
-      const token = await real.signAsync({ id: 7, permissions: ['US_R'] });
+    it("accepts a token this service signed and attaches its payload plus resolved permissions", async () => {
+      const token = await real.signAsync({ id: 7, roles: ['STAFF'] });
+      permissionsCacheService.getPermissions.mockResolvedValue(['US_R']);
       const request: Record<string, unknown> = {
         cookies: { accessToken: token },
       };
@@ -125,17 +139,18 @@ describe('AuthGuard', () => {
       await expect(realGuard.canActivate(contextWith(request))).resolves.toBe(
         true,
       );
+      expect(permissionsCacheService.getPermissions).toHaveBeenCalledWith(7);
       expect(request.user).toEqual(
-        expect.objectContaining({ id: 7, permissions: ['US_R'] }),
+        expect.objectContaining({ id: 7, roles: ['STAFF'], permissions: ['US_R'] }),
       );
     });
 
     // The classic JWT bypass: strip the signature and claim the token needs
-    // none. Anyone could then mint themselves any id and any permission set.
+    // none. Anyone could then mint themselves any id and any role set.
     it('rejects an alg:none token carrying an admin payload', async () => {
       const token = `${b64({ alg: 'none', typ: 'JWT' })}.${b64({
         id: 1,
-        permissions: ['US_RW'],
+        roles: ['ADMIN'],
       })}.`;
 
       await expect(
@@ -144,7 +159,7 @@ describe('AuthGuard', () => {
     });
 
     it('rejects a token whose signature was simply removed', async () => {
-      const signed = await real.signAsync({ id: 1, permissions: ['US_RW'] });
+      const signed = await real.signAsync({ id: 1, roles: ['ADMIN'] });
       const [header, payload] = signed.split('.');
 
       await expect(
@@ -156,7 +171,7 @@ describe('AuthGuard', () => {
 
     it('rejects a token signed with a different secret', async () => {
       const other = new JwtService({ secret: 'b'.repeat(40) });
-      const token = await other.signAsync({ id: 1, permissions: ['US_RW'] });
+      const token = await other.signAsync({ id: 1, roles: ['ADMIN'] });
 
       await expect(
         realGuard.canActivate(contextWith({ cookies: { accessToken: token } })),
@@ -164,11 +179,11 @@ describe('AuthGuard', () => {
     });
 
     it('rejects a token whose payload was edited after signing', async () => {
-      const signed = await real.signAsync({ id: 7, permissions: [] });
+      const signed = await real.signAsync({ id: 7, roles: [] });
       const [header, , signature] = signed.split('.');
       const tampered = `${header}.${b64({
         id: 7,
-        permissions: ['US_RW'],
+        roles: ['ADMIN'],
       })}.${signature}`;
 
       await expect(
@@ -180,7 +195,7 @@ describe('AuthGuard', () => {
 
     it('rejects an expired token', async () => {
       const token = await real.signAsync(
-        { id: 7, permissions: [] },
+        { id: 7, roles: [] },
         { expiresIn: '-1s' },
       );
 

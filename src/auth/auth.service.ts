@@ -18,6 +18,7 @@ import { PrismaService } from '../prisma/prisma.service';
 // import { MailService } from '../mail/mail.service';
 import { PasswordChangeDto } from './dto/passwordChangeDto';
 import * as crypto from 'crypto';
+import { OAuth2Client } from 'google-auth-library';
 
 // #33: emails are PII and were logged in full on every login/forgot-password
 // attempt. Keep enough to correlate a support ticket without writing the
@@ -34,8 +35,18 @@ function redactEmail(email: string): string {
 // Flip once MailModule is wired back up.
 const MAIL_ENABLED = false;
 
+// Only role NAMEs are signed into the JWT — permissions are resolved
+// per-request from these roles (via a short-TTL cache; see
+// PermissionsCacheService) so a role/permission change takes effect within
+// that TTL instead of only once the token expires/refreshes.
 export type UserPayload = {
   id: number;
+  roles: string[];
+};
+
+// What AuthGuard/PublicAuthGuard attach to `request.user` once they've
+// resolved the token's roles into the current permission set.
+export type AuthenticatedUser = UserPayload & {
   permissions: string[];
 };
 
@@ -44,6 +55,10 @@ export class AuthService {
   private readonly logger = new Logger(AuthService.name);
   private readonly isProduction: boolean;
   private dummyPasswordHashPromise?: Promise<string>;
+  // Undefined when GOOGLE_CLIENT_ID is unset (optional, see env.validation.ts)
+  // — googleLogin checks this before touching the client.
+  private readonly googleClientId?: string;
+  private readonly googleClient?: OAuth2Client;
 
   constructor(
     private userService: UserService,
@@ -56,6 +71,59 @@ export class AuthService {
   ) {
     this.isProduction =
       this.configService.get<string>('NODE_ENV') === 'production';
+
+    this.googleClientId = this.configService.get<string>('GOOGLE_CLIENT_ID');
+    if (this.googleClientId) {
+      this.googleClient = new OAuth2Client(this.googleClientId);
+    }
+  }
+
+  /**
+   * Shared by every path that ends in a signed-in session (login,
+   * googleLogin) — fetches the user's current roles, signs the access
+   * token, mints a refresh token, and sets both session cookies. Pulled out
+   * once so a third login method never has to re-derive this by hand.
+   *
+   * `refreshAccessToken` does NOT go through here: it rotates an existing
+   * refresh-token row instead of minting a new one, and returns a different
+   * response body — same split as the reference implementation this was
+   * ported from.
+   */
+  private async issueSession(
+    user: { id: number; fullName: string; email: string },
+    res: Response,
+    extra?: Record<string, unknown>,
+  ): Promise<any> {
+    const roles = await this.userService.getUserRoles(user.id);
+
+    const payload: UserPayload = {
+      id: user.id,
+      roles,
+    };
+
+    const accessToken = await this.jwtService.signAsync(payload);
+    const { cookieValue, expiresAt } =
+      await this.refreshTokenService.createToken(user.id);
+
+    res.cookie('refresh_token', cookieValue, this.getCookieOptions(expiresAt));
+
+    const accessTokenExpiry = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
+    res.cookie(
+      'accessToken',
+      accessToken,
+      this.getCookieOptions(accessTokenExpiry),
+    );
+
+    // No `id` in the body — unlike the reference implementation, printobd's
+    // documented response contract (docs/api/auth/google-login.md) never
+    // included one; adding it here would be a silent API change.
+    return res.status(200).json({
+      user: {
+        name: user.fullName,
+        email: user.email,
+      },
+      ...extra,
+    });
   }
 
   private getCookieOptions(expires?: Date) {
@@ -130,39 +198,8 @@ export class AuthService {
 
       await this.userService.resetFailedLogins(foundUser.id);
 
-      const permissions = await this.userService.getUserPermissions(
-        foundUser.id,
-      );
-
-      const payload: UserPayload = {
-        id: foundUser.id,
-        permissions,
-      };
-
-      const accessToken = await this.jwtService.signAsync(payload);
-      const { cookieValue, expiresAt } =
-        await this.refreshTokenService.createToken(foundUser.id);
-
-      res.cookie(
-        'refresh_token',
-        cookieValue,
-        this.getCookieOptions(expiresAt),
-      );
-
-      const accessTokenExpiry = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
-      res.cookie(
-        'accessToken',
-        accessToken,
-        this.getCookieOptions(accessTokenExpiry),
-      );
-
       this.logger.log(`Login successful for user ID: ${foundUser.id}`);
-      return res.status(200).json({
-        user: {
-          name: foundUser.fullName,
-          email: foundUser.email,
-        },
-      });
+      return await this.issueSession(foundUser, res);
     } catch (error: any) {
       // A known auth failure (invalid credentials) carries its own status
       // and a message already safe to return — rethrow it as-is. Anything
@@ -181,6 +218,16 @@ export class AuthService {
       10,
     );
     return this.dummyPasswordHashPromise;
+  }
+
+  /**
+   * Fills the required `password` column for an account created via Google
+   * Sign-In. Never handed back to the caller or emailed — email/password
+   * login stays a dead end for this account until the user sets their own
+   * password through change-password/forgot-password.
+   */
+  private generateRandomPassword(): string {
+    return crypto.randomBytes(24).toString('base64url');
   }
 
   async logout(req: Request, res: Response): Promise<any> {
@@ -223,11 +270,11 @@ export class AuthService {
         throw new UnauthorizedException('Account is deactivated');
       }
 
-      const permissions = await this.userService.getUserPermissions(userId);
+      const roles = await this.userService.getUserRoles(userId);
 
       const payload: UserPayload = {
         id: userId,
-        permissions,
+        roles,
       };
 
       const newAccessToken = await this.jwtService.signAsync(payload);
@@ -275,7 +322,14 @@ export class AuthService {
       throw new NotFoundException('User not found');
     }
 
-    const permissions = await this.userService.getUserPermissions(userId);
+    // Fetched directly, not through the cache — this is a one-off
+    // admin-facing read, not a per-request hot path, and it doubles as an
+    // "am I actually seeing what's in the DB right now" check independent
+    // of whatever the token/cache currently think.
+    const [roles, permissions] = await Promise.all([
+      this.userService.getUserRoles(userId),
+      this.userService.getUserPermissions(userId),
+    ]);
 
     // Return public user information (exclude password)
     return {
@@ -283,6 +337,7 @@ export class AuthService {
       email: user.email,
       fullName: user.fullName,
       isActive: user.isActive,
+      roles,
       permissions,
     };
   }
@@ -394,5 +449,56 @@ export class AuthService {
       `Password successfully reset for user ID: ${resetToken.userId}`,
     );
     return { message: 'Password has been successfully reset' };
+  }
+
+  async googleLogin(idToken: string, res: Response): Promise<any> {
+    if (!this.googleClient) {
+      throw new ServiceUnavailableException(
+        'Google sign-in is not configured',
+      );
+    }
+
+    this.logger.log('Google login attempt');
+
+    let ticket;
+    try {
+      ticket = await this.googleClient.verifyIdToken({
+        idToken,
+        audience: this.googleClientId,
+      });
+    } catch (err: any) {
+      // Verification failure (bad signature, wrong audience, expired token)
+      // — never echo `err.message` back to the caller (#28-style leak), the
+      // library's message can include token internals.
+      this.logger.warn(`Google login failed: invalid idToken (${err.message})`);
+      throw new UnauthorizedException('Invalid Google token');
+    }
+
+    const payload = ticket.getPayload();
+    if (!payload?.email || !payload.email_verified || !payload.sub) {
+      throw new UnauthorizedException('Google account has no verified email');
+    }
+
+    const randomPassword = this.generateRandomPassword();
+    const hashedPassword = await bcrypt.hash(randomPassword, 10);
+    const { user, isNewUser } = await this.userService.findOrCreateByGoogle(
+      {
+        googleId: payload.sub,
+        email: payload.email,
+        fullName: payload.name || 'New User',
+        avatarUrl: payload.picture,
+      },
+      hashedPassword,
+    );
+
+    // Same rule as login (#20): an account switched off after it was linked
+    // must not be revivable through the Google path either.
+    if (!user.isActive) {
+      this.logger.warn(`Google login blocked for deactivated user ID: ${user.id}`);
+      throw new UnauthorizedException('Account is deactivated');
+    }
+
+    this.logger.log(`Google login successful for user ID: ${user.id}`);
+    return await this.issueSession(user, res, { isNewUser });
   }
 }

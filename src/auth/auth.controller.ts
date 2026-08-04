@@ -18,12 +18,13 @@ import { SigninDto } from './dto/signinDto';
 import { PassresetDto } from './dto/passResetDto';
 import { PasswordChangeDto } from './dto/passwordChangeDto';
 import { ForgotPasswordDto } from './dto/forgotPasswordDto';
+import { GoogleLoginDto } from './dto/googleLoginDto';
 import { AuthGuard } from './auth.guard';
 // import { User } from 'src/user/schemas/user.schema';
-import { UserPayload } from './auth.service';
+import { AuthenticatedUser } from './auth.service';
 import { Throttle } from '@nestjs/throttler';
 
-export type RequestWithAuth = Request & { user: UserPayload };
+export type RequestWithAuth = Request & { user: AuthenticatedUser };
 
 @Controller('auth')
 export class AuthController {
@@ -80,5 +81,11 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   async resetPassword(@Body() dto: PassresetDto) {
     return this.authService.resetPassword(dto.token, dto.password);
+  }
+
+  @Post('google')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async googleLogin(@Res() res: Response, @Body() dto: GoogleLoginDto) {
+    return this.authService.googleLogin(dto.idToken, res);
   }
 }

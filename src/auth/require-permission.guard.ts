@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PERMISSIONS_KEY } from './decorators/require-permissions.decorator';
-import { UserPayload } from './auth.service';
+import { AuthenticatedUser } from './auth.service';
 import { IS_PUBLIC_KEY } from './decorators/public-route.decorator';
 
 @Injectable()
@@ -30,7 +30,7 @@ export class RequirePermissionGuard implements CanActivate {
       return true;
     }
 
-    const { user } = context.switchToHttp().getRequest<{ user: UserPayload }>();
+    const { user } = context.switchToHttp().getRequest<{ user: AuthenticatedUser }>();
 
     if (!user || !user.permissions) {
       throw new ForbiddenException('User permissions not found');

@@ -7,10 +7,14 @@ import { CreateRoleDto } from './dto/create-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
+import { PermissionsCacheService } from '../permissions-cache.service';
 
 @Injectable()
 export class RoleService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private permissionsCacheService: PermissionsCacheService,
+  ) {}
 
   async create(createRoleDto: CreateRoleDto) {
     const { permissionIds, ...roleData } = createRoleDto;
@@ -119,7 +123,7 @@ export class RoleService {
     const role = await this.findOne(name); // Ensures role exists
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const updated = await this.prisma.$transaction(async (tx) => {
         const updatedRole = await tx.role.update({
           where: { name: role.name },
           data: roleData,
@@ -162,6 +166,14 @@ export class RoleService {
         }
         return fullRole;
       });
+
+      // The role's permission set changed — every member's cached
+      // permissions are stale until the next TTL expiry unless bumped now.
+      if (permissionIds !== undefined) {
+        await this.permissionsCacheService.invalidateAll();
+      }
+
+      return updated;
     } catch (e) {
       if (e.code === 'P2002') {
         throw new ConflictException(
@@ -174,8 +186,14 @@ export class RoleService {
 
   async remove(name: string) {
     const role = await this.findOne(name);
-    return this.prisma.role.delete({
+    const removed = await this.prisma.role.delete({
       where: { name: role.name },
     });
+
+    // Deleting a role cascades UserRole/RolePermission rows, which can
+    // change what every former member of that role sees.
+    await this.permissionsCacheService.invalidateAll();
+
+    return removed;
   }
 }

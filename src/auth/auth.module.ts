@@ -54,6 +54,10 @@ import { RequirePermissionGuard } from './require-permission.guard';
   providers: [
     AuthService,
     RefreshTokenService,
+    // AuthGuard/PublicAuthGuard depend on PermissionsCacheService
+    // (src/rbac/permissions-cache.service.ts) — no import needed here since
+    // PermissionsCacheModule is @Global() and registered once in
+    // AppModule.
     AuthGuard,
     PublicAuthGuard,
     RequirePermissionGuard,

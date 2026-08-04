@@ -7,10 +7,14 @@ import { CreatePermissionDto } from './dto/create-permission.dto';
 import { UpdatePermissionDto } from './dto/update-permission.dto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
+import { PermissionsCacheService } from '../permissions-cache.service';
 
 @Injectable()
 export class PermissionService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private permissionsCacheService: PermissionsCacheService,
+  ) {}
 
   async create(createPermissionDto: CreatePermissionDto) {
     try {
@@ -63,16 +67,28 @@ export class PermissionService {
 
   async update(id: number, updatePermissionDto: UpdatePermissionDto) {
     const permission = await this.findOne(id);
-    return this.prisma.permission.update({
+    const updated = await this.prisma.permission.update({
       where: { id: permission.id },
       data: updatePermissionDto,
     });
+
+    // `code` is the literal string RequirePermissionGuard compares against —
+    // a rename must not be served from a stale cache entry, unlike misk-bd's
+    // equivalent (which doesn't invalidate here at all).
+    await this.permissionsCacheService.invalidateAll();
+
+    return updated;
   }
 
   async remove(id: number) {
     const permission = await this.findOne(id);
-    return this.prisma.permission.delete({
+    const removed = await this.prisma.permission.delete({
       where: { id: permission.id },
     });
+
+    // Cascades RolePermission rows, shrinking every holding role's set.
+    await this.permissionsCacheService.invalidateAll();
+
+    return removed;
   }
 }

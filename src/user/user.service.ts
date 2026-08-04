@@ -1,4 +1,6 @@
 import {
+  forwardRef,
+  Inject,
   Injectable,
   NotFoundException,
   ConflictException,
@@ -9,10 +11,15 @@ import { UserQueryDto } from './dto/user-query.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from 'src/generated/prisma/client';
 import * as bcrypt from 'bcrypt';
+import { PermissionsCacheService } from '../rbac/permissions-cache.service';
 
 @Injectable()
 export class UserService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Inject(forwardRef(() => PermissionsCacheService))
+    private permissionsCacheService: PermissionsCacheService,
+  ) {}
 
   async create(createUserDto: CreateUserDto) {
     const { roleIds, ...userData } = createUserDto;
@@ -20,7 +27,7 @@ export class UserService {
     const hashedPassword = await bcrypt.hash(userData.password, 10);
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const created = await this.prisma.$transaction(async (tx) => {
         const user = await tx.user.create({
           data: {
             ...userData,
@@ -45,6 +52,12 @@ export class UserService {
           },
         });
       });
+
+      if (roleIds?.length) {
+        await this.permissionsCacheService.invalidateAll();
+      }
+
+      return created;
     } catch (e) {
       if (e.code === 'P2002') {
         throw new ConflictException('Email already exists');
@@ -155,6 +168,61 @@ export class UserService {
     return user;
   }
 
+  /** Google Sign-In lookup by the verified ID token's `sub` claim. */
+  async findByGoogleId(googleId: string) {
+    return this.prisma.user.findUnique({ where: { googleId } });
+  }
+
+  /**
+   * Google Sign-In upsert (auth.service.ts#googleLogin). Three cases, in
+   * order: an existing Google-linked account signs straight in; an existing
+   * password account with a matching, Google-verified email gets `googleId`
+   * linked onto it so the same person doesn't end up with two accounts;
+   * otherwise a new account is created. `hashedPassword` fills the required
+   * `password` column for a Google-only account — the caller generates a
+   * random one so email/password login stays a dead end until the user sets
+   * their own via change-password.
+   */
+  async findOrCreateByGoogle(
+    profile: {
+      googleId: string;
+      email: string;
+      fullName: string;
+      avatarUrl?: string;
+    },
+    hashedPassword: string,
+  ) {
+    const byGoogleId = await this.findByGoogleId(profile.googleId);
+    if (byGoogleId) {
+      return { user: byGoogleId, isNewUser: false };
+    }
+
+    const byEmail = await this.prisma.user.findUnique({
+      where: { email: profile.email },
+    });
+    if (byEmail) {
+      const linked = await this.prisma.user.update({
+        where: { id: byEmail.id },
+        data: {
+          googleId: profile.googleId,
+          avatarUrl: byEmail.avatarUrl ?? profile.avatarUrl,
+        },
+      });
+      return { user: linked, isNewUser: false };
+    }
+
+    const created = await this.prisma.user.create({
+      data: {
+        googleId: profile.googleId,
+        email: profile.email,
+        fullName: profile.fullName,
+        avatarUrl: profile.avatarUrl,
+        password: hashedPassword,
+      },
+    });
+    return { user: created, isNewUser: true };
+  }
+
   /**
    * #26: after `LOCKOUT_THRESHOLD` consecutive bad passwords, lock the
    * account for `LOCKOUT_MINUTES` rather than letting a brute force run
@@ -185,6 +253,18 @@ export class UserService {
       where: { id: userId },
       data: { failedLoginAttempts: 0, lockedUntil: null },
     });
+  }
+
+  /** Role NAMEs (Role's PK) — this is what gets signed into the JWT now; see auth.service.ts. */
+  async getUserRoles(userId: number): Promise<string[]> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { roles: { include: { role: true } } },
+    });
+
+    if (!user) return [];
+
+    return user.roles.map((ur) => ur.role.name);
   }
 
   async getUserPermissions(userId: number): Promise<string[]> {
@@ -229,7 +309,7 @@ export class UserService {
     const user = await this.findOne(id); // Ensures user exists
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const updated = await this.prisma.$transaction(async (tx) => {
         const updatedUser = await tx.user.update({
           where: { id: user.id },
           data: userData,
@@ -260,6 +340,14 @@ export class UserService {
           },
         });
       });
+
+      // The signed-in user's roles just changed — their cached permission
+      // set is stale until the next TTL expiry unless bumped now.
+      if (roleIds !== undefined) {
+        await this.permissionsCacheService.invalidateAll();
+      }
+
+      return updated;
     } catch (e) {
       if (e.code === 'P2002') {
         throw new ConflictException('Email already exists');

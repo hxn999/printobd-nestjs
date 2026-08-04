@@ -94,6 +94,7 @@ const ROUTES: RouteSpec[] = [
   R('AuthController',         'refreshAccessToken','post',   'refresh',           '/api/auth/refresh',                  'public'),
   R('AuthController',         'forgotPassword',    'post',   'forgot-password',   '/api/auth/forgot-password',          'public'),
   R('AuthController',         'resetPassword',     'post',   'reset-password',    '/api/auth/reset-password',           'public'),
+  R('AuthController',         'googleLogin',       'post',   'google',            '/api/auth/google',                   'public'),
 
   // aamarPay redirects/callbacks. Unauthenticated on purpose - #8/#9 make the
   // body decide nothing, so there is no privilege here to protect.
@@ -354,6 +355,7 @@ describe('Tier 1 — access control', () => {
           'GET /api/varsity',
           'GET /health',
           'POST /api/auth/forgot-password',
+          'POST /api/auth/google',
           'POST /api/auth/login',
           'POST /api/auth/refresh',
           'POST /api/auth/reset-password',
@@ -429,9 +431,15 @@ describe('Tier 1 — access control', () => {
       expect(res.status).toBe(401);
     });
 
-    it('a token carrying no permissions array is refused, not waved through', async () => {
+    it('a user with no cached/known permissions is refused, not waved through', async () => {
+      // Permissions are resolved per-request from PermissionsCacheService,
+      // not read off the token (see auth.guard.ts) — so the equivalent of
+      // "no permissions array" is a userId nothing has ever registered a
+      // permission set for. A fresh id (never passed to `userCookie`) is
+      // exactly that; the harness's PermissionsCacheService stub resolves it
+      // to `[]`, same as a real cache/DB miss would for an unknown user.
       const jwt = harness.app.get(JwtService);
-      const token = await jwt.signAsync({ id: 1 });
+      const token = await jwt.signAsync({ id: 999_999, roles: [] });
       const res = await http()
         .get('/api/user')
         .set('Cookie', `accessToken=${token}`);

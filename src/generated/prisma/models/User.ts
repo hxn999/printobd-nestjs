@@ -46,6 +46,8 @@ export type UserMinAggregateOutputType = {
   updatedAt: Date | null
   failedLoginAttempts: number | null
   lockedUntil: Date | null
+  googleId: string | null
+  avatarUrl: string | null
 }
 
 export type UserMaxAggregateOutputType = {
@@ -58,6 +60,8 @@ export type UserMaxAggregateOutputType = {
   updatedAt: Date | null
   failedLoginAttempts: number | null
   lockedUntil: Date | null
+  googleId: string | null
+  avatarUrl: string | null
 }
 
 export type UserCountAggregateOutputType = {
@@ -70,6 +74,8 @@ export type UserCountAggregateOutputType = {
   updatedAt: number
   failedLoginAttempts: number
   lockedUntil: number
+  googleId: number
+  avatarUrl: number
   _all: number
 }
 
@@ -94,6 +100,8 @@ export type UserMinAggregateInputType = {
   updatedAt?: true
   failedLoginAttempts?: true
   lockedUntil?: true
+  googleId?: true
+  avatarUrl?: true
 }
 
 export type UserMaxAggregateInputType = {
@@ -106,6 +114,8 @@ export type UserMaxAggregateInputType = {
   updatedAt?: true
   failedLoginAttempts?: true
   lockedUntil?: true
+  googleId?: true
+  avatarUrl?: true
 }
 
 export type UserCountAggregateInputType = {
@@ -118,6 +128,8 @@ export type UserCountAggregateInputType = {
   updatedAt?: true
   failedLoginAttempts?: true
   lockedUntil?: true
+  googleId?: true
+  avatarUrl?: true
   _all?: true
 }
 
@@ -217,6 +229,8 @@ export type UserGroupByOutputType = {
   updatedAt: Date
   failedLoginAttempts: number
   lockedUntil: Date | null
+  googleId: string | null
+  avatarUrl: string | null
   _count: UserCountAggregateOutputType | null
   _avg: UserAvgAggregateOutputType | null
   _sum: UserSumAggregateOutputType | null
@@ -252,6 +266,8 @@ export type UserWhereInput = {
   updatedAt?: Prisma.DateTimeFilter<"User"> | Date | string
   failedLoginAttempts?: Prisma.IntFilter<"User"> | number
   lockedUntil?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
+  googleId?: Prisma.StringNullableFilter<"User"> | string | null
+  avatarUrl?: Prisma.StringNullableFilter<"User"> | string | null
   roles?: Prisma.UserRoleListRelationFilter
   connectedPrinter?: Prisma.XOR<Prisma.PrinterNullableScalarRelationFilter, Prisma.PrinterWhereInput> | null
   printOrders?: Prisma.PrintOrderListRelationFilter
@@ -271,6 +287,8 @@ export type UserOrderByWithRelationInput = {
   updatedAt?: Prisma.SortOrder
   failedLoginAttempts?: Prisma.SortOrder
   lockedUntil?: Prisma.SortOrderInput | Prisma.SortOrder
+  googleId?: Prisma.SortOrderInput | Prisma.SortOrder
+  avatarUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   roles?: Prisma.UserRoleOrderByRelationAggregateInput
   connectedPrinter?: Prisma.PrinterOrderByWithRelationInput
   printOrders?: Prisma.PrintOrderOrderByRelationAggregateInput
@@ -283,6 +301,7 @@ export type UserOrderByWithRelationInput = {
 export type UserWhereUniqueInput = Prisma.AtLeast<{
   id?: number
   email?: string
+  googleId?: string
   AND?: Prisma.UserWhereInput | Prisma.UserWhereInput[]
   OR?: Prisma.UserWhereInput[]
   NOT?: Prisma.UserWhereInput | Prisma.UserWhereInput[]
@@ -293,6 +312,7 @@ export type UserWhereUniqueInput = Prisma.AtLeast<{
   updatedAt?: Prisma.DateTimeFilter<"User"> | Date | string
   failedLoginAttempts?: Prisma.IntFilter<"User"> | number
   lockedUntil?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
+  avatarUrl?: Prisma.StringNullableFilter<"User"> | string | null
   roles?: Prisma.UserRoleListRelationFilter
   connectedPrinter?: Prisma.XOR<Prisma.PrinterNullableScalarRelationFilter, Prisma.PrinterWhereInput> | null
   printOrders?: Prisma.PrintOrderListRelationFilter
@@ -300,7 +320,7 @@ export type UserWhereUniqueInput = Prisma.AtLeast<{
   refreshTokens?: Prisma.RefreshTokenListRelationFilter
   passwordResetTokens?: Prisma.PasswordResetTokenListRelationFilter
   fileProcesses?: Prisma.FileProcessListRelationFilter
-}, "id" | "email">
+}, "id" | "email" | "googleId">
 
 export type UserOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
@@ -312,6 +332,8 @@ export type UserOrderByWithAggregationInput = {
   updatedAt?: Prisma.SortOrder
   failedLoginAttempts?: Prisma.SortOrder
   lockedUntil?: Prisma.SortOrderInput | Prisma.SortOrder
+  googleId?: Prisma.SortOrderInput | Prisma.SortOrder
+  avatarUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.UserCountOrderByAggregateInput
   _avg?: Prisma.UserAvgOrderByAggregateInput
   _max?: Prisma.UserMaxOrderByAggregateInput
@@ -332,6 +354,8 @@ export type UserScalarWhereWithAggregatesInput = {
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"User"> | Date | string
   failedLoginAttempts?: Prisma.IntWithAggregatesFilter<"User"> | number
   lockedUntil?: Prisma.DateTimeNullableWithAggregatesFilter<"User"> | Date | string | null
+  googleId?: Prisma.StringNullableWithAggregatesFilter<"User"> | string | null
+  avatarUrl?: Prisma.StringNullableWithAggregatesFilter<"User"> | string | null
 }
 
 export type UserCreateInput = {
@@ -343,6 +367,8 @@ export type UserCreateInput = {
   updatedAt?: Date | string
   failedLoginAttempts?: number
   lockedUntil?: Date | string | null
+  googleId?: string | null
+  avatarUrl?: string | null
   roles?: Prisma.UserRoleCreateNestedManyWithoutUserInput
   connectedPrinter?: Prisma.PrinterCreateNestedOneWithoutConnectedUserInput
   printOrders?: Prisma.PrintOrderCreateNestedManyWithoutUserInput
@@ -362,6 +388,8 @@ export type UserUncheckedCreateInput = {
   updatedAt?: Date | string
   failedLoginAttempts?: number
   lockedUntil?: Date | string | null
+  googleId?: string | null
+  avatarUrl?: string | null
   roles?: Prisma.UserRoleUncheckedCreateNestedManyWithoutUserInput
   connectedPrinter?: Prisma.PrinterUncheckedCreateNestedOneWithoutConnectedUserInput
   printOrders?: Prisma.PrintOrderUncheckedCreateNestedManyWithoutUserInput
@@ -380,6 +408,8 @@ export type UserUpdateInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
   lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  googleId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatarUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   roles?: Prisma.UserRoleUpdateManyWithoutUserNestedInput
   connectedPrinter?: Prisma.PrinterUpdateOneWithoutConnectedUserNestedInput
   printOrders?: Prisma.PrintOrderUpdateManyWithoutUserNestedInput
@@ -399,6 +429,8 @@ export type UserUncheckedUpdateInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
   lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  googleId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatarUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   roles?: Prisma.UserRoleUncheckedUpdateManyWithoutUserNestedInput
   connectedPrinter?: Prisma.PrinterUncheckedUpdateOneWithoutConnectedUserNestedInput
   printOrders?: Prisma.PrintOrderUncheckedUpdateManyWithoutUserNestedInput
@@ -418,6 +450,8 @@ export type UserCreateManyInput = {
   updatedAt?: Date | string
   failedLoginAttempts?: number
   lockedUntil?: Date | string | null
+  googleId?: string | null
+  avatarUrl?: string | null
 }
 
 export type UserUpdateManyMutationInput = {
@@ -429,6 +463,8 @@ export type UserUpdateManyMutationInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
   lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  googleId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatarUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type UserUncheckedUpdateManyInput = {
@@ -441,6 +477,8 @@ export type UserUncheckedUpdateManyInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
   lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  googleId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatarUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type UserCountOrderByAggregateInput = {
@@ -453,6 +491,8 @@ export type UserCountOrderByAggregateInput = {
   updatedAt?: Prisma.SortOrder
   failedLoginAttempts?: Prisma.SortOrder
   lockedUntil?: Prisma.SortOrder
+  googleId?: Prisma.SortOrder
+  avatarUrl?: Prisma.SortOrder
 }
 
 export type UserAvgOrderByAggregateInput = {
@@ -470,6 +510,8 @@ export type UserMaxOrderByAggregateInput = {
   updatedAt?: Prisma.SortOrder
   failedLoginAttempts?: Prisma.SortOrder
   lockedUntil?: Prisma.SortOrder
+  googleId?: Prisma.SortOrder
+  avatarUrl?: Prisma.SortOrder
 }
 
 export type UserMinOrderByAggregateInput = {
@@ -482,6 +524,8 @@ export type UserMinOrderByAggregateInput = {
   updatedAt?: Prisma.SortOrder
   failedLoginAttempts?: Prisma.SortOrder
   lockedUntil?: Prisma.SortOrder
+  googleId?: Prisma.SortOrder
+  avatarUrl?: Prisma.SortOrder
 }
 
 export type UserSumOrderByAggregateInput = {
@@ -521,6 +565,10 @@ export type IntFieldUpdateOperationsInput = {
 
 export type NullableDateTimeFieldUpdateOperationsInput = {
   set?: Date | string | null
+}
+
+export type NullableStringFieldUpdateOperationsInput = {
+  set?: string | null
 }
 
 export type UserCreateNestedOneWithoutRefreshTokensInput = {
@@ -638,6 +686,8 @@ export type UserCreateWithoutRefreshTokensInput = {
   updatedAt?: Date | string
   failedLoginAttempts?: number
   lockedUntil?: Date | string | null
+  googleId?: string | null
+  avatarUrl?: string | null
   roles?: Prisma.UserRoleCreateNestedManyWithoutUserInput
   connectedPrinter?: Prisma.PrinterCreateNestedOneWithoutConnectedUserInput
   printOrders?: Prisma.PrintOrderCreateNestedManyWithoutUserInput
@@ -656,6 +706,8 @@ export type UserUncheckedCreateWithoutRefreshTokensInput = {
   updatedAt?: Date | string
   failedLoginAttempts?: number
   lockedUntil?: Date | string | null
+  googleId?: string | null
+  avatarUrl?: string | null
   roles?: Prisma.UserRoleUncheckedCreateNestedManyWithoutUserInput
   connectedPrinter?: Prisma.PrinterUncheckedCreateNestedOneWithoutConnectedUserInput
   printOrders?: Prisma.PrintOrderUncheckedCreateNestedManyWithoutUserInput
@@ -689,6 +741,8 @@ export type UserUpdateWithoutRefreshTokensInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
   lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  googleId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatarUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   roles?: Prisma.UserRoleUpdateManyWithoutUserNestedInput
   connectedPrinter?: Prisma.PrinterUpdateOneWithoutConnectedUserNestedInput
   printOrders?: Prisma.PrintOrderUpdateManyWithoutUserNestedInput
@@ -707,6 +761,8 @@ export type UserUncheckedUpdateWithoutRefreshTokensInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
   lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  googleId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatarUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   roles?: Prisma.UserRoleUncheckedUpdateManyWithoutUserNestedInput
   connectedPrinter?: Prisma.PrinterUncheckedUpdateOneWithoutConnectedUserNestedInput
   printOrders?: Prisma.PrintOrderUncheckedUpdateManyWithoutUserNestedInput
@@ -724,6 +780,8 @@ export type UserCreateWithoutPasswordResetTokensInput = {
   updatedAt?: Date | string
   failedLoginAttempts?: number
   lockedUntil?: Date | string | null
+  googleId?: string | null
+  avatarUrl?: string | null
   roles?: Prisma.UserRoleCreateNestedManyWithoutUserInput
   connectedPrinter?: Prisma.PrinterCreateNestedOneWithoutConnectedUserInput
   printOrders?: Prisma.PrintOrderCreateNestedManyWithoutUserInput
@@ -742,6 +800,8 @@ export type UserUncheckedCreateWithoutPasswordResetTokensInput = {
   updatedAt?: Date | string
   failedLoginAttempts?: number
   lockedUntil?: Date | string | null
+  googleId?: string | null
+  avatarUrl?: string | null
   roles?: Prisma.UserRoleUncheckedCreateNestedManyWithoutUserInput
   connectedPrinter?: Prisma.PrinterUncheckedCreateNestedOneWithoutConnectedUserInput
   printOrders?: Prisma.PrintOrderUncheckedCreateNestedManyWithoutUserInput
@@ -775,6 +835,8 @@ export type UserUpdateWithoutPasswordResetTokensInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
   lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  googleId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatarUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   roles?: Prisma.UserRoleUpdateManyWithoutUserNestedInput
   connectedPrinter?: Prisma.PrinterUpdateOneWithoutConnectedUserNestedInput
   printOrders?: Prisma.PrintOrderUpdateManyWithoutUserNestedInput
@@ -793,6 +855,8 @@ export type UserUncheckedUpdateWithoutPasswordResetTokensInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
   lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  googleId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatarUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   roles?: Prisma.UserRoleUncheckedUpdateManyWithoutUserNestedInput
   connectedPrinter?: Prisma.PrinterUncheckedUpdateOneWithoutConnectedUserNestedInput
   printOrders?: Prisma.PrintOrderUncheckedUpdateManyWithoutUserNestedInput
@@ -810,6 +874,8 @@ export type UserCreateWithoutRolesInput = {
   updatedAt?: Date | string
   failedLoginAttempts?: number
   lockedUntil?: Date | string | null
+  googleId?: string | null
+  avatarUrl?: string | null
   connectedPrinter?: Prisma.PrinterCreateNestedOneWithoutConnectedUserInput
   printOrders?: Prisma.PrintOrderCreateNestedManyWithoutUserInput
   paymentTransactions?: Prisma.PaymentTransactionCreateNestedManyWithoutUserInput
@@ -828,6 +894,8 @@ export type UserUncheckedCreateWithoutRolesInput = {
   updatedAt?: Date | string
   failedLoginAttempts?: number
   lockedUntil?: Date | string | null
+  googleId?: string | null
+  avatarUrl?: string | null
   connectedPrinter?: Prisma.PrinterUncheckedCreateNestedOneWithoutConnectedUserInput
   printOrders?: Prisma.PrintOrderUncheckedCreateNestedManyWithoutUserInput
   paymentTransactions?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutUserInput
@@ -861,6 +929,8 @@ export type UserUpdateWithoutRolesInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
   lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  googleId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatarUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   connectedPrinter?: Prisma.PrinterUpdateOneWithoutConnectedUserNestedInput
   printOrders?: Prisma.PrintOrderUpdateManyWithoutUserNestedInput
   paymentTransactions?: Prisma.PaymentTransactionUpdateManyWithoutUserNestedInput
@@ -879,6 +949,8 @@ export type UserUncheckedUpdateWithoutRolesInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
   lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  googleId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatarUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   connectedPrinter?: Prisma.PrinterUncheckedUpdateOneWithoutConnectedUserNestedInput
   printOrders?: Prisma.PrintOrderUncheckedUpdateManyWithoutUserNestedInput
   paymentTransactions?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutUserNestedInput
@@ -896,6 +968,8 @@ export type UserCreateWithoutConnectedPrinterInput = {
   updatedAt?: Date | string
   failedLoginAttempts?: number
   lockedUntil?: Date | string | null
+  googleId?: string | null
+  avatarUrl?: string | null
   roles?: Prisma.UserRoleCreateNestedManyWithoutUserInput
   printOrders?: Prisma.PrintOrderCreateNestedManyWithoutUserInput
   paymentTransactions?: Prisma.PaymentTransactionCreateNestedManyWithoutUserInput
@@ -914,6 +988,8 @@ export type UserUncheckedCreateWithoutConnectedPrinterInput = {
   updatedAt?: Date | string
   failedLoginAttempts?: number
   lockedUntil?: Date | string | null
+  googleId?: string | null
+  avatarUrl?: string | null
   roles?: Prisma.UserRoleUncheckedCreateNestedManyWithoutUserInput
   printOrders?: Prisma.PrintOrderUncheckedCreateNestedManyWithoutUserInput
   paymentTransactions?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutUserInput
@@ -947,6 +1023,8 @@ export type UserUpdateWithoutConnectedPrinterInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
   lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  googleId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatarUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   roles?: Prisma.UserRoleUpdateManyWithoutUserNestedInput
   printOrders?: Prisma.PrintOrderUpdateManyWithoutUserNestedInput
   paymentTransactions?: Prisma.PaymentTransactionUpdateManyWithoutUserNestedInput
@@ -965,6 +1043,8 @@ export type UserUncheckedUpdateWithoutConnectedPrinterInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
   lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  googleId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatarUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   roles?: Prisma.UserRoleUncheckedUpdateManyWithoutUserNestedInput
   printOrders?: Prisma.PrintOrderUncheckedUpdateManyWithoutUserNestedInput
   paymentTransactions?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutUserNestedInput
@@ -982,6 +1062,8 @@ export type UserCreateWithoutPrintOrdersInput = {
   updatedAt?: Date | string
   failedLoginAttempts?: number
   lockedUntil?: Date | string | null
+  googleId?: string | null
+  avatarUrl?: string | null
   roles?: Prisma.UserRoleCreateNestedManyWithoutUserInput
   connectedPrinter?: Prisma.PrinterCreateNestedOneWithoutConnectedUserInput
   paymentTransactions?: Prisma.PaymentTransactionCreateNestedManyWithoutUserInput
@@ -1000,6 +1082,8 @@ export type UserUncheckedCreateWithoutPrintOrdersInput = {
   updatedAt?: Date | string
   failedLoginAttempts?: number
   lockedUntil?: Date | string | null
+  googleId?: string | null
+  avatarUrl?: string | null
   roles?: Prisma.UserRoleUncheckedCreateNestedManyWithoutUserInput
   connectedPrinter?: Prisma.PrinterUncheckedCreateNestedOneWithoutConnectedUserInput
   paymentTransactions?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutUserInput
@@ -1033,6 +1117,8 @@ export type UserUpdateWithoutPrintOrdersInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
   lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  googleId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatarUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   roles?: Prisma.UserRoleUpdateManyWithoutUserNestedInput
   connectedPrinter?: Prisma.PrinterUpdateOneWithoutConnectedUserNestedInput
   paymentTransactions?: Prisma.PaymentTransactionUpdateManyWithoutUserNestedInput
@@ -1051,6 +1137,8 @@ export type UserUncheckedUpdateWithoutPrintOrdersInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
   lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  googleId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatarUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   roles?: Prisma.UserRoleUncheckedUpdateManyWithoutUserNestedInput
   connectedPrinter?: Prisma.PrinterUncheckedUpdateOneWithoutConnectedUserNestedInput
   paymentTransactions?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutUserNestedInput
@@ -1068,6 +1156,8 @@ export type UserCreateWithoutFileProcessesInput = {
   updatedAt?: Date | string
   failedLoginAttempts?: number
   lockedUntil?: Date | string | null
+  googleId?: string | null
+  avatarUrl?: string | null
   roles?: Prisma.UserRoleCreateNestedManyWithoutUserInput
   connectedPrinter?: Prisma.PrinterCreateNestedOneWithoutConnectedUserInput
   printOrders?: Prisma.PrintOrderCreateNestedManyWithoutUserInput
@@ -1086,6 +1176,8 @@ export type UserUncheckedCreateWithoutFileProcessesInput = {
   updatedAt?: Date | string
   failedLoginAttempts?: number
   lockedUntil?: Date | string | null
+  googleId?: string | null
+  avatarUrl?: string | null
   roles?: Prisma.UserRoleUncheckedCreateNestedManyWithoutUserInput
   connectedPrinter?: Prisma.PrinterUncheckedCreateNestedOneWithoutConnectedUserInput
   printOrders?: Prisma.PrintOrderUncheckedCreateNestedManyWithoutUserInput
@@ -1119,6 +1211,8 @@ export type UserUpdateWithoutFileProcessesInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
   lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  googleId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatarUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   roles?: Prisma.UserRoleUpdateManyWithoutUserNestedInput
   connectedPrinter?: Prisma.PrinterUpdateOneWithoutConnectedUserNestedInput
   printOrders?: Prisma.PrintOrderUpdateManyWithoutUserNestedInput
@@ -1137,6 +1231,8 @@ export type UserUncheckedUpdateWithoutFileProcessesInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
   lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  googleId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatarUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   roles?: Prisma.UserRoleUncheckedUpdateManyWithoutUserNestedInput
   connectedPrinter?: Prisma.PrinterUncheckedUpdateOneWithoutConnectedUserNestedInput
   printOrders?: Prisma.PrintOrderUncheckedUpdateManyWithoutUserNestedInput
@@ -1154,6 +1250,8 @@ export type UserCreateWithoutPaymentTransactionsInput = {
   updatedAt?: Date | string
   failedLoginAttempts?: number
   lockedUntil?: Date | string | null
+  googleId?: string | null
+  avatarUrl?: string | null
   roles?: Prisma.UserRoleCreateNestedManyWithoutUserInput
   connectedPrinter?: Prisma.PrinterCreateNestedOneWithoutConnectedUserInput
   printOrders?: Prisma.PrintOrderCreateNestedManyWithoutUserInput
@@ -1172,6 +1270,8 @@ export type UserUncheckedCreateWithoutPaymentTransactionsInput = {
   updatedAt?: Date | string
   failedLoginAttempts?: number
   lockedUntil?: Date | string | null
+  googleId?: string | null
+  avatarUrl?: string | null
   roles?: Prisma.UserRoleUncheckedCreateNestedManyWithoutUserInput
   connectedPrinter?: Prisma.PrinterUncheckedCreateNestedOneWithoutConnectedUserInput
   printOrders?: Prisma.PrintOrderUncheckedCreateNestedManyWithoutUserInput
@@ -1205,6 +1305,8 @@ export type UserUpdateWithoutPaymentTransactionsInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
   lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  googleId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatarUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   roles?: Prisma.UserRoleUpdateManyWithoutUserNestedInput
   connectedPrinter?: Prisma.PrinterUpdateOneWithoutConnectedUserNestedInput
   printOrders?: Prisma.PrintOrderUpdateManyWithoutUserNestedInput
@@ -1223,6 +1325,8 @@ export type UserUncheckedUpdateWithoutPaymentTransactionsInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
   lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  googleId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatarUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   roles?: Prisma.UserRoleUncheckedUpdateManyWithoutUserNestedInput
   connectedPrinter?: Prisma.PrinterUncheckedUpdateOneWithoutConnectedUserNestedInput
   printOrders?: Prisma.PrintOrderUncheckedUpdateManyWithoutUserNestedInput
@@ -1317,6 +1421,8 @@ export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   updatedAt?: boolean
   failedLoginAttempts?: boolean
   lockedUntil?: boolean
+  googleId?: boolean
+  avatarUrl?: boolean
   roles?: boolean | Prisma.User$rolesArgs<ExtArgs>
   connectedPrinter?: boolean | Prisma.User$connectedPrinterArgs<ExtArgs>
   printOrders?: boolean | Prisma.User$printOrdersArgs<ExtArgs>
@@ -1337,6 +1443,8 @@ export type UserSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   updatedAt?: boolean
   failedLoginAttempts?: boolean
   lockedUntil?: boolean
+  googleId?: boolean
+  avatarUrl?: boolean
 }, ExtArgs["result"]["user"]>
 
 export type UserSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -1349,6 +1457,8 @@ export type UserSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   updatedAt?: boolean
   failedLoginAttempts?: boolean
   lockedUntil?: boolean
+  googleId?: boolean
+  avatarUrl?: boolean
 }, ExtArgs["result"]["user"]>
 
 export type UserSelectScalar = {
@@ -1361,9 +1471,11 @@ export type UserSelectScalar = {
   updatedAt?: boolean
   failedLoginAttempts?: boolean
   lockedUntil?: boolean
+  googleId?: boolean
+  avatarUrl?: boolean
 }
 
-export type UserOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "email" | "fullName" | "password" | "isActive" | "createdAt" | "updatedAt" | "failedLoginAttempts" | "lockedUntil", ExtArgs["result"]["user"]>
+export type UserOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "email" | "fullName" | "password" | "isActive" | "createdAt" | "updatedAt" | "failedLoginAttempts" | "lockedUntil" | "googleId" | "avatarUrl", ExtArgs["result"]["user"]>
 export type UserInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   roles?: boolean | Prisma.User$rolesArgs<ExtArgs>
   connectedPrinter?: boolean | Prisma.User$connectedPrinterArgs<ExtArgs>
@@ -1398,6 +1510,8 @@ export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
     updatedAt: Date
     failedLoginAttempts: number
     lockedUntil: Date | null
+    googleId: string | null
+    avatarUrl: string | null
   }, ExtArgs["result"]["user"]>
   composites: {}
 }
@@ -1837,6 +1951,8 @@ export interface UserFieldRefs {
   readonly updatedAt: Prisma.FieldRef<"User", 'DateTime'>
   readonly failedLoginAttempts: Prisma.FieldRef<"User", 'Int'>
   readonly lockedUntil: Prisma.FieldRef<"User", 'DateTime'>
+  readonly googleId: Prisma.FieldRef<"User", 'String'>
+  readonly avatarUrl: Prisma.FieldRef<"User", 'String'>
 }
     
 

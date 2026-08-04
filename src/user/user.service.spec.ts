@@ -2,6 +2,12 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { NotFoundException } from '@nestjs/common';
 import { UserService } from './user.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { PermissionsCacheService } from '../rbac/permissions-cache.service';
+
+const fakePermissionsCacheService = () => ({
+  invalidateAll: jest.fn(),
+  getPermissions: jest.fn(),
+});
 
 /**
  * Guards docs/hardening-plan.md #18. The password hash is now omitted by
@@ -31,7 +37,14 @@ describe('UserService (password exposure)', () => {
     };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [UserService, { provide: PrismaService, useValue: prisma }],
+      providers: [
+        UserService,
+        { provide: PrismaService, useValue: prisma },
+        {
+          provide: PermissionsCacheService,
+          useValue: fakePermissionsCacheService(),
+        },
+      ],
     }).compile();
 
     service = module.get(UserService);
@@ -74,6 +87,25 @@ describe('UserService (password exposure)', () => {
     const call = prisma.user.findMany.mock.calls[0][0];
     expect(call.omit).toBeUndefined();
   });
+
+  it('getUserRoles returns the role names', async () => {
+    prisma.user.findUnique.mockResolvedValueOnce({
+      id: 1,
+      roles: [{ role: { name: 'ADMIN' } }, { role: { name: 'STAFF' } }],
+    });
+
+    const roles = await service.getUserRoles(1);
+
+    expect(roles).toEqual(['ADMIN', 'STAFF']);
+  });
+
+  it('getUserRoles returns an empty array when the user is gone', async () => {
+    prisma.user.findUnique.mockResolvedValueOnce(null);
+
+    const roles = await service.getUserRoles(999);
+
+    expect(roles).toEqual([]);
+  });
 });
 
 /**
@@ -85,6 +117,7 @@ describe('UserService (password exposure)', () => {
 describe('UserService (deactivation revokes sessions)', () => {
   let service: UserService;
   let prisma: any;
+  let permissionsCacheService: ReturnType<typeof fakePermissionsCacheService>;
 
   beforeEach(async () => {
     prisma = {
@@ -104,9 +137,14 @@ describe('UserService (deactivation revokes sessions)', () => {
     prisma.$transaction.mockImplementation((arg: any) =>
       typeof arg === 'function' ? arg(prisma) : Promise.all(arg),
     );
+    permissionsCacheService = fakePermissionsCacheService();
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [UserService, { provide: PrismaService, useValue: prisma }],
+      providers: [
+        UserService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: PermissionsCacheService, useValue: permissionsCacheService },
+      ],
     }).compile();
 
     service = module.get(UserService);
@@ -131,6 +169,15 @@ describe('UserService (deactivation revokes sessions)', () => {
     await service.update(1, { fullName: 'New Name' } as any);
 
     expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
+    expect(permissionsCacheService.invalidateAll).not.toHaveBeenCalled();
+  });
+
+  it('invalidates the permissions cache when roleIds are reassigned', async () => {
+    prisma.user.findUnique.mockResolvedValue(activeUser);
+
+    await service.update(1, { roleIds: ['ADMIN'] } as any);
+
+    expect(permissionsCacheService.invalidateAll).toHaveBeenCalledTimes(1);
   });
 
   it('does not re-revoke an already-inactive user', async () => {
@@ -167,7 +214,14 @@ describe('UserService (login lockout)', () => {
     };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [UserService, { provide: PrismaService, useValue: prisma }],
+      providers: [
+        UserService,
+        { provide: PrismaService, useValue: prisma },
+        {
+          provide: PermissionsCacheService,
+          useValue: fakePermissionsCacheService(),
+        },
+      ],
     }).compile();
 
     service = module.get(UserService);

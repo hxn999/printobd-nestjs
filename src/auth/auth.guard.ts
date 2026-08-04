@@ -6,15 +6,17 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
-import { UserPayload } from './auth.service';
+import { AuthenticatedUser, UserPayload } from './auth.service';
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC_KEY } from './decorators/public-route.decorator';
+import { PermissionsCacheService } from '../rbac/permissions-cache.service';
 
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
     private jwtService: JwtService,
     private reflector: Reflector,
+    private permissionsCacheService: PermissionsCacheService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -33,9 +35,15 @@ export class AuthGuard implements CanActivate {
 
     try {
       const payload: UserPayload = await this.jwtService.verifyAsync(token);
-      // 💡 We're assigning the payload to the request object here
-      // so that we can access it in our route handlers
-      request['user'] = payload;
+      // The token only carries role names; resolve the current permission
+      // set from the DB (via a short-TTL cache) so revoked/changed
+      // permissions apply within that TTL instead of only once the access
+      // token expires.
+      const permissions = await this.permissionsCacheService.getPermissions(
+        payload.id,
+      );
+      const user: AuthenticatedUser = { ...payload, permissions };
+      request['user'] = user;
     } catch {
       if (isPublic) {
         return true; // Skip authentication

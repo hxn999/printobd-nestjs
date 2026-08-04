@@ -51,6 +51,7 @@ import { PrintOrderService } from '../printing/print-order/print-order.service';
 import { UserService } from '../user/user.service';
 import { AuthService } from '../auth/auth.service';
 import { PaymentsService } from '../payments/payments.service';
+import { PermissionsCacheService } from '../rbac/permissions-cache.service';
 
 export const TEST_JWT_SECRET = 'access-control-spec-secret-at-least-32-chars';
 
@@ -103,6 +104,13 @@ export type Harness = {
 export async function createAccessControlHarness(): Promise<Harness> {
   const prisma = new InMemoryPrisma();
 
+  // AuthGuard/PublicAuthGuard now resolve permissions from
+  // PermissionsCacheService rather than reading them off the token (see
+  // PermissionsCacheService, auth.guard.ts). `userCookie` still hands out
+  // permissions per call, so this map is the harness's stand-in for what a
+  // real DB lookup would return, keyed by the same userId the token carries.
+  const permissionsByUserId = new Map<number, string[]>();
+
   const moduleRef = await Test.createTestingModule({
     imports: [
       JwtModule.register({
@@ -113,6 +121,14 @@ export async function createAccessControlHarness(): Promise<Harness> {
     controllers: ALL_CONTROLLERS,
     providers: [
       { provide: PrismaService, useValue: prisma },
+      {
+        provide: PermissionsCacheService,
+        useValue: {
+          getPermissions: async (userId: number) =>
+            permissionsByUserId.get(userId) ?? [],
+          invalidateAll: async () => {},
+        },
+      },
       // The owner-scoped services are real: their `where` clauses are what
       // this suite is actually testing. Everything else (R2, aamarPay, BullMQ,
       // mail, the CRUD services with no tenancy of their own) is auto-mocked —
@@ -175,7 +191,12 @@ export async function createAccessControlHarness(): Promise<Harness> {
     app,
     prisma,
     async userCookie(userId: number, permissions: string[] = []) {
-      const token = await jwt.signAsync({ id: userId, permissions });
+      permissionsByUserId.set(userId, permissions);
+      // Roles are never inspected by RequirePermissionGuard (it reads
+      // request.user.permissions, resolved above) — this suite tests
+      // authorization outcomes, not role-name plumbing, so any non-empty
+      // placeholder is fine here.
+      const token = await jwt.signAsync({ id: userId, roles: ['TEST'] });
       return `accessToken=${token}`;
     },
     guestCookie(anonId: string) {

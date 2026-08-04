@@ -61,6 +61,9 @@ export const OPTIONAL_OTHER = [
   'SMTP_USER',
   'SMTP_PASS',
   'SMTP_FROM',
+  // Google Sign-In (auth.service.ts#googleLogin). Optional: unset disables
+  // POST /auth/google (see the check below) rather than failing boot.
+  'GOOGLE_CLIENT_ID',
 ] as const;
 
 const NUMERIC = ['REDIS_PORT'] as const;

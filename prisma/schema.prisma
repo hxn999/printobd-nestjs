@@ -29,6 +29,12 @@ model User {
   failedLoginAttempts Int       @default(0)
   lockedUntil         DateTime?
 
+  // Google Sign-In. `googleId` is Google's stable `sub` claim from the
+  // verified ID token (auth.service.ts#googleLogin) — unique per Google
+  // account and never reused, unlike email.
+  googleId  String? @unique
+  avatarUrl String?
+
   roles               UserRole[]
   connectedPrinter    Printer? // OneToOne: related_name="connected_printers"
   printOrders         PrintOrder[]

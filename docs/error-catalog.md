@@ -57,6 +57,9 @@ indicates a bug rather than a legitimate rejection.
 | `"Incorrect old password"` | 400 | `POST /auth/change-password` with a wrong current password. | Standard "current password incorrect" field-level error. |
 | `"Invalid or expired password reset token"` | 400 | `POST /auth/reset-password` with a token that's wrong, already used (tokens are single-use, deleted on redemption), or older than 15 minutes. | Send the user back to "forgot password" to request a new link; don't let them retry the same token. |
 | `"User not found"` | 404 | Edge case in the refresh path where the token is valid but the user row is gone. | Treat as session-invalid, same as `"Invalid refresh token"`. |
+| `"Invalid Google token"` | 401 | `POST /auth/google` — the ID token failed verification (bad signature, expired, wrong audience). | Re-run Google Sign-In for a fresh token. Full contract: `docs/api/auth/google-login.md`. |
+| `"Google account has no verified email"` | 401 | `POST /auth/google` — token verified but Google reports no email or `email_verified: false`. | Offer email/password signup, or ask the user to verify their email with Google first. |
+| `"Google sign-in is not configured"` | 503 | `POST /auth/google` — `GOOGLE_CLIENT_ID` unset in the backend env. | Hide the "Sign in with Google" button; this is a deploy/config issue, not a per-request one. |
 
 **Contract notes:** `POST /auth/reset-password` takes `token` in the **body**, not the query string (moved under #23) — a frontend still doing `?token=` gets a validation error for a missing required field, not the reset-specific message above.
 

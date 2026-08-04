@@ -6,11 +6,15 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
-import { UserPayload } from './auth.service';
+import { AuthenticatedUser, UserPayload } from './auth.service';
+import { PermissionsCacheService } from '../rbac/permissions-cache.service';
 
 @Injectable()
 export class PublicAuthGuard implements CanActivate {
-  constructor(private jwtService: JwtService) {}
+  constructor(
+    private jwtService: JwtService,
+    private permissionsCacheService: PermissionsCacheService,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request: Request = context.switchToHttp().getRequest();
@@ -21,7 +25,11 @@ export class PublicAuthGuard implements CanActivate {
 
     try {
       const payload: UserPayload = await this.jwtService.verifyAsync(token);
-      request['user'] = payload;
+      const permissions = await this.permissionsCacheService.getPermissions(
+        payload.id,
+      );
+      const user: AuthenticatedUser = { ...payload, permissions };
+      request['user'] = user;
     } catch {
       return true;
     }
