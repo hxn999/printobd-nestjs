@@ -4,6 +4,7 @@ import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
+import { OrderSerialModule } from '../printing/print-order/order-serial.module';
 import { AamarPayProvider } from './aamarpay.provider';
 import { PaymentVerificationProcessor } from './payment-verification.processor';
 import {
@@ -15,6 +16,7 @@ import {
   imports: [
     PrismaModule,
     AuthModule,
+    OrderSerialModule,
     // Producer *and* consumer, unlike the file-process queue: the work is a
     // single gateway lookup and belongs next to the service that owns the
     // payment state machine (docs/hardening-plan.md #8).

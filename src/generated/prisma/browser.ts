@@ -73,6 +73,13 @@ export type Printer = Prisma.PrinterModel
  */
 export type PrintOrder = Prisma.PrintOrderModel
 /**
+ * Model PrintOrderSerialCounter
+ * One row per printer per day, holding the last serial handed out. The row is
+ * created and bumped by a single `INSERT ... ON CONFLICT DO UPDATE` so two
+ * payments settling at the same moment cannot receive the same number.
+ */
+export type PrintOrderSerialCounter = Prisma.PrintOrderSerialCounterModel
+/**
  * Model Print
  * 
  */

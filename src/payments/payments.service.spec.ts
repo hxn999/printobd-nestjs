@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AamarPayProvider } from './aamarpay.provider';
 import { InitiatePaymentDto } from './dto/initiatePaymentDto';
 import { PAYMENT_VERIFICATION_QUEUE } from './payment-verification.queue';
+import { OrderSerialService } from '../printing/print-order/order-serial.service';
 
 /**
  * Guards docs/hardening-plan.md #6. `POST /payments/init` used to take `amount`
@@ -21,6 +22,7 @@ describe('PaymentsService (server-side pricing)', () => {
   let prisma: any;
   let aamarpay: { createSession: jest.Mock; searchTransaction: jest.Mock };
   let queue: { add: jest.Mock };
+  let orderSerial: { assignSerial: jest.Mock };
 
   // 60 + 40 line items + a 1 Tk platform fee = 101 Tk, owned by user 7.
   const order = {
@@ -59,6 +61,8 @@ describe('PaymentsService (server-side pricing)', () => {
 
     queue = { add: jest.fn().mockResolvedValue({ id: 'job-1' }) };
 
+    orderSerial = { assignSerial: jest.fn().mockResolvedValue('08-100') };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PaymentsService,
@@ -66,6 +70,7 @@ describe('PaymentsService (server-side pricing)', () => {
         { provide: AamarPayProvider, useValue: aamarpay },
         { provide: ConfigService, useValue: { get: jest.fn() } },
         { provide: getQueueToken(PAYMENT_VERIFICATION_QUEUE), useValue: queue },
+        { provide: OrderSerialService, useValue: orderSerial },
       ],
     }).compile();
 
@@ -441,6 +446,40 @@ describe('PaymentsService (server-side pricing)', () => {
           where: { id: 42 },
           data: { status: 'RECEIVED' },
         });
+      });
+
+      it('mints the counter serial for the promoted order', async () => {
+        aamarpay.searchTransaction.mockResolvedValue(verifiedSuccess);
+
+        await service.validateAndFinalize('TRAN1', { tran_id: 'TRAN1' });
+
+        expect(orderSerial.assignSerial).toHaveBeenCalledWith(42);
+      });
+
+      it('still reports success when the serial cannot be minted', async () => {
+        // The money is already taken. A counter number that failed to allocate
+        // is a backfill job, not a reason to tell the customer the payment died.
+        aamarpay.searchTransaction.mockResolvedValue(verifiedSuccess);
+        orderSerial.assignSerial.mockRejectedValue(new Error('counter down'));
+
+        const result = await service.validateAndFinalize('TRAN1', {
+          tran_id: 'TRAN1',
+        });
+
+        expect(result.success).toBe(true);
+        expect(lastUpdate().status).toBe('SUCCESS');
+      });
+
+      it('mints no serial for a payment that did not succeed', async () => {
+        aamarpay.searchTransaction.mockResolvedValue({
+          ...verifiedSuccess,
+          pay_status: 'Failed',
+          status_code: '7',
+        });
+
+        await service.validateAndFinalize('TRAN1', { tran_id: 'TRAN1' });
+
+        expect(orderSerial.assignSerial).not.toHaveBeenCalled();
       });
 
       it('takes its columns from the verified record, not the callback', async () => {

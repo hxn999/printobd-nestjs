@@ -62,6 +62,7 @@ export const ModelName = {
   PrintingPoint: 'PrintingPoint',
   Printer: 'Printer',
   PrintOrder: 'PrintOrder',
+  PrintOrderSerialCounter: 'PrintOrderSerialCounter',
   Print: 'Print',
   FileProcess: 'FileProcess',
   PaymentTransaction: 'PaymentTransaction'
@@ -197,10 +198,22 @@ export const PrintOrderScalarFieldEnum = {
   name: 'name',
   status: 'status',
   platformFee: 'platformFee',
-  createdAt: 'createdAt'
+  createdAt: 'createdAt',
+  serialDate: 'serialDate',
+  serialSeq: 'serialSeq',
+  serialNo: 'serialNo'
 } as const
 
 export type PrintOrderScalarFieldEnum = (typeof PrintOrderScalarFieldEnum)[keyof typeof PrintOrderScalarFieldEnum]
+
+
+export const PrintOrderSerialCounterScalarFieldEnum = {
+  printerId: 'printerId',
+  serialDate: 'serialDate',
+  lastSeq: 'lastSeq'
+} as const
+
+export type PrintOrderSerialCounterScalarFieldEnum = (typeof PrintOrderSerialCounterScalarFieldEnum)[keyof typeof PrintOrderSerialCounterScalarFieldEnum]
 
 
 export const PrintScalarFieldEnum = {

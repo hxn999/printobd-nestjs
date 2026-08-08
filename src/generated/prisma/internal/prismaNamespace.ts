@@ -395,6 +395,7 @@ export const ModelName = {
   PrintingPoint: 'PrintingPoint',
   Printer: 'Printer',
   PrintOrder: 'PrintOrder',
+  PrintOrderSerialCounter: 'PrintOrderSerialCounter',
   Print: 'Print',
   FileProcess: 'FileProcess',
   PaymentTransaction: 'PaymentTransaction'
@@ -413,7 +414,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "refreshToken" | "passwordResetToken" | "role" | "permission" | "userRole" | "rolePermission" | "varsity" | "printingPoint" | "printer" | "printOrder" | "print" | "fileProcess" | "paymentTransaction"
+    modelProps: "user" | "refreshToken" | "passwordResetToken" | "role" | "permission" | "userRole" | "rolePermission" | "varsity" | "printingPoint" | "printer" | "printOrder" | "printOrderSerialCounter" | "print" | "fileProcess" | "paymentTransaction"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1231,6 +1232,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    PrintOrderSerialCounter: {
+      payload: Prisma.$PrintOrderSerialCounterPayload<ExtArgs>
+      fields: Prisma.PrintOrderSerialCounterFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.PrintOrderSerialCounterFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrintOrderSerialCounterPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.PrintOrderSerialCounterFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrintOrderSerialCounterPayload>
+        }
+        findFirst: {
+          args: Prisma.PrintOrderSerialCounterFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrintOrderSerialCounterPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.PrintOrderSerialCounterFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrintOrderSerialCounterPayload>
+        }
+        findMany: {
+          args: Prisma.PrintOrderSerialCounterFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrintOrderSerialCounterPayload>[]
+        }
+        create: {
+          args: Prisma.PrintOrderSerialCounterCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrintOrderSerialCounterPayload>
+        }
+        createMany: {
+          args: Prisma.PrintOrderSerialCounterCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.PrintOrderSerialCounterCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrintOrderSerialCounterPayload>[]
+        }
+        delete: {
+          args: Prisma.PrintOrderSerialCounterDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrintOrderSerialCounterPayload>
+        }
+        update: {
+          args: Prisma.PrintOrderSerialCounterUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrintOrderSerialCounterPayload>
+        }
+        deleteMany: {
+          args: Prisma.PrintOrderSerialCounterDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.PrintOrderSerialCounterUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.PrintOrderSerialCounterUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrintOrderSerialCounterPayload>[]
+        }
+        upsert: {
+          args: Prisma.PrintOrderSerialCounterUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrintOrderSerialCounterPayload>
+        }
+        aggregate: {
+          args: Prisma.PrintOrderSerialCounterAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregatePrintOrderSerialCounter>
+        }
+        groupBy: {
+          args: Prisma.PrintOrderSerialCounterGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PrintOrderSerialCounterGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.PrintOrderSerialCounterCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PrintOrderSerialCounterCountAggregateOutputType> | number
+        }
+      }
+    }
     Print: {
       payload: Prisma.$PrintPayload<ExtArgs>
       fields: Prisma.PrintFieldRefs
@@ -1606,10 +1681,22 @@ export const PrintOrderScalarFieldEnum = {
   name: 'name',
   status: 'status',
   platformFee: 'platformFee',
-  createdAt: 'createdAt'
+  createdAt: 'createdAt',
+  serialDate: 'serialDate',
+  serialSeq: 'serialSeq',
+  serialNo: 'serialNo'
 } as const
 
 export type PrintOrderScalarFieldEnum = (typeof PrintOrderScalarFieldEnum)[keyof typeof PrintOrderScalarFieldEnum]
+
+
+export const PrintOrderSerialCounterScalarFieldEnum = {
+  printerId: 'printerId',
+  serialDate: 'serialDate',
+  lastSeq: 'lastSeq'
+} as const
+
+export type PrintOrderSerialCounterScalarFieldEnum = (typeof PrintOrderSerialCounterScalarFieldEnum)[keyof typeof PrintOrderSerialCounterScalarFieldEnum]
 
 
 export const PrintScalarFieldEnum = {
@@ -2027,6 +2114,7 @@ export type GlobalOmitConfig = {
   printingPoint?: Prisma.PrintingPointOmit
   printer?: Prisma.PrinterOmit
   printOrder?: Prisma.PrintOrderOmit
+  printOrderSerialCounter?: Prisma.PrintOrderSerialCounterOmit
   print?: Prisma.PrintOmit
   fileProcess?: Prisma.FileProcessOmit
   paymentTransaction?: Prisma.PaymentTransactionOmit

@@ -219,6 +219,7 @@ export type PrinterWhereInput = {
   printingPoint?: Prisma.XOR<Prisma.PrintingPointScalarRelationFilter, Prisma.PrintingPointWhereInput>
   connectedUser?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
   printOrders?: Prisma.PrintOrderListRelationFilter
+  serialCounters?: Prisma.PrintOrderSerialCounterListRelationFilter
 }
 
 export type PrinterOrderByWithRelationInput = {
@@ -229,6 +230,7 @@ export type PrinterOrderByWithRelationInput = {
   printingPoint?: Prisma.PrintingPointOrderByWithRelationInput
   connectedUser?: Prisma.UserOrderByWithRelationInput
   printOrders?: Prisma.PrintOrderOrderByRelationAggregateInput
+  serialCounters?: Prisma.PrintOrderSerialCounterOrderByRelationAggregateInput
 }
 
 export type PrinterWhereUniqueInput = Prisma.AtLeast<{
@@ -242,6 +244,7 @@ export type PrinterWhereUniqueInput = Prisma.AtLeast<{
   printingPoint?: Prisma.XOR<Prisma.PrintingPointScalarRelationFilter, Prisma.PrintingPointWhereInput>
   connectedUser?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
   printOrders?: Prisma.PrintOrderListRelationFilter
+  serialCounters?: Prisma.PrintOrderSerialCounterListRelationFilter
 }, "id" | "printingPointId" | "connectedUserId">
 
 export type PrinterOrderByWithAggregationInput = {
@@ -271,6 +274,7 @@ export type PrinterCreateInput = {
   printingPoint: Prisma.PrintingPointCreateNestedOneWithoutPrinterInput
   connectedUser?: Prisma.UserCreateNestedOneWithoutConnectedPrinterInput
   printOrders?: Prisma.PrintOrderCreateNestedManyWithoutPrinterInput
+  serialCounters?: Prisma.PrintOrderSerialCounterCreateNestedManyWithoutPrinterInput
 }
 
 export type PrinterUncheckedCreateInput = {
@@ -279,6 +283,7 @@ export type PrinterUncheckedCreateInput = {
   name: string
   connectedUserId?: number | null
   printOrders?: Prisma.PrintOrderUncheckedCreateNestedManyWithoutPrinterInput
+  serialCounters?: Prisma.PrintOrderSerialCounterUncheckedCreateNestedManyWithoutPrinterInput
 }
 
 export type PrinterUpdateInput = {
@@ -286,6 +291,7 @@ export type PrinterUpdateInput = {
   printingPoint?: Prisma.PrintingPointUpdateOneRequiredWithoutPrinterNestedInput
   connectedUser?: Prisma.UserUpdateOneWithoutConnectedPrinterNestedInput
   printOrders?: Prisma.PrintOrderUpdateManyWithoutPrinterNestedInput
+  serialCounters?: Prisma.PrintOrderSerialCounterUpdateManyWithoutPrinterNestedInput
 }
 
 export type PrinterUncheckedUpdateInput = {
@@ -294,6 +300,7 @@ export type PrinterUncheckedUpdateInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   connectedUserId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   printOrders?: Prisma.PrintOrderUncheckedUpdateManyWithoutPrinterNestedInput
+  serialCounters?: Prisma.PrintOrderSerialCounterUncheckedUpdateManyWithoutPrinterNestedInput
 }
 
 export type PrinterCreateManyInput = {
@@ -443,10 +450,25 @@ export type PrinterUpdateOneRequiredWithoutPrintOrdersNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.PrinterUpdateToOneWithWhereWithoutPrintOrdersInput, Prisma.PrinterUpdateWithoutPrintOrdersInput>, Prisma.PrinterUncheckedUpdateWithoutPrintOrdersInput>
 }
 
+export type PrinterCreateNestedOneWithoutSerialCountersInput = {
+  create?: Prisma.XOR<Prisma.PrinterCreateWithoutSerialCountersInput, Prisma.PrinterUncheckedCreateWithoutSerialCountersInput>
+  connectOrCreate?: Prisma.PrinterCreateOrConnectWithoutSerialCountersInput
+  connect?: Prisma.PrinterWhereUniqueInput
+}
+
+export type PrinterUpdateOneRequiredWithoutSerialCountersNestedInput = {
+  create?: Prisma.XOR<Prisma.PrinterCreateWithoutSerialCountersInput, Prisma.PrinterUncheckedCreateWithoutSerialCountersInput>
+  connectOrCreate?: Prisma.PrinterCreateOrConnectWithoutSerialCountersInput
+  upsert?: Prisma.PrinterUpsertWithoutSerialCountersInput
+  connect?: Prisma.PrinterWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.PrinterUpdateToOneWithWhereWithoutSerialCountersInput, Prisma.PrinterUpdateWithoutSerialCountersInput>, Prisma.PrinterUncheckedUpdateWithoutSerialCountersInput>
+}
+
 export type PrinterCreateWithoutConnectedUserInput = {
   name: string
   printingPoint: Prisma.PrintingPointCreateNestedOneWithoutPrinterInput
   printOrders?: Prisma.PrintOrderCreateNestedManyWithoutPrinterInput
+  serialCounters?: Prisma.PrintOrderSerialCounterCreateNestedManyWithoutPrinterInput
 }
 
 export type PrinterUncheckedCreateWithoutConnectedUserInput = {
@@ -454,6 +476,7 @@ export type PrinterUncheckedCreateWithoutConnectedUserInput = {
   printingPointId: number
   name: string
   printOrders?: Prisma.PrintOrderUncheckedCreateNestedManyWithoutPrinterInput
+  serialCounters?: Prisma.PrintOrderSerialCounterUncheckedCreateNestedManyWithoutPrinterInput
 }
 
 export type PrinterCreateOrConnectWithoutConnectedUserInput = {
@@ -476,6 +499,7 @@ export type PrinterUpdateWithoutConnectedUserInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   printingPoint?: Prisma.PrintingPointUpdateOneRequiredWithoutPrinterNestedInput
   printOrders?: Prisma.PrintOrderUpdateManyWithoutPrinterNestedInput
+  serialCounters?: Prisma.PrintOrderSerialCounterUpdateManyWithoutPrinterNestedInput
 }
 
 export type PrinterUncheckedUpdateWithoutConnectedUserInput = {
@@ -483,12 +507,14 @@ export type PrinterUncheckedUpdateWithoutConnectedUserInput = {
   printingPointId?: Prisma.IntFieldUpdateOperationsInput | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   printOrders?: Prisma.PrintOrderUncheckedUpdateManyWithoutPrinterNestedInput
+  serialCounters?: Prisma.PrintOrderSerialCounterUncheckedUpdateManyWithoutPrinterNestedInput
 }
 
 export type PrinterCreateWithoutPrintingPointInput = {
   name: string
   connectedUser?: Prisma.UserCreateNestedOneWithoutConnectedPrinterInput
   printOrders?: Prisma.PrintOrderCreateNestedManyWithoutPrinterInput
+  serialCounters?: Prisma.PrintOrderSerialCounterCreateNestedManyWithoutPrinterInput
 }
 
 export type PrinterUncheckedCreateWithoutPrintingPointInput = {
@@ -496,6 +522,7 @@ export type PrinterUncheckedCreateWithoutPrintingPointInput = {
   name: string
   connectedUserId?: number | null
   printOrders?: Prisma.PrintOrderUncheckedCreateNestedManyWithoutPrinterInput
+  serialCounters?: Prisma.PrintOrderSerialCounterUncheckedCreateNestedManyWithoutPrinterInput
 }
 
 export type PrinterCreateOrConnectWithoutPrintingPointInput = {
@@ -518,6 +545,7 @@ export type PrinterUpdateWithoutPrintingPointInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   connectedUser?: Prisma.UserUpdateOneWithoutConnectedPrinterNestedInput
   printOrders?: Prisma.PrintOrderUpdateManyWithoutPrinterNestedInput
+  serialCounters?: Prisma.PrintOrderSerialCounterUpdateManyWithoutPrinterNestedInput
 }
 
 export type PrinterUncheckedUpdateWithoutPrintingPointInput = {
@@ -525,12 +553,14 @@ export type PrinterUncheckedUpdateWithoutPrintingPointInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   connectedUserId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   printOrders?: Prisma.PrintOrderUncheckedUpdateManyWithoutPrinterNestedInput
+  serialCounters?: Prisma.PrintOrderSerialCounterUncheckedUpdateManyWithoutPrinterNestedInput
 }
 
 export type PrinterCreateWithoutPrintOrdersInput = {
   name: string
   printingPoint: Prisma.PrintingPointCreateNestedOneWithoutPrinterInput
   connectedUser?: Prisma.UserCreateNestedOneWithoutConnectedPrinterInput
+  serialCounters?: Prisma.PrintOrderSerialCounterCreateNestedManyWithoutPrinterInput
 }
 
 export type PrinterUncheckedCreateWithoutPrintOrdersInput = {
@@ -538,6 +568,7 @@ export type PrinterUncheckedCreateWithoutPrintOrdersInput = {
   printingPointId: number
   name: string
   connectedUserId?: number | null
+  serialCounters?: Prisma.PrintOrderSerialCounterUncheckedCreateNestedManyWithoutPrinterInput
 }
 
 export type PrinterCreateOrConnectWithoutPrintOrdersInput = {
@@ -560,6 +591,7 @@ export type PrinterUpdateWithoutPrintOrdersInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   printingPoint?: Prisma.PrintingPointUpdateOneRequiredWithoutPrinterNestedInput
   connectedUser?: Prisma.UserUpdateOneWithoutConnectedPrinterNestedInput
+  serialCounters?: Prisma.PrintOrderSerialCounterUpdateManyWithoutPrinterNestedInput
 }
 
 export type PrinterUncheckedUpdateWithoutPrintOrdersInput = {
@@ -567,6 +599,53 @@ export type PrinterUncheckedUpdateWithoutPrintOrdersInput = {
   printingPointId?: Prisma.IntFieldUpdateOperationsInput | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   connectedUserId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  serialCounters?: Prisma.PrintOrderSerialCounterUncheckedUpdateManyWithoutPrinterNestedInput
+}
+
+export type PrinterCreateWithoutSerialCountersInput = {
+  name: string
+  printingPoint: Prisma.PrintingPointCreateNestedOneWithoutPrinterInput
+  connectedUser?: Prisma.UserCreateNestedOneWithoutConnectedPrinterInput
+  printOrders?: Prisma.PrintOrderCreateNestedManyWithoutPrinterInput
+}
+
+export type PrinterUncheckedCreateWithoutSerialCountersInput = {
+  id?: number
+  printingPointId: number
+  name: string
+  connectedUserId?: number | null
+  printOrders?: Prisma.PrintOrderUncheckedCreateNestedManyWithoutPrinterInput
+}
+
+export type PrinterCreateOrConnectWithoutSerialCountersInput = {
+  where: Prisma.PrinterWhereUniqueInput
+  create: Prisma.XOR<Prisma.PrinterCreateWithoutSerialCountersInput, Prisma.PrinterUncheckedCreateWithoutSerialCountersInput>
+}
+
+export type PrinterUpsertWithoutSerialCountersInput = {
+  update: Prisma.XOR<Prisma.PrinterUpdateWithoutSerialCountersInput, Prisma.PrinterUncheckedUpdateWithoutSerialCountersInput>
+  create: Prisma.XOR<Prisma.PrinterCreateWithoutSerialCountersInput, Prisma.PrinterUncheckedCreateWithoutSerialCountersInput>
+  where?: Prisma.PrinterWhereInput
+}
+
+export type PrinterUpdateToOneWithWhereWithoutSerialCountersInput = {
+  where?: Prisma.PrinterWhereInput
+  data: Prisma.XOR<Prisma.PrinterUpdateWithoutSerialCountersInput, Prisma.PrinterUncheckedUpdateWithoutSerialCountersInput>
+}
+
+export type PrinterUpdateWithoutSerialCountersInput = {
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  printingPoint?: Prisma.PrintingPointUpdateOneRequiredWithoutPrinterNestedInput
+  connectedUser?: Prisma.UserUpdateOneWithoutConnectedPrinterNestedInput
+  printOrders?: Prisma.PrintOrderUpdateManyWithoutPrinterNestedInput
+}
+
+export type PrinterUncheckedUpdateWithoutSerialCountersInput = {
+  id?: Prisma.IntFieldUpdateOperationsInput | number
+  printingPointId?: Prisma.IntFieldUpdateOperationsInput | number
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  connectedUserId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  printOrders?: Prisma.PrintOrderUncheckedUpdateManyWithoutPrinterNestedInput
 }
 
 
@@ -576,10 +655,12 @@ export type PrinterUncheckedUpdateWithoutPrintOrdersInput = {
 
 export type PrinterCountOutputType = {
   printOrders: number
+  serialCounters: number
 }
 
 export type PrinterCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   printOrders?: boolean | PrinterCountOutputTypeCountPrintOrdersArgs
+  serialCounters?: boolean | PrinterCountOutputTypeCountSerialCountersArgs
 }
 
 /**
@@ -599,6 +680,13 @@ export type PrinterCountOutputTypeCountPrintOrdersArgs<ExtArgs extends runtime.T
   where?: Prisma.PrintOrderWhereInput
 }
 
+/**
+ * PrinterCountOutputType without action
+ */
+export type PrinterCountOutputTypeCountSerialCountersArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.PrintOrderSerialCounterWhereInput
+}
+
 
 export type PrinterSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -608,6 +696,7 @@ export type PrinterSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   printingPoint?: boolean | Prisma.PrintingPointDefaultArgs<ExtArgs>
   connectedUser?: boolean | Prisma.Printer$connectedUserArgs<ExtArgs>
   printOrders?: boolean | Prisma.Printer$printOrdersArgs<ExtArgs>
+  serialCounters?: boolean | Prisma.Printer$serialCountersArgs<ExtArgs>
   _count?: boolean | Prisma.PrinterCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["printer"]>
 
@@ -641,6 +730,7 @@ export type PrinterInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs
   printingPoint?: boolean | Prisma.PrintingPointDefaultArgs<ExtArgs>
   connectedUser?: boolean | Prisma.Printer$connectedUserArgs<ExtArgs>
   printOrders?: boolean | Prisma.Printer$printOrdersArgs<ExtArgs>
+  serialCounters?: boolean | Prisma.Printer$serialCountersArgs<ExtArgs>
   _count?: boolean | Prisma.PrinterCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type PrinterIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -658,6 +748,7 @@ export type $PrinterPayload<ExtArgs extends runtime.Types.Extensions.InternalArg
     printingPoint: Prisma.$PrintingPointPayload<ExtArgs>
     connectedUser: Prisma.$UserPayload<ExtArgs> | null
     printOrders: Prisma.$PrintOrderPayload<ExtArgs>[]
+    serialCounters: Prisma.$PrintOrderSerialCounterPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: number
@@ -1061,6 +1152,7 @@ export interface Prisma__PrinterClient<T, Null = never, ExtArgs extends runtime.
   printingPoint<T extends Prisma.PrintingPointDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PrintingPointDefaultArgs<ExtArgs>>): Prisma.Prisma__PrintingPointClient<runtime.Types.Result.GetResult<Prisma.$PrintingPointPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
   connectedUser<T extends Prisma.Printer$connectedUserArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Printer$connectedUserArgs<ExtArgs>>): Prisma.Prisma__UserClient<runtime.Types.Result.GetResult<Prisma.$UserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   printOrders<T extends Prisma.Printer$printOrdersArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Printer$printOrdersArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PrintOrderPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  serialCounters<T extends Prisma.Printer$serialCountersArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Printer$serialCountersArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PrintOrderSerialCounterPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -1535,6 +1627,30 @@ export type Printer$printOrdersArgs<ExtArgs extends runtime.Types.Extensions.Int
   take?: number
   skip?: number
   distinct?: Prisma.PrintOrderScalarFieldEnum | Prisma.PrintOrderScalarFieldEnum[]
+}
+
+/**
+ * Printer.serialCounters
+ */
+export type Printer$serialCountersArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the PrintOrderSerialCounter
+   */
+  select?: Prisma.PrintOrderSerialCounterSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the PrintOrderSerialCounter
+   */
+  omit?: Prisma.PrintOrderSerialCounterOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.PrintOrderSerialCounterInclude<ExtArgs> | null
+  where?: Prisma.PrintOrderSerialCounterWhereInput
+  orderBy?: Prisma.PrintOrderSerialCounterOrderByWithRelationInput | Prisma.PrintOrderSerialCounterOrderByWithRelationInput[]
+  cursor?: Prisma.PrintOrderSerialCounterWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.PrintOrderSerialCounterScalarFieldEnum | Prisma.PrintOrderSerialCounterScalarFieldEnum[]
 }
 
 /**

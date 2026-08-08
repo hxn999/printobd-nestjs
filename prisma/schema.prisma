@@ -139,7 +139,8 @@ model Printer {
   printingPoint PrintingPoint @relation(fields: [printingPointId], references: [id], onDelete: Cascade)
   connectedUser User?         @relation(fields: [connectedUserId], references: [id], onDelete: SetNull)
 
-  printOrders PrintOrder[]
+  printOrders    PrintOrder[]
+  serialCounters PrintOrderSerialCounter[]
 }
 
 // ============================================================
@@ -156,11 +157,33 @@ model PrintOrder {
   platformFee Int            @default(1)
   createdAt DateTime         @default(now())
 
+  // Counter-facing order number, minted only once a payment is verified (see
+  // PrintOrderSerialCounter). Null for an order nobody ever paid for.
+  serialDate DateTime? @db.Date // the local calendar day the serial belongs to
+  serialSeq  Int? // the numeric part: 100, 101, ...
+  serialNo   String? // rendered for humans: "08-100"
+
   user    User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
   printer Printer @relation(fields: [printerId], references: [id], onDelete: Cascade)
 
   prints   Print[]
   payments PaymentTransaction[]
+
+  @@unique([printerId, serialDate, serialSeq])
+  @@index([printerId, serialDate])
+}
+
+/// One row per printer per day, holding the last serial handed out. The row is
+/// created and bumped by a single `INSERT ... ON CONFLICT DO UPDATE` so two
+/// payments settling at the same moment cannot receive the same number.
+model PrintOrderSerialCounter {
+  printerId  Int
+  serialDate DateTime @db.Date
+  lastSeq    Int
+
+  printer Printer @relation(fields: [printerId], references: [id], onDelete: Cascade)
+
+  @@id([printerId, serialDate])
 }
 
 model Print {

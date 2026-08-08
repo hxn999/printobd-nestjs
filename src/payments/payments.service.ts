@@ -12,6 +12,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { OwnerContext } from 'src/common/owner-context';
 import { PAYMENT_VERIFICATION_QUEUE } from './payment-verification.queue';
+import { OrderSerialService } from 'src/printing/print-order/order-serial.service';
 
 /**
  * The only currency the gateway account is configured for. Deliberately not a
@@ -77,6 +78,7 @@ export class PaymentsService {
     private aamarpay: AamarPayProvider,
     @InjectQueue(PAYMENT_VERIFICATION_QUEUE)
     private verificationQueue: Queue,
+    private orderSerial: OrderSerialService,
   ) {}
 
   /**
@@ -409,6 +411,19 @@ export class PaymentsService {
         where: { id: updated.printOrderId },
         data: { status: 'RECEIVED' },
       });
+
+      // The counter-desk number is minted here, once the money is confirmed, so
+      // abandoned checkouts never consume one. Deliberately not fatal: the
+      // payment has already succeeded, and reporting it as failed because a
+      // counter row misbehaved would be far worse than an order that needs its
+      // serial backfilled by hand.
+      try {
+        await this.orderSerial.assignSerial(updated.printOrderId);
+      } catch (err) {
+        this.logger.error(
+          `Failed to assign serial to order ${updated.printOrderId}: ${String(err)}`,
+        );
+      }
     }
 
     return { success: outcome === 'SUCCESS', settled: true, message: outcome };

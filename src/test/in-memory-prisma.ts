@@ -114,6 +114,20 @@ const RELATIONS: Record<string, Record<string, Relation>> = {
       localField: 'id',
       foreignField: 'printerId',
     },
+    serialCounters: {
+      model: 'printOrderSerialCounter',
+      list: true,
+      localField: 'id',
+      foreignField: 'printerId',
+    },
+  },
+  printOrderSerialCounter: {
+    printer: {
+      model: 'printer',
+      list: false,
+      localField: 'printerId',
+      foreignField: 'id',
+    },
   },
   printOrder: {
     user: {
