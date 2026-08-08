@@ -59,6 +59,9 @@ $SecretKeys = @(
     'DIRECT_URL'
     'JWT_SECRET'
     'CSRF_SECRET'
+    # Write credential for the fleet's software distribution channel: whoever
+    # holds it can register a release for every print client in the field.
+    'RELEASE_REGISTRY_TOKEN'
     'REDIS_PASSWORD'
     'R2_ACCESS_KEY_ID'
     'R2_SECRET_ACCESS_KEY'
