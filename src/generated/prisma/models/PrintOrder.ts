@@ -284,6 +284,7 @@ export type PrintOrderWhereInput = {
   printer?: Prisma.XOR<Prisma.PrinterScalarRelationFilter, Prisma.PrinterWhereInput>
   prints?: Prisma.PrintListRelationFilter
   payments?: Prisma.PaymentTransactionListRelationFilter
+  progress?: Prisma.XOR<Prisma.PrintOrderProgressNullableScalarRelationFilter, Prisma.PrintOrderProgressWhereInput> | null
 }
 
 export type PrintOrderOrderByWithRelationInput = {
@@ -302,6 +303,7 @@ export type PrintOrderOrderByWithRelationInput = {
   printer?: Prisma.PrinterOrderByWithRelationInput
   prints?: Prisma.PrintOrderByRelationAggregateInput
   payments?: Prisma.PaymentTransactionOrderByRelationAggregateInput
+  progress?: Prisma.PrintOrderProgressOrderByWithRelationInput
 }
 
 export type PrintOrderWhereUniqueInput = Prisma.AtLeast<{
@@ -324,6 +326,7 @@ export type PrintOrderWhereUniqueInput = Prisma.AtLeast<{
   printer?: Prisma.XOR<Prisma.PrinterScalarRelationFilter, Prisma.PrinterWhereInput>
   prints?: Prisma.PrintListRelationFilter
   payments?: Prisma.PaymentTransactionListRelationFilter
+  progress?: Prisma.XOR<Prisma.PrintOrderProgressNullableScalarRelationFilter, Prisma.PrintOrderProgressWhereInput> | null
 }, "id" | "printerId_serialDate_serialSeq">
 
 export type PrintOrderOrderByWithAggregationInput = {
@@ -375,6 +378,7 @@ export type PrintOrderCreateInput = {
   printer: Prisma.PrinterCreateNestedOneWithoutPrintOrdersInput
   prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
+  progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
 }
 
 export type PrintOrderUncheckedCreateInput = {
@@ -391,6 +395,7 @@ export type PrintOrderUncheckedCreateInput = {
   serialNo?: string | null
   prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
+  progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
 }
 
 export type PrintOrderUpdateInput = {
@@ -406,6 +411,7 @@ export type PrintOrderUpdateInput = {
   printer?: Prisma.PrinterUpdateOneRequiredWithoutPrintOrdersNestedInput
   prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
+  progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateInput = {
@@ -422,6 +428,7 @@ export type PrintOrderUncheckedUpdateInput = {
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
+  progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderCreateManyInput = {
@@ -665,6 +672,20 @@ export type PrintOrderUpdateOneWithoutPaymentsNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.PrintOrderUpdateToOneWithWhereWithoutPaymentsInput, Prisma.PrintOrderUpdateWithoutPaymentsInput>, Prisma.PrintOrderUncheckedUpdateWithoutPaymentsInput>
 }
 
+export type PrintOrderCreateNestedOneWithoutProgressInput = {
+  create?: Prisma.XOR<Prisma.PrintOrderCreateWithoutProgressInput, Prisma.PrintOrderUncheckedCreateWithoutProgressInput>
+  connectOrCreate?: Prisma.PrintOrderCreateOrConnectWithoutProgressInput
+  connect?: Prisma.PrintOrderWhereUniqueInput
+}
+
+export type PrintOrderUpdateOneRequiredWithoutProgressNestedInput = {
+  create?: Prisma.XOR<Prisma.PrintOrderCreateWithoutProgressInput, Prisma.PrintOrderUncheckedCreateWithoutProgressInput>
+  connectOrCreate?: Prisma.PrintOrderCreateOrConnectWithoutProgressInput
+  upsert?: Prisma.PrintOrderUpsertWithoutProgressInput
+  connect?: Prisma.PrintOrderWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.PrintOrderUpdateToOneWithWhereWithoutProgressInput, Prisma.PrintOrderUpdateWithoutProgressInput>, Prisma.PrintOrderUncheckedUpdateWithoutProgressInput>
+}
+
 export type PrintOrderCreateWithoutUserInput = {
   anonId?: string | null
   name: string
@@ -677,6 +698,7 @@ export type PrintOrderCreateWithoutUserInput = {
   printer: Prisma.PrinterCreateNestedOneWithoutPrintOrdersInput
   prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
+  progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
 }
 
 export type PrintOrderUncheckedCreateWithoutUserInput = {
@@ -692,6 +714,7 @@ export type PrintOrderUncheckedCreateWithoutUserInput = {
   serialNo?: string | null
   prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
+  progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
 }
 
 export type PrintOrderCreateOrConnectWithoutUserInput = {
@@ -749,6 +772,7 @@ export type PrintOrderCreateWithoutPrinterInput = {
   user?: Prisma.UserCreateNestedOneWithoutPrintOrdersInput
   prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
+  progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
 }
 
 export type PrintOrderUncheckedCreateWithoutPrinterInput = {
@@ -764,6 +788,7 @@ export type PrintOrderUncheckedCreateWithoutPrinterInput = {
   serialNo?: string | null
   prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
+  progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
 }
 
 export type PrintOrderCreateOrConnectWithoutPrinterInput = {
@@ -804,6 +829,7 @@ export type PrintOrderCreateWithoutPrintsInput = {
   user?: Prisma.UserCreateNestedOneWithoutPrintOrdersInput
   printer: Prisma.PrinterCreateNestedOneWithoutPrintOrdersInput
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
+  progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
 }
 
 export type PrintOrderUncheckedCreateWithoutPrintsInput = {
@@ -819,6 +845,7 @@ export type PrintOrderUncheckedCreateWithoutPrintsInput = {
   serialSeq?: number | null
   serialNo?: string | null
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
+  progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
 }
 
 export type PrintOrderCreateOrConnectWithoutPrintsInput = {
@@ -849,6 +876,7 @@ export type PrintOrderUpdateWithoutPrintsInput = {
   user?: Prisma.UserUpdateOneWithoutPrintOrdersNestedInput
   printer?: Prisma.PrinterUpdateOneRequiredWithoutPrintOrdersNestedInput
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
+  progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateWithoutPrintsInput = {
@@ -864,6 +892,7 @@ export type PrintOrderUncheckedUpdateWithoutPrintsInput = {
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
+  progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderCreateWithoutPaymentsInput = {
@@ -878,6 +907,7 @@ export type PrintOrderCreateWithoutPaymentsInput = {
   user?: Prisma.UserCreateNestedOneWithoutPrintOrdersInput
   printer: Prisma.PrinterCreateNestedOneWithoutPrintOrdersInput
   prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
+  progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
 }
 
 export type PrintOrderUncheckedCreateWithoutPaymentsInput = {
@@ -893,6 +923,7 @@ export type PrintOrderUncheckedCreateWithoutPaymentsInput = {
   serialSeq?: number | null
   serialNo?: string | null
   prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
+  progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
 }
 
 export type PrintOrderCreateOrConnectWithoutPaymentsInput = {
@@ -923,6 +954,7 @@ export type PrintOrderUpdateWithoutPaymentsInput = {
   user?: Prisma.UserUpdateOneWithoutPrintOrdersNestedInput
   printer?: Prisma.PrinterUpdateOneRequiredWithoutPrintOrdersNestedInput
   prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
+  progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateWithoutPaymentsInput = {
@@ -938,6 +970,85 @@ export type PrintOrderUncheckedUpdateWithoutPaymentsInput = {
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
+  progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
+}
+
+export type PrintOrderCreateWithoutProgressInput = {
+  anonId?: string | null
+  name: string
+  status?: $Enums.PrintOrderStatus
+  platformFee?: number
+  createdAt?: Date | string
+  serialDate?: Date | string | null
+  serialSeq?: number | null
+  serialNo?: string | null
+  user?: Prisma.UserCreateNestedOneWithoutPrintOrdersInput
+  printer: Prisma.PrinterCreateNestedOneWithoutPrintOrdersInput
+  prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
+  payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
+}
+
+export type PrintOrderUncheckedCreateWithoutProgressInput = {
+  id?: number
+  userId?: number | null
+  anonId?: string | null
+  printerId: number
+  name: string
+  status?: $Enums.PrintOrderStatus
+  platformFee?: number
+  createdAt?: Date | string
+  serialDate?: Date | string | null
+  serialSeq?: number | null
+  serialNo?: string | null
+  prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
+  payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
+}
+
+export type PrintOrderCreateOrConnectWithoutProgressInput = {
+  where: Prisma.PrintOrderWhereUniqueInput
+  create: Prisma.XOR<Prisma.PrintOrderCreateWithoutProgressInput, Prisma.PrintOrderUncheckedCreateWithoutProgressInput>
+}
+
+export type PrintOrderUpsertWithoutProgressInput = {
+  update: Prisma.XOR<Prisma.PrintOrderUpdateWithoutProgressInput, Prisma.PrintOrderUncheckedUpdateWithoutProgressInput>
+  create: Prisma.XOR<Prisma.PrintOrderCreateWithoutProgressInput, Prisma.PrintOrderUncheckedCreateWithoutProgressInput>
+  where?: Prisma.PrintOrderWhereInput
+}
+
+export type PrintOrderUpdateToOneWithWhereWithoutProgressInput = {
+  where?: Prisma.PrintOrderWhereInput
+  data: Prisma.XOR<Prisma.PrintOrderUpdateWithoutProgressInput, Prisma.PrintOrderUncheckedUpdateWithoutProgressInput>
+}
+
+export type PrintOrderUpdateWithoutProgressInput = {
+  anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  user?: Prisma.UserUpdateOneWithoutPrintOrdersNestedInput
+  printer?: Prisma.PrinterUpdateOneRequiredWithoutPrintOrdersNestedInput
+  prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
+  payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
+}
+
+export type PrintOrderUncheckedUpdateWithoutProgressInput = {
+  id?: Prisma.IntFieldUpdateOperationsInput | number
+  userId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  printerId?: Prisma.IntFieldUpdateOperationsInput | number
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
+  payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderCreateManyUserInput = {
@@ -965,6 +1076,7 @@ export type PrintOrderUpdateWithoutUserInput = {
   printer?: Prisma.PrinterUpdateOneRequiredWithoutPrintOrdersNestedInput
   prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
+  progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateWithoutUserInput = {
@@ -980,6 +1092,7 @@ export type PrintOrderUncheckedUpdateWithoutUserInput = {
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
+  progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateManyWithoutUserInput = {
@@ -1020,6 +1133,7 @@ export type PrintOrderUpdateWithoutPrinterInput = {
   user?: Prisma.UserUpdateOneWithoutPrintOrdersNestedInput
   prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
+  progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateWithoutPrinterInput = {
@@ -1035,6 +1149,7 @@ export type PrintOrderUncheckedUpdateWithoutPrinterInput = {
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
+  progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateManyWithoutPrinterInput = {
@@ -1106,6 +1221,7 @@ export type PrintOrderSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   printer?: boolean | Prisma.PrinterDefaultArgs<ExtArgs>
   prints?: boolean | Prisma.PrintOrder$printsArgs<ExtArgs>
   payments?: boolean | Prisma.PrintOrder$paymentsArgs<ExtArgs>
+  progress?: boolean | Prisma.PrintOrder$progressArgs<ExtArgs>
   _count?: boolean | Prisma.PrintOrderCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["printOrder"]>
 
@@ -1161,6 +1277,7 @@ export type PrintOrderInclude<ExtArgs extends runtime.Types.Extensions.InternalA
   printer?: boolean | Prisma.PrinterDefaultArgs<ExtArgs>
   prints?: boolean | Prisma.PrintOrder$printsArgs<ExtArgs>
   payments?: boolean | Prisma.PrintOrder$paymentsArgs<ExtArgs>
+  progress?: boolean | Prisma.PrintOrder$progressArgs<ExtArgs>
   _count?: boolean | Prisma.PrintOrderCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type PrintOrderIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1179,6 +1296,7 @@ export type $PrintOrderPayload<ExtArgs extends runtime.Types.Extensions.Internal
     printer: Prisma.$PrinterPayload<ExtArgs>
     prints: Prisma.$PrintPayload<ExtArgs>[]
     payments: Prisma.$PaymentTransactionPayload<ExtArgs>[]
+    progress: Prisma.$PrintOrderProgressPayload<ExtArgs> | null
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: number
@@ -1590,6 +1708,7 @@ export interface Prisma__PrintOrderClient<T, Null = never, ExtArgs extends runti
   printer<T extends Prisma.PrinterDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PrinterDefaultArgs<ExtArgs>>): Prisma.Prisma__PrinterClient<runtime.Types.Result.GetResult<Prisma.$PrinterPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
   prints<T extends Prisma.PrintOrder$printsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PrintOrder$printsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PrintPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   payments<T extends Prisma.PrintOrder$paymentsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PrintOrder$paymentsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PaymentTransactionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  progress<T extends Prisma.PrintOrder$progressArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PrintOrder$progressArgs<ExtArgs>>): Prisma.Prisma__PrintOrderProgressClient<runtime.Types.Result.GetResult<Prisma.$PrintOrderProgressPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -2095,6 +2214,25 @@ export type PrintOrder$paymentsArgs<ExtArgs extends runtime.Types.Extensions.Int
   take?: number
   skip?: number
   distinct?: Prisma.PaymentTransactionScalarFieldEnum | Prisma.PaymentTransactionScalarFieldEnum[]
+}
+
+/**
+ * PrintOrder.progress
+ */
+export type PrintOrder$progressArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the PrintOrderProgress
+   */
+  select?: Prisma.PrintOrderProgressSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the PrintOrderProgress
+   */
+  omit?: Prisma.PrintOrderProgressOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.PrintOrderProgressInclude<ExtArgs> | null
+  where?: Prisma.PrintOrderProgressWhereInput
 }
 
 /**

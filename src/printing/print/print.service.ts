@@ -1,4 +1,4 @@
-import {
+﻿import {
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -99,7 +99,7 @@ export class PrintService {
 
   /**
    * Unscoped, cross-tenant listing — administrative only. The caller must hold
-   * `PT_R`; see PrintController.
+   * `PRINT_READ`; see PrintController.
    */
   async findAll(page: number = 1, limit: number = 10) {
     const { safePage, safeLimit, skip } = this.clampPaging(page, limit);

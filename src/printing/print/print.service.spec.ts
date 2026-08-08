@@ -1,4 +1,4 @@
-import { Test, TestingModule } from '@nestjs/testing';
+﻿import { Test, TestingModule } from '@nestjs/testing';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { PrintService } from './print.service';
 import { PrismaService } from 'src/prisma/prisma.service';
@@ -132,7 +132,7 @@ describe('PrintService (ownership scoping)', () => {
   });
 
   describe('findAll', () => {
-    it('is deliberately unscoped — the PT_R permission is the control', async () => {
+    it('is deliberately unscoped — the PRINT_READ permission is the control', async () => {
       await service.findAll(1, 10);
 
       expect(prisma.print.findMany.mock.calls[0][0].where).toBeUndefined();

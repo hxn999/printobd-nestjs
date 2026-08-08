@@ -1,4 +1,4 @@
-import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+﻿import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from './auth.guard';
@@ -56,7 +56,7 @@ describe('AuthGuard', () => {
     reflector.getAllAndOverride.mockReturnValue(false);
     const payload = { id: 1, roles: ['STAFF'] };
     jwtService.verifyAsync.mockResolvedValue(payload);
-    permissionsCacheService.getPermissions.mockResolvedValue(['US_R']);
+    permissionsCacheService.getPermissions.mockResolvedValue(['USER_READ']);
     const request: Record<string, unknown> = {
       cookies: { accessToken: 'good-token' },
     };
@@ -64,7 +64,7 @@ describe('AuthGuard', () => {
     await expect(guard.canActivate(contextWith(request))).resolves.toBe(true);
     expect(jwtService.verifyAsync).toHaveBeenCalledWith('good-token');
     expect(permissionsCacheService.getPermissions).toHaveBeenCalledWith(1);
-    expect(request.user).toEqual({ ...payload, permissions: ['US_R'] });
+    expect(request.user).toEqual({ ...payload, permissions: ['USER_READ'] });
   });
 
   it('rejects an expired or malformed token', async () => {
@@ -131,7 +131,7 @@ describe('AuthGuard', () => {
 
     it("accepts a token this service signed and attaches its payload plus resolved permissions", async () => {
       const token = await real.signAsync({ id: 7, roles: ['STAFF'] });
-      permissionsCacheService.getPermissions.mockResolvedValue(['US_R']);
+      permissionsCacheService.getPermissions.mockResolvedValue(['USER_READ']);
       const request: Record<string, unknown> = {
         cookies: { accessToken: token },
       };
@@ -141,7 +141,7 @@ describe('AuthGuard', () => {
       );
       expect(permissionsCacheService.getPermissions).toHaveBeenCalledWith(7);
       expect(request.user).toEqual(
-        expect.objectContaining({ id: 7, roles: ['STAFF'], permissions: ['US_R'] }),
+        expect.objectContaining({ id: 7, roles: ['STAFF'], permissions: ['USER_READ'] }),
       );
     });
 

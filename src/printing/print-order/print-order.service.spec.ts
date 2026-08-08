@@ -9,6 +9,7 @@ import { getMetadataStorage } from 'class-validator';
 import { PrintOrderService } from './print-order.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { PaymentsService } from 'src/payments/payments.service';
+import { DeviceIdentityService } from 'src/devices/device-identity.service';
 import { PrintOrderStatus } from './dto/update-order-status.dto';
 import {
   CreatePrintOrderDto,
@@ -25,6 +26,7 @@ describe('PrintOrderService (payment gating)', () => {
   let service: PrintOrderService;
   let prisma: any;
   let payments: { createPaymentSession: jest.Mock };
+  let deviceIdentity: { resolve: jest.Mock; resolvePrinterId: jest.Mock };
 
   const fileProcess = {
     id: 1,
@@ -64,6 +66,7 @@ describe('PrintOrderService (payment gating)', () => {
         deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       print: { findMany: jest.fn().mockResolvedValue([]) },
+      printOrderProgress: { upsert: jest.fn().mockResolvedValue({}) },
       printer: {
         findUnique: jest.fn().mockResolvedValue({ id: 5, connectedUserId: 9 }),
       },
@@ -74,6 +77,13 @@ describe('PrintOrderService (payment gating)', () => {
       typeof arg === 'function' ? arg(prisma) : Promise.all(arg),
     );
     prisma.printOrder.create.mockResolvedValue({ id: 42, prints: [{ id: 1 }] });
+
+    deviceIdentity = {
+      // Printer 5 matches the `printer.findUnique` fixture above, so a progress
+      // report from this device lines up with the orders that printer owns.
+      resolve: jest.fn().mockResolvedValue({ id: 3, printerId: 5 }),
+      resolvePrinterId: jest.fn().mockResolvedValue(5),
+    };
 
     payments = {
       createPaymentSession: jest.fn().mockResolvedValue({
@@ -89,6 +99,10 @@ describe('PrintOrderService (payment gating)', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: PaymentsService, useValue: payments },
         { provide: ConfigService, useValue: { get: jest.fn() } },
+        {
+          provide: DeviceIdentityService,
+          useValue: deviceIdentity,
+        },
       ],
     }).compile();
 
@@ -879,5 +893,113 @@ describe('PrintOrderService (payment gating)', () => {
     // The @IsEnum on OrderStatusUpdateDto is what rejects it at the edge; if
     // someone adds the member "for completeness" this test fails first.
     expect(Object.values(PrintOrderStatus)).not.toContain('AWAITING_PAYMENT');
+  });
+
+  /**
+   * Live telemetry from the machine doing the printing. The thing worth
+   * asserting is what it does *not* do: it must not become a second writer of
+   * `PrintOrder.status`, and it must not be reportable across tenants.
+   */
+  describe('reportProgress', () => {
+    const progress = {
+      device_id: 'machine-a',
+      status: 'PRINTING',
+      chunks_done: 3,
+      chunks_total: 10,
+      sheets_done: 27,
+    } as any;
+
+    beforeEach(() => {
+      prisma.printOrder.findFirst.mockResolvedValue({ id: 42 });
+    });
+
+    it('scopes the order to the printer the device belongs to', async () => {
+      await service.reportProgress(9, 42, progress);
+
+      expect(prisma.printOrder.findFirst).toHaveBeenCalledWith({
+        where: { id: 42, printerId: 5 },
+        select: { id: true },
+      });
+    });
+
+    it("404s for another printer's order, and writes nothing", async () => {
+      // 404 rather than 403: a 403 would confirm the order exists, which turns
+      // this into an enumeration oracle over every shop's queue.
+      prisma.printOrder.findFirst.mockResolvedValue(null);
+
+      await expect(service.reportProgress(9, 999, progress)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(prisma.printOrderProgress.upsert).not.toHaveBeenCalled();
+    });
+
+    it('never writes PrintOrder.status', async () => {
+      // That column is the payment/fulfilment lifecycle and is forward-only.
+      // A machine's opinion about a job in flight is not part of it.
+      await service.reportProgress(9, 42, progress);
+
+      expect(prisma.printOrder.update).not.toHaveBeenCalled();
+    });
+
+    it('records the counters against the reporting device', async () => {
+      await service.reportProgress(9, 42, progress);
+
+      expect(prisma.printOrderProgress.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { printOrderId: 42 },
+          update: expect.objectContaining({
+            deviceRowId: 3,
+            state: 'PRINTING',
+            chunksDone: 3,
+            chunksTotal: 10,
+            sheetsDone: 27,
+          }),
+        }),
+      );
+    });
+
+    it('upserts, so a second report replaces the first rather than erroring', async () => {
+      await service.reportProgress(9, 42, progress);
+      await service.reportProgress(9, 42, { ...progress, chunks_done: 4 });
+
+      const calls = prisma.printOrderProgress.upsert.mock.calls;
+      expect(calls).toHaveLength(2);
+      expect(calls[1][0].update.chunksDone).toBe(4);
+    });
+
+    it('clears the attention reason when the printer recovers', async () => {
+      // Recovery is reported as the *absence* of a reason. Preserving the old
+      // value would leave every recovered printer looking jammed forever.
+      await service.reportProgress(9, 42, {
+        ...progress,
+        attention_reason: 'OUT_OF_PAPER',
+      });
+      await service.reportProgress(9, 42, progress);
+
+      const calls = prisma.printOrderProgress.upsert.mock.calls;
+      expect(calls[0][0].update.attentionReason).toBe('OUT_OF_PAPER');
+      expect(calls[1][0].update.attentionReason).toBeNull();
+    });
+
+    it('defaults missing counters to zero rather than undefined', async () => {
+      await service.reportProgress(9, 42, {
+        device_id: 'machine-a',
+        status: 'DOWNLOADING',
+      } as any);
+
+      expect(prisma.printOrderProgress.upsert.mock.calls[0][0].update).toEqual(
+        expect.objectContaining({
+          chunksDone: 0,
+          chunksTotal: 0,
+          sheetsDone: 0,
+        }),
+      );
+    });
+
+    it('resolves the device through the identity service, not the body alone', async () => {
+      await service.reportProgress(9, 42, progress);
+
+      expect(deviceIdentity.resolve).toHaveBeenCalledWith(9, 'machine-a');
+    });
   });
 });

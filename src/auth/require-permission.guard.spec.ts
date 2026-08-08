@@ -1,4 +1,4 @@
-import { ExecutionContext, ForbiddenException } from '@nestjs/common';
+﻿import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { RequirePermissionGuard } from './require-permission.guard';
 import { PERMISSIONS_KEY } from './decorators/require-permissions.decorator';
@@ -42,77 +42,78 @@ const check = (required: string[], held: string[] | undefined | null) => {
 describe('RequirePermissionGuard', () => {
   describe('exact matches', () => {
     it('allows a user holding exactly the required code', () => {
-      expect(check(['US_R'], ['US_R'])()).toBe(true);
+      expect(check(['USER_READ'], ['USER_READ'])()).toBe(true);
     });
 
     it('allows when the required code sits among several held ones', () => {
-      expect(check(['PO_W'], ['US_R', 'PO_W', 'FP_R'])()).toBe(true);
+      expect(check(['PRINT_ORDER_WRITE'], ['USER_READ', 'PRINT_ORDER_WRITE', 'FILE_PROCESS_READ'])()).toBe(true);
     });
 
     it('refuses a user holding an unrelated code', () => {
-      expect(check(['US_W'], ['PO_W'])).toThrow(ForbiddenException);
+      expect(check(['USER_WRITE'], ['PRINT_ORDER_WRITE'])).toThrow(ForbiddenException);
     });
 
     it('requires every code when a route declares more than one', () => {
-      expect(check(['US_R', 'PO_R'], ['US_R', 'PO_R'])()).toBe(true);
-      expect(check(['US_R', 'PO_R'], ['US_R'])).toThrow(ForbiddenException);
+      expect(check(['USER_READ', 'PRINT_ORDER_READ'], ['USER_READ', 'PRINT_ORDER_READ'])()).toBe(true);
+      expect(check(['USER_READ', 'PRINT_ORDER_READ'], ['USER_READ'])).toThrow(ForbiddenException);
     });
   });
 
   describe('the _RW shorthand', () => {
     it('satisfies both _R and _W', () => {
-      expect(check(['US_R'], ['US_RW'])()).toBe(true);
-      expect(check(['US_W'], ['US_RW'])()).toBe(true);
+      expect(check(['USER_READ'], ['USER_READ_WRITE'])()).toBe(true);
+      expect(check(['USER_WRITE'], ['USER_READ_WRITE'])()).toBe(true);
     });
 
     // The asymmetry is the point: read access must never imply write.
     it('does not let _R satisfy _W', () => {
-      expect(check(['US_W'], ['US_R'])).toThrow(ForbiddenException);
+      expect(check(['USER_WRITE'], ['USER_READ'])).toThrow(ForbiddenException);
     });
 
     it('does not let _W satisfy _R', () => {
-      expect(check(['US_R'], ['US_W'])).toThrow(ForbiddenException);
+      expect(check(['USER_READ'], ['USER_WRITE'])).toThrow(ForbiddenException);
     });
 
     it("does not let one module's _RW satisfy another module's code", () => {
       // The escalation this shorthand could have introduced: a shop manager
-      // with PR_RW must not thereby hold US_R.
-      expect(check(['US_R'], ['PR_RW'])).toThrow(ForbiddenException);
+      // with PRINTER_READ_WRITE must not thereby hold USER_READ.
+      expect(check(['USER_READ'], ['PRINTER_READ_WRITE'])).toThrow(ForbiddenException);
     });
 
     it('does not expand _RW itself into an unrelated suffix', () => {
-      expect(check(['US_X'], ['US_RW'])).toThrow(ForbiddenException);
-      expect(check(['US_RW'], ['US_R', 'US_W'])).toThrow(ForbiddenException);
+      expect(check(['US_X'], ['USER_READ_WRITE'])).toThrow(ForbiddenException);
+      expect(check(['USER_READ_WRITE'], ['USER_READ', 'USER_WRITE'])).toThrow(ForbiddenException);
     });
 
-    // Split on the *last* underscore. `split('_')` read `PRINT_JOB_R` as base
-    // `PRINT` / type `JOB`, so the holder of `PRINT_JOB_RW` was refused their
-    // own read. No seeded code has two underscores today — which is exactly
-    // why this would have shipped silently the first day one did.
+    // Split on the *last* underscore. `split('_')` read `PRINT_ORDER_READ` as
+    // base `PRINT` / type `ORDER_READ`, so the holder of
+    // `PRINT_ORDER_READ_WRITE` was refused their own read. Verbose module
+    // names like `PRINT_ORDER` have multiple underscores, which is exactly
+    // why this matters.
     it('handles a code with more than one underscore', () => {
-      expect(check(['PRINT_JOB_R'], ['PRINT_JOB_RW'])()).toBe(true);
-      expect(check(['PRINT_JOB_W'], ['PRINT_JOB_RW'])()).toBe(true);
-      expect(check(['PRINT_JOB_W'], ['PRINT_JOB_R'])).toThrow(
+      expect(check(['PRINT_ORDER_READ'], ['PRINT_ORDER_READ_WRITE'])()).toBe(true);
+      expect(check(['PRINT_ORDER_WRITE'], ['PRINT_ORDER_READ_WRITE'])()).toBe(true);
+      expect(check(['PRINT_ORDER_WRITE'], ['PRINT_ORDER_READ'])).toThrow(
         ForbiddenException,
       );
       // And the expansion must stay anchored to the whole prefix: holding
-      // `PRINT_RW` is not holding `PRINT_JOB_RW`.
-      expect(check(['PRINT_JOB_R'], ['PRINT_RW'])).toThrow(ForbiddenException);
+      // `PRINT_READ_WRITE` is not holding `PRINT_ORDER_READ_WRITE`.
+      expect(check(['PRINT_ORDER_READ'], ['PRINT_READ_WRITE'])).toThrow(ForbiddenException);
     });
 
     it('does not treat a leading underscore as a base', () => {
-      expect(check(['_R'], ['_RW'])).toThrow(ForbiddenException);
+      expect(check(['_READ'], ['_READ_WRITE'])).toThrow(ForbiddenException);
     });
   });
 
   describe('missing or empty identity', () => {
     it('refuses when the request carries no user', () => {
-      expect(check(['US_R'], undefined)).toThrow(ForbiddenException);
+      expect(check(['USER_READ'], undefined)).toThrow(ForbiddenException);
     });
 
     it('refuses a user whose permissions array is absent', () => {
       const guard = new RequirePermissionGuard(
-        reflectorReturning({ isPublic: false, permissions: ['US_R'] }),
+        reflectorReturning({ isPublic: false, permissions: ['USER_READ'] }),
       );
       expect(() => guard.canActivate(contextWith({ user: { id: 1 } }))).toThrow(
         ForbiddenException,
@@ -123,7 +124,7 @@ describe('RequirePermissionGuard', () => {
     // `every` over an empty *required* list returns true, and confusing the
     // two directions is how a permission check inverts.
     it('refuses a user holding an empty permissions array', () => {
-      expect(check(['US_R'], [])).toThrow(ForbiddenException);
+      expect(check(['USER_READ'], [])).toThrow(ForbiddenException);
     });
   });
 
@@ -144,7 +145,7 @@ describe('RequirePermissionGuard', () => {
     it('short-circuits a @Public() route before looking at the user', () => {
       const reflector = reflectorReturning({
         isPublic: true,
-        permissions: ['US_R'],
+        permissions: ['USER_READ'],
       });
       const guard = new RequirePermissionGuard(reflector);
 

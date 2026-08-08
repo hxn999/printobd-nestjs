@@ -1,4 +1,4 @@
-import {
+﻿import {
   Controller,
   Get,
   Post,
@@ -30,7 +30,7 @@ export class PrintingPointController {
   constructor(private readonly printingPointService: PrintingPointService) {}
 
   @Post()
-  @RequirePermissions('PP_W')
+  @RequirePermissions('PRINTING_POINT_WRITE')
   @ApiOperation({ summary: 'Create a new printing point' })
   @ApiResponse({
     status: 201,
@@ -46,7 +46,7 @@ export class PrintingPointController {
   }
 
   @Get()
-  @RequirePermissions('PP_R')
+  @RequirePermissions('PRINTING_POINT_READ')
   @ApiOperation({ summary: 'Get all printing points' })
   @ApiResponse({ status: 200, description: 'List of printing points.' })
   findAll() {
@@ -54,7 +54,7 @@ export class PrintingPointController {
   }
 
   @Get(':id')
-  @RequirePermissions('PP_R')
+  @RequirePermissions('PRINTING_POINT_READ')
   @ApiOperation({ summary: 'Get a printing point by ID' })
   @ApiResponse({ status: 200, description: 'The printing point details.' })
   @ApiResponse({ status: 404, description: 'Printing point not found.' })
@@ -63,7 +63,7 @@ export class PrintingPointController {
   }
 
   @Patch(':id')
-  @RequirePermissions('PP_W')
+  @RequirePermissions('PRINTING_POINT_WRITE')
   @ApiOperation({ summary: 'Update a printing point' })
   @ApiResponse({
     status: 200,
@@ -85,7 +85,7 @@ export class PrintingPointController {
   }
 
   @Delete(':id')
-  @RequirePermissions('PP_W')
+  @RequirePermissions('PRINTING_POINT_WRITE')
   @ApiOperation({ summary: 'Delete a printing point' })
   @ApiResponse({
     status: 200,

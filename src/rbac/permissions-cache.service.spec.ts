@@ -1,4 +1,4 @@
-import { Test, TestingModule } from '@nestjs/testing';
+﻿import { Test, TestingModule } from '@nestjs/testing';
 import { PermissionsCacheService } from './permissions-cache.service';
 import { UserService } from '../user/user.service';
 
@@ -41,15 +41,15 @@ describe('PermissionsCacheService', () => {
     it('loads from the DB and caches on a miss', async () => {
       redisInstance.get.mockResolvedValueOnce(null); // version
       redisInstance.get.mockResolvedValueOnce(null); // cache key
-      userService.getUserPermissions.mockResolvedValue(['US_R']);
+      userService.getUserPermissions.mockResolvedValue(['USER_READ']);
 
       const result = await service.getPermissions(7);
 
-      expect(result).toEqual(['US_R']);
+      expect(result).toEqual(['USER_READ']);
       expect(userService.getUserPermissions).toHaveBeenCalledWith(7);
       expect(redisInstance.set).toHaveBeenCalledWith(
         'rbac:perm:v0:7',
-        JSON.stringify(['US_R']),
+        JSON.stringify(['USER_READ']),
         'EX',
         60,
       );
@@ -57,21 +57,21 @@ describe('PermissionsCacheService', () => {
 
     it('returns the cached value without hitting the DB', async () => {
       redisInstance.get.mockResolvedValueOnce('0'); // version
-      redisInstance.get.mockResolvedValueOnce(JSON.stringify(['US_R', 'PO_RW']));
+      redisInstance.get.mockResolvedValueOnce(JSON.stringify(['USER_READ', 'PRINT_ORDER_READ_WRITE']));
 
       const result = await service.getPermissions(7);
 
-      expect(result).toEqual(['US_R', 'PO_RW']);
+      expect(result).toEqual(['USER_READ', 'PRINT_ORDER_READ_WRITE']);
       expect(userService.getUserPermissions).not.toHaveBeenCalled();
     });
 
     it('falls back to the DB loader when a Redis read throws', async () => {
       redisInstance.get.mockRejectedValueOnce(new Error('ECONNREFUSED'));
-      userService.getUserPermissions.mockResolvedValue(['US_R']);
+      userService.getUserPermissions.mockResolvedValue(['USER_READ']);
 
       const result = await service.getPermissions(7);
 
-      expect(result).toEqual(['US_R']);
+      expect(result).toEqual(['USER_READ']);
       expect(userService.getUserPermissions).toHaveBeenCalledWith(7);
     });
 
@@ -79,24 +79,24 @@ describe('PermissionsCacheService', () => {
       redisInstance.get.mockResolvedValueOnce('0');
       redisInstance.get.mockResolvedValueOnce(null);
       redisInstance.set.mockRejectedValueOnce(new Error('write failed'));
-      userService.getUserPermissions.mockResolvedValue(['US_R']);
+      userService.getUserPermissions.mockResolvedValue(['USER_READ']);
 
       const result = await service.getPermissions(7);
 
-      expect(result).toEqual(['US_R']);
+      expect(result).toEqual(['USER_READ']);
     });
 
     it('uses a different cache key after the version has been bumped', async () => {
       redisInstance.get.mockResolvedValueOnce('1'); // version
       redisInstance.get.mockResolvedValueOnce(null); // cache key
-      userService.getUserPermissions.mockResolvedValue(['US_R']);
+      userService.getUserPermissions.mockResolvedValue(['USER_READ']);
 
       await service.getPermissions(7);
 
       expect(redisInstance.get).toHaveBeenCalledWith('rbac:perm:v1:7');
       expect(redisInstance.set).toHaveBeenCalledWith(
         'rbac:perm:v1:7',
-        JSON.stringify(['US_R']),
+        JSON.stringify(['USER_READ']),
         'EX',
         60,
       );

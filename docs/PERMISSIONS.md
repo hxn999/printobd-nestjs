@@ -1,0 +1,67 @@
+# RBAC Permission Codes
+
+This is the full list of permission codes seeded into the database by
+[`prisma/seed.ts`](../prisma/seed.ts). Codes are verbose (no abbreviations)
+to avoid the kind of collision described in `hardening-plan.md` #21, where
+short codes for two different modules (`PR_R`/`PR_W`) accidentally matched.
+
+Each code follows the pattern `MODULE_ACTION`, where `ACTION` is `READ`,
+`WRITE`, or `READ_WRITE`. Holding `MODULE_READ_WRITE` implies both
+`MODULE_READ` and `MODULE_WRITE` — this is enforced at request time by
+[`RequirePermissionGuard`](../src/auth/require-permission.guard.ts), not by
+seeding three separate grants.
+
+## Codes
+
+| Code | Module | Description |
+|---|---|---|
+| `PRINTING_POINT_READ` | Printing Point | Read printing points |
+| `PRINTING_POINT_WRITE` | Printing Point | Write printing points |
+| `PRINTING_POINT_READ_WRITE` | Printing Point | Read and write printing points |
+| `PRINTER_READ` | Printer | Read printers |
+| `PRINTER_WRITE` | Printer | Write printers |
+| `PRINTER_READ_WRITE` | Printer | Read and write printers |
+| `VARSITY_READ` | Varsity | Read varsity |
+| `VARSITY_WRITE` | Varsity | Write varsity |
+| `VARSITY_READ_WRITE` | Varsity | Read and write varsity |
+| `PAYMENT_READ` | Payment | Read payments |
+| `PAYMENT_WRITE` | Payment | Write payments |
+| `PAYMENT_READ_WRITE` | Payment | Read and write payments |
+| `USER_READ` | User | Read users |
+| `USER_WRITE` | User | Write users |
+| `USER_READ_WRITE` | User | Read and write users |
+| `PRINT_ORDER_READ` | Print Order | Read print orders |
+| `PRINT_ORDER_WRITE` | Print Order | Write print orders |
+| `PRINT_ORDER_READ_WRITE` | Print Order | Read and write print orders |
+| `PRINT_READ` | Print | Read prints |
+| `PRINT_WRITE` | Print | Write prints |
+| `PRINT_READ_WRITE` | Print | Read and write prints |
+| `ROLE_READ` | Role | Read roles |
+| `ROLE_WRITE` | Role | Write roles |
+| `ROLE_READ_WRITE` | Role | Read and write roles |
+| `PERMISSION_READ` | Permission | Read permissions |
+| `PERMISSION_WRITE` | Permission | Write permissions |
+| `PERMISSION_READ_WRITE` | Permission | Read and write permissions |
+| `FILE_PROCESS_READ` | File Process | Read all file processes (cross-tenant) |
+| `FILE_PROCESS_WRITE` | File Process | Write all file processes (cross-tenant) |
+| `FILE_PROCESS_READ_WRITE` | File Process | Read and write all file processes (cross-tenant) |
+
+`FILE_PROCESS_READ`/`_WRITE`/`_READ_WRITE` grant cross-tenant access to the
+entire corpus of customer files, not just one user's — grant sparingly.
+
+## Super Admin role
+
+The seed also creates a `Super Admin` role (`code: SUPER_ADMIN`) holding
+every permission above. Re-run `prisma db seed` after adding new
+permissions to keep it in sync — it queries all `Permission` rows at seed
+time rather than hardcoding a list, so newly added codes are picked up
+automatically.
+
+## Adding a new permission
+
+1. Add a `{ code, description, module }` entry to the `data` array in
+   `prisma/seed.ts`, following the `MODULE_ACTION` naming pattern.
+2. Add the corresponding row to the table above.
+3. Reference the code in a controller via `@RequirePermissions('CODE')`.
+4. Re-run `prisma db seed` — `Super Admin` picks up the new code
+   automatically, and `skipDuplicates` keeps the seed idempotent.

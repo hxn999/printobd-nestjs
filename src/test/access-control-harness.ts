@@ -44,6 +44,8 @@ import { PrintOrderController } from '../printing/print-order/print-order.contro
 import { PermissionController } from '../rbac/permission/permission.controller';
 import { RoleController } from '../rbac/role/role.controller';
 import { UserController } from '../user/user.controller';
+import { DeviceController } from '../devices/device.controller';
+import { ReleaseController } from '../devices/release.controller';
 
 import { FileProcessService } from '../printing/file-process/file-process.service';
 import { PrintService } from '../printing/print/print.service';
@@ -52,6 +54,8 @@ import { UserService } from '../user/user.service';
 import { AuthService } from '../auth/auth.service';
 import { PaymentsService } from '../payments/payments.service';
 import { PermissionsCacheService } from '../rbac/permissions-cache.service';
+import { DeviceIdentityService } from '../devices/device-identity.service';
+import { ReleaseRegistryTokenGuard } from '../devices/release-registry-token.guard';
 
 export const TEST_JWT_SECRET = 'access-control-spec-secret-at-least-32-chars';
 
@@ -90,6 +94,8 @@ export const ALL_CONTROLLERS = [
   PermissionController,
   RoleController,
   UserController,
+  DeviceController,
+  ReleaseController,
 ];
 
 export type Harness = {
@@ -137,6 +143,15 @@ export async function createAccessControlHarness(): Promise<Harness> {
       PrintService,
       PrintOrderService,
       UserService,
+      // Real, for the same reason: it resolves a device to the printer the
+      // caller authenticated as, and that resolution is the only thing keeping
+      // `device_id` from being usable as an identity. Auto-mocking it would
+      // make every device-route tenancy assertion vacuous.
+      DeviceIdentityService,
+      // Real because it *is* the authorization decision for release
+      // registration. A mocked guard would return a truthy stub and wave
+      // through the one route in the app that distributes executable code.
+      ReleaseRegistryTokenGuard,
       // `login`/`logout`/`refresh` take `@Res()` without `passthrough`, so the
       // handler itself is responsible for ending the response — an auto-mock
       // returning `undefined` would hang the request rather than fail it.

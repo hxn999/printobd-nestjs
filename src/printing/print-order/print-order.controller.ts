@@ -1,4 +1,4 @@
-import {
+﻿import {
   Body,
   Controller,
   Get,
@@ -10,6 +10,8 @@ import {
   Query,
   Req,
   UseGuards,
+  UsePipes,
+  ValidationPipe,
 } from '@nestjs/common';
 import { PrintOrderService } from './print-order.service';
 import { CreatePrintOrderDto } from './dto/create-print-order.dto';
@@ -21,6 +23,7 @@ import { Request } from 'express';
 import { BulkUpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { Owner } from 'src/common/decorators/owner.decorator';
 import { OwnerContext } from 'src/common/owner-context';
+import { ReportProgressDto } from './dto/report-progress.dto';
 
 /**
  * An order carries a customer's documents, their prices and their delivery
@@ -53,7 +56,7 @@ export class PrintOrderController {
   /** Cross-tenant listing. Administrative — every customer's orders. */
   @Get()
   @UseGuards(AuthGuard, RequirePermissionGuard)
-  @RequirePermissions('PO_R')
+  @RequirePermissions('PRINT_ORDER_READ')
   findAll(@Query('page') page: number = 1, @Query('limit') limit: number = 10) {
     return this.printOrderService.findAll(+page, +limit);
   }
@@ -85,6 +88,33 @@ export class PrintOrderController {
   updateStatus(@Req() req: Request, @Body() dto: BulkUpdateOrderStatusDto) {
     const userId = (req as any).user.id;
     return this.printOrderService.updateStatuses(userId, dto);
+  }
+
+  /**
+   * Live progress from the machine printing this order.
+   *
+   * Relaxes `forbidNonWhitelisted` for the same reason DeviceController does:
+   * the caller is a Go binary on an unattended machine that ships on its own
+   * schedule, and a newer client adding a field must not start getting 400s
+   * from an older backend.
+   */
+  @UseGuards(AuthGuard)
+  @Post(':id/progress')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UsePipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: false,
+      transform: true,
+      transformOptions: { enableImplicitConversion: false },
+    }),
+  )
+  async reportProgress(
+    @Req() req: Request,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReportProgressDto,
+  ): Promise<void> {
+    await this.printOrderService.reportProgress((req as any).user.id, id, dto);
   }
 
   @Get(':id')

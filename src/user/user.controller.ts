@@ -1,4 +1,4 @@
-import {
+﻿import {
   Controller,
   Get,
   Post,
@@ -38,31 +38,31 @@ export class UserController {
   constructor(private readonly userService: UserService) {}
 
   @Post()
-  @RequirePermissions('US_W')
+  @RequirePermissions('USER_WRITE')
   create(@Body() createUserDto: CreateUserDto) {
     return this.userService.create(createUserDto);
   }
 
   @Get()
-  @RequirePermissions('US_R')
+  @RequirePermissions('USER_READ')
   findAll(@Query() query: UserQueryDto) {
     return this.userService.findAll(query);
   }
 
   @Get(':id')
-  @RequirePermissions('US_R')
+  @RequirePermissions('USER_READ')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.userService.findOne(id);
   }
 
   @Patch(':id')
-  @RequirePermissions('US_W')
+  @RequirePermissions('USER_WRITE')
   update(@Param('id', ParseIntPipe) id: number, @Body() updateUserDto: UpdateUserDto) {
     return this.userService.update(id, updateUserDto);
   }
 
   @Delete(':id')
-  @RequirePermissions('US_W')
+  @RequirePermissions('USER_WRITE')
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.userService.remove(id);
   }
@@ -70,7 +70,7 @@ export class UserController {
   // #31: activation/deactivation and admin password resets each get their own
   // audited endpoint instead of riding along on the general PATCH.
   @Patch(':id/status')
-  @RequirePermissions('US_W')
+  @RequirePermissions('USER_WRITE')
   updateStatus(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateUserStatusDto,
@@ -80,7 +80,7 @@ export class UserController {
   }
 
   @Patch(':id/password')
-  @RequirePermissions('US_W')
+  @RequirePermissions('USER_WRITE')
   adminResetPassword(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: AdminResetPasswordDto,

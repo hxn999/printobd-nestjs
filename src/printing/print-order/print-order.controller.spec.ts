@@ -1,4 +1,4 @@
-import { Test, TestingModule } from '@nestjs/testing';
+﻿import { Test, TestingModule } from '@nestjs/testing';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { PrintOrderController } from './print-order.controller';
 import { PrintOrderService } from './print-order.service';
@@ -43,6 +43,7 @@ describe('PrintOrderController', () => {
         'findMine',
         'findOne',
         'findPrinterOrders',
+        'reportProgress',
         'updateStatus',
       ]);
     });
@@ -66,7 +67,7 @@ describe('PrintOrderController', () => {
           PERMISSIONS_KEY,
           PrintOrderController.prototype.findAll,
         ),
-      ).toEqual(['PO_R']);
+      ).toEqual(['PRINT_ORDER_READ']);
     });
 
     it.each(['create', 'findMine', 'findOne'])(

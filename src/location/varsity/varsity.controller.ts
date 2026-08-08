@@ -1,4 +1,4 @@
-import {
+﻿import {
   Controller,
   Get,
   Post,
@@ -31,7 +31,7 @@ export class VarsityController {
   constructor(private readonly varsityService: VarsityService) {}
 
   @Post()
-  @RequirePermissions('VS_W')
+  @RequirePermissions('VARSITY_WRITE')
   @ApiOperation({ summary: 'Create a new varsity' })
   @ApiResponse({
     status: 201,
@@ -51,7 +51,7 @@ export class VarsityController {
   }
 
   @Get(':id')
-  @RequirePermissions('VS_R')
+  @RequirePermissions('VARSITY_READ')
   @ApiOperation({ summary: 'Get a varsity by ID' })
   @ApiResponse({ status: 200, description: 'The varsity details.' })
   @ApiResponse({ status: 404, description: 'Varsity not found.' })
@@ -60,7 +60,7 @@ export class VarsityController {
   }
 
   @Patch(':id')
-  @RequirePermissions('VS_W')
+  @RequirePermissions('VARSITY_WRITE')
   @ApiOperation({ summary: 'Update a varsity' })
   @ApiResponse({
     status: 200,
@@ -73,7 +73,7 @@ export class VarsityController {
   }
 
   @Delete(':id')
-  @RequirePermissions('VS_W')
+  @RequirePermissions('VARSITY_WRITE')
   @ApiOperation({ summary: 'Delete a varsity' })
   @ApiResponse({
     status: 200,

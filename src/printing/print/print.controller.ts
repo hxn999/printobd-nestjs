@@ -1,4 +1,4 @@
-import {
+﻿import {
   Controller,
   Get,
   Param,
@@ -32,7 +32,7 @@ export class PrintController {
   /** Cross-tenant listing. Administrative — every customer's line items. */
   @Get()
   @UseGuards(AuthGuard, RequirePermissionGuard)
-  @RequirePermissions('PT_R')
+  @RequirePermissions('PRINT_READ')
   findAll(@Query('page') page: number = 1, @Query('limit') limit: number = 10) {
     return this.printService.findAll(+page, +limit);
   }

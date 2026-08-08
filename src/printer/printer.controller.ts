@@ -1,4 +1,4 @@
-import {
+﻿import {
   Controller,
   Get,
   Post,
@@ -31,7 +31,7 @@ export class PrinterController {
   constructor(private readonly printerService: PrinterService) {}
 
   @Post()
-  @RequirePermissions('PR_W')
+  @RequirePermissions('PRINTER_WRITE')
   @ApiOperation({ summary: 'Create a new printer' })
   @ApiResponse({
     status: 201,
@@ -48,7 +48,7 @@ export class PrinterController {
   }
 
   @Get()
-  @RequirePermissions('PR_R')
+  @RequirePermissions('PRINTER_READ')
   @ApiOperation({ summary: 'Get all printers' })
   @ApiResponse({ status: 200, description: 'List of all printers.' })
   findAll() {
@@ -56,7 +56,7 @@ export class PrinterController {
   }
 
   @Get(':id')
-  @RequirePermissions('PR_R')
+  @RequirePermissions('PRINTER_READ')
   @ApiOperation({ summary: 'Get a printer by ID' })
   @ApiResponse({ status: 200, description: 'The printer details.' })
   @ApiResponse({ status: 404, description: 'Printer not found.' })
@@ -65,7 +65,7 @@ export class PrinterController {
   }
 
   @Patch(':id')
-  @RequirePermissions('PR_W')
+  @RequirePermissions('PRINTER_WRITE')
   @ApiOperation({ summary: 'Update a printer' })
   @ApiResponse({
     status: 200,
@@ -77,7 +77,7 @@ export class PrinterController {
   }
 
   @Delete(':id')
-  @RequirePermissions('PR_W')
+  @RequirePermissions('PRINTER_WRITE')
   @ApiOperation({ summary: 'Delete a printer' })
   @ApiResponse({
     status: 200,

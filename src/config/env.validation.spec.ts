@@ -65,6 +65,7 @@ const validEnv = (): Record<string, unknown> => ({
   AAMARPAY_SEARCH_URL: 'https://secure.aamarpay.com/api/v1/trxcheck/request.php',
   FRONTEND_URL: 'https://printobd.com',
   BACKEND_URL: 'https://api.printobd.com',
+  RELEASE_REGISTRY_TOKEN: 'c'.repeat(48),
 });
 
 describe('validateEnv', () => {
@@ -291,6 +292,41 @@ describe('validateEnv', () => {
       expect(() =>
         validateEnv({ ...validEnv(), JWT_SECRET: `  ${'a'.repeat(20)}  ` }),
       ).toThrow(/JWT_SECRET must be at least 32 characters/);
+    });
+  });
+
+  /**
+   * The write credential for the fleet's software distribution channel, so it
+   * gets the same floor as the signing keys. A short one is guessable by
+   * anyone willing to send a few million requests, and the prize is the ability
+   * to register code that machines will later be told to run.
+   */
+  describe('RELEASE_REGISTRY_TOKEN', () => {
+    it('rejects a missing token rather than letting the app boot', () => {
+      const env = validEnv();
+      delete env.RELEASE_REGISTRY_TOKEN;
+
+      expect(() => validateEnv(env)).toThrow(
+        /RELEASE_REGISTRY_TOKEN is required/,
+      );
+    });
+
+    it('rejects a token shorter than 32 characters', () => {
+      expect(() =>
+        validateEnv({
+          ...validEnv(),
+          RELEASE_REGISTRY_TOKEN: 'a'.repeat(31),
+        }),
+      ).toThrow(/RELEASE_REGISTRY_TOKEN must be at least 32 characters, got 31/);
+    });
+
+    it('accepts exactly 32 characters (the boundary)', () => {
+      expect(() =>
+        validateEnv({
+          ...validEnv(),
+          RELEASE_REGISTRY_TOKEN: 'a'.repeat(32),
+        }),
+      ).not.toThrow();
     });
   });
 

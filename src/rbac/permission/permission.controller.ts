@@ -1,4 +1,4 @@
-import {
+﻿import {
   Controller,
   Get,
   Post,
@@ -32,7 +32,7 @@ export class PermissionController {
   constructor(private readonly permissionService: PermissionService) {}
 
   @Post()
-  @RequirePermissions('PN_W')
+  @RequirePermissions('PERMISSION_WRITE')
   @ApiOperation({ summary: 'Create a new permission' })
   @ApiResponse({
     status: 201,
@@ -44,7 +44,7 @@ export class PermissionController {
   }
 
   @Get()
-  @RequirePermissions('PN_R')
+  @RequirePermissions('PERMISSION_READ')
   @ApiOperation({ summary: 'Get all permissions' })
   @ApiResponse({ status: 200, description: 'List of permissions.' })
   findAll(@Query() query: PaginationQueryDto) {
@@ -52,7 +52,7 @@ export class PermissionController {
   }
 
   @Get(':id')
-  @RequirePermissions('PN_R')
+  @RequirePermissions('PERMISSION_READ')
   @ApiOperation({ summary: 'Get a permission by ID' })
   @ApiResponse({ status: 200, description: 'The permission details.' })
   @ApiResponse({ status: 404, description: 'Permission not found.' })
@@ -61,7 +61,7 @@ export class PermissionController {
   }
 
   @Patch(':id')
-  @RequirePermissions('PN_W')
+  @RequirePermissions('PERMISSION_WRITE')
   @ApiOperation({ summary: 'Update a permission' })
   @ApiResponse({
     status: 200,
@@ -80,7 +80,7 @@ export class PermissionController {
   }
 
   @Delete(':id')
-  @RequirePermissions('PN_W')
+  @RequirePermissions('PERMISSION_WRITE')
   @ApiOperation({ summary: 'Delete a permission' })
   @ApiResponse({
     status: 200,

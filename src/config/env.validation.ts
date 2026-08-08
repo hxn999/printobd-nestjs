@@ -30,6 +30,12 @@ export const REQUIRED = [
   // src/auth/auth.module.ts), so the app must boot without these set.
   'FRONTEND_URL',
   'BACKEND_URL',
+  // Bearer token CI presents to register a release
+  // (devices/release-registry-token.guard.ts). Required rather than optional on
+  // purpose: an unset value would otherwise be discovered when a release fails
+  // to register, which is the worst possible moment. The guard refuses an empty
+  // token, so a missing key cannot degrade into an open endpoint.
+  'RELEASE_REGISTRY_TOKEN',
 ] as const;
 
 /** Keys that are optional but must parse as a number when present. */
@@ -187,6 +193,16 @@ export function validateEnv(config: Record<string, unknown>) {
       // both, for no benefit over generating two.
       errors.push('CSRF_SECRET must not be the same value as JWT_SECRET');
     }
+  }
+
+  // This token authorises writing to the fleet's software distribution channel,
+  // so it gets the same floor as the signing keys above: anything shorter is
+  // guessable by someone who can send a few million requests.
+  const releaseToken = String(config.RELEASE_REGISTRY_TOKEN ?? '').trim();
+  if (releaseToken && releaseToken.length < MIN_SIGNING_SECRET_LENGTH) {
+    errors.push(
+      `RELEASE_REGISTRY_TOKEN must be at least ${MIN_SIGNING_SECRET_LENGTH} characters, got ${releaseToken.length}`,
+    );
   }
 
   const nodeEnv = String(config.NODE_ENV ?? '');

@@ -1,4 +1,4 @@
-import {
+﻿import {
   Body,
   Controller,
   Get,
@@ -55,7 +55,7 @@ export class FileProcessController {
    */
   @Get()
   @UseGuards(AuthGuard, RequirePermissionGuard)
-  @RequirePermissions('FP_R')
+  @RequirePermissions('FILE_PROCESS_READ')
   findAll(@Query('page') page: number = 1, @Query('limit') limit: number = 10) {
     return this.fileProcessService.findAll(+page, +limit);
   }

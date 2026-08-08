@@ -20,6 +20,7 @@ import { PermissionModule } from './rbac/permission/permission.module';
 import { PermissionsCacheModule } from './rbac/permissions-cache.module';
 import { FileProcessModule } from './printing/file-process/file-process.module';
 import { R2Module } from './r2/r2.module';
+import { DevicesModule } from './devices/devices.module';
 import { BullModule } from '@nestjs/bullmq';
 import { redisConnection } from './lib/redis.config';
 import { validateEnv } from './config/env.validation';
@@ -48,6 +49,7 @@ import { GuestSessionMiddleware } from './common/guest-session.middleware';
     PermissionModule,
     FileProcessModule,
     R2Module,
+    DevicesModule,
     BullModule.forRoot({
       connection: redisConnection,
     }),

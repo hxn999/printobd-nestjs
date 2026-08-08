@@ -2,15 +2,30 @@ import { NestFactory } from '@nestjs/core';
 
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
+import { json, urlencoded } from 'express';
 import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { doubleCsrfProtection } from './common/csrf';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
 import { API_PREFIX } from './common/api-prefix';
+import {
+  DEVICE_LOG_BODY_LIMIT,
+  DEVICE_LOG_PATH,
+} from './devices/device-log.limits';
+
+/**
+ * Default request body ceiling. Deliberately small: every route that accepts a
+ * body here takes a handful of scalar fields, and file uploads go through
+ * multer (src/lib/multer.ts), not this parser.
+ */
+const DEFAULT_BODY_LIMIT = '100kb';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // Nest's built-in parser is disabled so the device log route can have a
+  // larger ceiling than everything else. Re-registered by hand below, in an
+  // order that matters — see there.
+  const app = await NestFactory.create(AppModule, { bodyParser: false });
   app.useGlobalFilters(new AllExceptionsFilter());
 
   // #36: everything used to live at the root (`/user`, `/print`, ...) with no
@@ -20,8 +35,27 @@ async function bootstrap() {
   // common/api-prefix.ts for what went wrong when it was a literal here.
   app.setGlobalPrefix(API_PREFIX, { exclude: ['health'] });
 
-  // Must be the first middleware: GuestSessionMiddleware (and every guard that
-  // reads an auth cookie) needs `req.cookies` already populated.
+  // Body parsing, replacing what `bodyParser: false` above turned off.
+  //
+  // The order is load-bearing. body-parser marks a request as parsed and every
+  // later parser skips it, so the narrow high-limit parser has to be mounted
+  // *before* the general one — reverse them and the 100kb ceiling wins on every
+  // route, including this one.
+  //
+  // The device log route is the exception because the print client batches up
+  // to 1 MB of spooled records per flush and treats a 413 as "halve the batch
+  // and retry immediately" (internal/logspool/shipper.go). A 100kb ceiling here
+  // would still work — the client would shrink to fit — but it would take four
+  // round trips per flush on a link that is often mobile, and the 413 path
+  // would be the normal case rather than the exceptional one.
+  app.use(DEVICE_LOG_PATH, json({ limit: DEVICE_LOG_BODY_LIMIT }));
+  app.use(json({ limit: DEFAULT_BODY_LIMIT }));
+  // aamarPay posts its callbacks as a form, not JSON — payments break without
+  // this (payments.controller.ts#paymentSuccess).
+  app.use(urlencoded({ extended: true, limit: DEFAULT_BODY_LIMIT }));
+
+  // Must precede GuestSessionMiddleware and every guard that reads an auth
+  // cookie: they need `req.cookies` already populated.
   app.use(cookieParser());
   app.use(helmet());
   // CSRF (#15) — after cookieParser (needs req.cookies), before routes so

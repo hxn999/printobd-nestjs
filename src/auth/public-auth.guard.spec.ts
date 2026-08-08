@@ -1,4 +1,4 @@
-import { ExecutionContext } from '@nestjs/common';
+﻿import { ExecutionContext } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PublicAuthGuard } from './public-auth.guard';
 import { PermissionsCacheService } from '../rbac/permissions-cache.service';
@@ -43,7 +43,7 @@ describe('PublicAuthGuard', () => {
   it('attaches the decoded payload plus resolved permissions on a valid token', async () => {
     const payload = { id: 1, roles: ['STAFF'] };
     jwtService.verifyAsync.mockResolvedValue(payload);
-    permissionsCacheService.getPermissions.mockResolvedValue(['US_R']);
+    permissionsCacheService.getPermissions.mockResolvedValue(['USER_READ']);
     const request: Record<string, unknown> = {
       cookies: { accessToken: 'good-token' },
     };
@@ -51,7 +51,7 @@ describe('PublicAuthGuard', () => {
     await expect(guard.canActivate(contextWith(request))).resolves.toBe(true);
     expect(jwtService.verifyAsync).toHaveBeenCalledWith('good-token');
     expect(permissionsCacheService.getPermissions).toHaveBeenCalledWith(1);
-    expect(request.user).toEqual({ ...payload, permissions: ['US_R'] });
+    expect(request.user).toEqual({ ...payload, permissions: ['USER_READ'] });
   });
 
   // Unlike AuthGuard, an invalid token on a public route must not reject the

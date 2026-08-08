@@ -1,4 +1,4 @@
-import {
+﻿import {
   BadRequestException,
   ForbiddenException,
   HttpException,
@@ -152,7 +152,7 @@ export class FileProcessService {
 
   /**
    * Unscoped, cross-tenant listing — administrative only. The caller must hold
-   * FP_R; see FileProcessController.
+   * FILE_PROCESS_READ; see FileProcessController.
    */
   async findAll(page: number = 1, limit: number = 10) {
     const safePage = Number.isFinite(page) && page > 0 ? Math.floor(page) : 1;

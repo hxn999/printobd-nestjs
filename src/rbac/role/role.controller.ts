@@ -1,4 +1,4 @@
-import {
+﻿import {
   Controller,
   Get,
   Post,
@@ -32,31 +32,31 @@ export class RoleController {
   constructor(private readonly roleService: RoleService) {}
 
   @Post()
-  @RequirePermissions('RL_W')
+  @RequirePermissions('ROLE_WRITE')
   create(@Body() createRoleDto: CreateRoleDto) {
     return this.roleService.create(createRoleDto);
   }
 
   @Get()
-  @RequirePermissions('RL_R')
+  @RequirePermissions('ROLE_READ')
   findAll(@Query() query: PaginationQueryDto) {
     return this.roleService.findAll(query);
   }
 
   @Get(':name')
-  @RequirePermissions('RL_R')
+  @RequirePermissions('ROLE_READ')
   findOne(@Param('name') name: string) {
     return this.roleService.findOne(name);
   }
 
   @Patch(':name')
-  @RequirePermissions('RL_W')
+  @RequirePermissions('ROLE_WRITE')
   update(@Param('name') name: string, @Body() updateRoleDto: UpdateRoleDto) {
     return this.roleService.update(name, updateRoleDto);
   }
 
   @Delete(':name')
-  @RequirePermissions('RL_W')
+  @RequirePermissions('ROLE_WRITE')
   remove(@Param('name') name: string) {
     return this.roleService.remove(name);
   }

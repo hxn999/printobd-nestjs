@@ -1,4 +1,4 @@
-import { PERMISSIONS_KEY } from '../../auth/decorators/require-permissions.decorator';
+﻿import { PERMISSIONS_KEY } from '../../auth/decorators/require-permissions.decorator';
 import { PrintingPointController } from '../../location/printing-point/printing-point.controller';
 import { VarsityController } from '../../location/varsity/varsity.controller';
 import { PrinterController } from '../../printer/printer.controller';
@@ -10,7 +10,7 @@ import { RoleController } from '../role/role.controller';
 import { UserController } from '../../user/user.controller';
 
 /**
- * hardening-plan #21: PermissionController guarded its routes with PR_R/PR_W
+ * hardening-plan #21: PermissionController guarded its routes with PRINTER_READ/PRINTER_WRITE
  * — the same codes PrinterController uses — so anyone granted printer
  * management could also mint or delete permissions. This walks every
  * guarded route on every controller and fails as soon as a code is declared
@@ -77,9 +77,9 @@ describe('permission codes are unique across controllers', () => {
     }
 
     expect([...permissionCodes]).toEqual(
-      expect.arrayContaining(['PN_R', 'PN_W']),
+      expect.arrayContaining(['PERMISSION_READ', 'PERMISSION_WRITE']),
     );
-    expect(permissionCodes.has('PR_R')).toBe(false);
-    expect(permissionCodes.has('PR_W')).toBe(false);
+    expect(permissionCodes.has('PRINTER_READ')).toBe(false);
+    expect(permissionCodes.has('PRINTER_WRITE')).toBe(false);
   });
 });

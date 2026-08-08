@@ -1,4 +1,4 @@
-import { PrismaClient } from "src/generated/prisma/client"
+﻿import { PrismaClient } from "src/generated/prisma/client"
 import { PrismaPg } from "@prisma/adapter-pg"
 
 const adapter = new PrismaPg({
@@ -14,53 +14,90 @@ async function main() {
   await prisma.permission.createMany({
     skipDuplicates: true,
     data: [
-  { "code": "PP_R", "description": "Read printing points", "module": "Printing Point" },
-  { "code": "PP_W", "description": "Write printing points", "module": "Printing Point" },
-  { "code": "PP_RW", "description": "Read and write printing points", "module": "Printing Point" },
+  { "code": "PRINTING_POINT_READ", "description": "Read printing points", "module": "Printing Point" },
+  { "code": "PRINTING_POINT_WRITE", "description": "Write printing points", "module": "Printing Point" },
+  { "code": "PRINTING_POINT_READ_WRITE", "description": "Read and write printing points", "module": "Printing Point" },
 
-  { "code": "PR_R", "description": "Read printers", "module": "Printer" },
-  { "code": "PR_W", "description": "Write printers", "module": "Printer" },
-  { "code": "PR_RW", "description": "Read and write printers", "module": "Printer" },
+  { "code": "PRINTER_READ", "description": "Read printers", "module": "Printer" },
+  { "code": "PRINTER_WRITE", "description": "Write printers", "module": "Printer" },
+  { "code": "PRINTER_READ_WRITE", "description": "Read and write printers", "module": "Printer" },
 
-  { "code": "VS_R", "description": "Read varsity", "module": "Varsity" },
-  { "code": "VS_W", "description": "Write varsity", "module": "Varsity" },
-  { "code": "VS_RW", "description": "Read and write varsity", "module": "Varsity" },
+  { "code": "VARSITY_READ", "description": "Read varsity", "module": "Varsity" },
+  { "code": "VARSITY_WRITE", "description": "Write varsity", "module": "Varsity" },
+  { "code": "VARSITY_READ_WRITE", "description": "Read and write varsity", "module": "Varsity" },
 
-  { "code": "PM_R", "description": "Read payments", "module": "Payment" },
-  { "code": "PM_W", "description": "Write payments", "module": "Payment" },
-  { "code": "PM_RW", "description": "Read and write payments", "module": "Payment" },
+  { "code": "PAYMENT_READ", "description": "Read payments", "module": "Payment" },
+  { "code": "PAYMENT_WRITE", "description": "Write payments", "module": "Payment" },
+  { "code": "PAYMENT_READ_WRITE", "description": "Read and write payments", "module": "Payment" },
 
-  { "code": "US_R", "description": "Read users", "module": "User" },
-  { "code": "US_W", "description": "Write users", "module": "User" },
-  { "code": "US_RW", "description": "Read and write users", "module": "User" },
+  { "code": "USER_READ", "description": "Read users", "module": "User" },
+  { "code": "USER_WRITE", "description": "Write users", "module": "User" },
+  { "code": "USER_READ_WRITE", "description": "Read and write users", "module": "User" },
 
-  { "code": "PO_R", "description": "Read print orders", "module": "Print Order" },
-  { "code": "PO_W", "description": "Write print orders", "module": "Print Order" },
-  { "code": "PO_RW", "description": "Read and write print orders", "module": "Print Order" },
+  { "code": "PRINT_ORDER_READ", "description": "Read print orders", "module": "Print Order" },
+  { "code": "PRINT_ORDER_WRITE", "description": "Write print orders", "module": "Print Order" },
+  { "code": "PRINT_ORDER_READ_WRITE", "description": "Read and write print orders", "module": "Print Order" },
 
-  { "code": "PT_R", "description": "Read prints", "module": "Print" },
-  { "code": "PT_W", "description": "Write prints", "module": "Print" },
-  { "code": "PT_RW", "description": "Read and write prints", "module": "Print" },
+  { "code": "PRINT_READ", "description": "Read prints", "module": "Print" },
+  { "code": "PRINT_WRITE", "description": "Write prints", "module": "Print" },
+  { "code": "PRINT_READ_WRITE", "description": "Read and write prints", "module": "Print" },
 
-  { "code": "RL_R", "description": "Read roles", "module": "Role" },
-  { "code": "RL_W", "description": "Write roles", "module": "Role" },
-  { "code": "RL_RW", "description": "Read and write roles", "module": "Role" },
+  { "code": "ROLE_READ", "description": "Read roles", "module": "Role" },
+  { "code": "ROLE_WRITE", "description": "Write roles", "module": "Role" },
+  { "code": "ROLE_READ_WRITE", "description": "Read and write roles", "module": "Role" },
 
-  // Was PR_R/PR_W, the same codes PrinterController uses — anyone granted
+  // Originally PR_R/PR_W, the same codes PrinterController used — anyone granted
   // printer management could also manage permissions (hardening-plan #21).
-  { "code": "PN_R", "description": "Read permissions", "module": "Permission" },
-  { "code": "PN_W", "description": "Write permissions", "module": "Permission" },
-  { "code": "PN_RW", "description": "Read and write permissions", "module": "Permission" },
+  { "code": "PERMISSION_READ", "description": "Read permissions", "module": "Permission" },
+  { "code": "PERMISSION_WRITE", "description": "Write permissions", "module": "Permission" },
+  { "code": "PERMISSION_READ_WRITE", "description": "Read and write permissions", "module": "Permission" },
 
-  // Cross-tenant access to uploaded documents. Grant sparingly: FP_R is the
+  // Cross-tenant access to uploaded documents. Grant sparingly: FILE_PROCESS_READ is the
   // whole corpus of customer files, not one user's.
-  { "code": "FP_R", "description": "Read all file processes (cross-tenant)", "module": "File Process" },
-  { "code": "FP_W", "description": "Write all file processes (cross-tenant)", "module": "File Process" },
-  { "code": "FP_RW", "description": "Read and write all file processes (cross-tenant)", "module": "File Process" }
+  { "code": "FILE_PROCESS_READ", "description": "Read all file processes (cross-tenant)", "module": "File Process" },
+  { "code": "FILE_PROCESS_WRITE", "description": "Write all file processes (cross-tenant)", "module": "File Process" },
+  { "code": "FILE_PROCESS_READ_WRITE", "description": "Read and write all file processes (cross-tenant)", "module": "File Process" },
+
+  // Fleet software distribution. RELEASE_WRITE promotes a registered build to a
+  // channel — i.e. it decides which code the unattended machines run next, so it
+  // is closer to deploy access than to a data permission. CI registers releases
+  // with its own bearer token and deliberately cannot hold this.
+  { "code": "RELEASE_READ", "description": "Read device releases and fleet inventory", "module": "Release" },
+  { "code": "RELEASE_WRITE", "description": "Promote releases to a channel or rollout percentage", "module": "Release" },
+  { "code": "RELEASE_READ_WRITE", "description": "Read and promote device releases", "module": "Release" }
 ],
   })
 
+  // Fleet-wide update controls, exactly one row. `update: {}` is what keeps the
+  // seed idempotent here: a redeploy must never reset a kill switch someone
+  // turned on during an incident.
+  await prisma.fleetControl.upsert({
+    where: { id: 1 },
+    update: {},
+    create: { id: 1 },
+  })
 
+  // Super Admin holds every permission that exists, seeded or added later —
+  // re-run this seed after adding new permissions to keep it in sync.
+  const superAdminRole = await prisma.role.upsert({
+    where: { name: "Super Admin" },
+    update: {},
+    create: {
+      name: "Super Admin",
+      code: "SUPER_ADMIN",
+      description: "Full access to every permission in the system",
+    },
+  })
+
+  const allPermissions = await prisma.permission.findMany({ select: { id: true } })
+
+  await prisma.rolePermission.createMany({
+    skipDuplicates: true,
+    data: allPermissions.map((permission) => ({
+      roleId: superAdminRole.name,
+      permissionId: permission.id,
+    })),
+  })
 }
 
 main()

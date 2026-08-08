@@ -54,6 +54,24 @@ export const CSRF_EXEMPT_PATHS = new Set(
     '/payments/fail',
     '/payments/cancel',
     '/payments/ipn',
+
+    // Release registration (devices/release.controller.ts#register). Called by
+    // CI with a bearer token and no cookies at all, so there is no ambient
+    // credential for a cross-site request to ride on — which is the only thing
+    // CSRF protects. Without the exemption the route is simply unusable: a
+    // token-authenticated caller can never obtain a token bound to a session it
+    // does not have.
+    //
+    // Both slash forms, because these are matched against `req.path` verbatim
+    // and the documented contract writes the path with a trailing slash. Nest's
+    // own routing treats the two as one; this Set does not.
+    //
+    // Note what is deliberately NOT here: `PATCH /devices/releases/:version`.
+    // Promotion is cookie-authenticated, so it is exactly the kind of route
+    // CSRF exists for — an admin visiting a hostile page must not be able to
+    // ship a release to the fleet by accident.
+    '/devices/releases',
+    '/devices/releases/',
   ].map(withApiPrefix),
 );
 

@@ -1,4 +1,4 @@
-import { Test, TestingModule } from '@nestjs/testing';
+﻿import { Test, TestingModule } from '@nestjs/testing';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { PrintController } from './print.controller';
 import { PrintService } from './print.service';
@@ -59,7 +59,7 @@ describe('PrintController', () => {
           PERMISSIONS_KEY,
           PrintController.prototype.findAll,
         ),
-      ).toEqual(['PT_R']);
+      ).toEqual(['PRINT_READ']);
     });
 
     it.each(['findMine', 'findOne'])(

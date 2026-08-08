@@ -141,6 +141,7 @@ model Printer {
 
   printOrders    PrintOrder[]
   serialCounters PrintOrderSerialCounter[]
+  devices        Device[]
 }
 
 // ============================================================
@@ -168,6 +169,7 @@ model PrintOrder {
 
   prints   Print[]
   payments PaymentTransaction[]
+  progress PrintOrderProgress?
 
   @@unique([printerId, serialDate, serialSeq])
   @@index([printerId, serialDate])
@@ -284,6 +286,260 @@ model PaymentTransaction {
   @@index([userId])
   @@index([printOrderId])
   @@map("payment_transaction")
+}
+
+// ============================================================
+// DEVICE FLEET
+//
+// The print client (`print-client` repo) is two Go binaries running unattended
+// on a shop machine: `client` prints orders, `updater` self-updates and
+// supervises it. Everything below exists to serve them.
+//
+// A NOTE ON `deviceId`, BECAUSE IT IS EASY TO GET WRONG:
+// it is a *reported attribute*, never a credential. The device derives it
+// locally from /etc/machine-id and sends it in the request body — anyone who can
+// reach these endpoints can send any string. Authentication is the same session
+// cookie + CSRF every other route uses, and the tenant is always resolved from
+// `Printer.connectedUserId` off the JWT. `deviceId` only ever narrows *within*
+// an already-authenticated printer, which is why the unique is composite rather
+// than global: cloned SD-card images share a machine-id, and scoping the key
+// keeps that collision inside one account instead of across the fleet.
+//
+// The string columns below (`source`, `level`, `state`, `result`, `channel`, …)
+// are deliberately not Postgres enums. They carry vocabulary defined by the Go
+// binaries, which ship independently of this schema; an unrecognised value must
+// land in a row for someone to look at, not 500 on insert. It also keeps
+// prisma/MIGRATIONS.md's two-migration enum dance out of every device release.
+// ============================================================
+
+/// One physical machine, scoped to the printer account it authenticates as.
+/// Created on first contact (trust-on-first-use) — there is no enrolment step.
+model Device {
+  id        Int    @id @default(autoincrement())
+  printerId Int
+  deviceId  String
+
+  arch    String?
+  channel String  @default("stable")
+
+  // Last-known fleet inventory, refreshed on every check-in. Before this
+  // existed there was no record anywhere of what version any machine ran.
+  clientVersion     String?
+  updaterVersion    String?
+  clientState       String?
+  activeOrderId     Int?
+  installedVersions String[] @default([])
+
+  /// True while the device is running a version that has not yet proven itself.
+  /// A new target must NOT be offered in that state: chaining an update onto an
+  /// unproven base destroys the only version it could roll back to.
+  pendingConfirm Boolean @default(false)
+
+  /// Set when the device rolled *itself* back. Two or three devices reporting
+  /// the same `pinnedVersion` is a bad release, not a bad machine — see the
+  /// circuit breaker in DeviceService.
+  pinnedVersion String?
+  pinReason     String?
+
+  /// Quarantine for one machine: it is told `hold` and offered nothing. Distinct
+  /// from a pin (which the device sets on itself) and from the kill switch
+  /// (which stops the whole fleet).
+  held Boolean @default(false)
+
+  uptimeS       Int?
+  /// bigint: a disk larger than 2 GiB overflows Int. Never serialise this into
+  /// a response body without converting — JSON.stringify throws on BigInt.
+  diskFreeBytes BigInt?
+
+  lastCheckInAt DateTime?
+  firstSeenAt   DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  printer Printer @relation(fields: [printerId], references: [id], onDelete: Cascade)
+
+  logEvents     DeviceLogEvent[]
+  logGaps       DeviceLogGap[]
+  updateResults DeviceUpdateResult[]
+  progress      PrintOrderProgress[]
+
+  @@unique([printerId, deviceId])
+  @@index([lastCheckInAt])
+  @@index([pinnedVersion])
+}
+
+/// One shipped log record. The device spools these to disk and retries until
+/// acknowledged, so the same batch arrives more than once as a matter of course.
+model DeviceLogEvent {
+  id           BigInt @id @default(autoincrement())
+  deviceRowId  Int
+  source       String // "client" | "updater" — seq is monotonic per source
+  /// Monotonic per (device, source). The dedupe key below is what makes a
+  /// replayed batch a no-op instead of a duplicate.
+  seq          BigInt
+  /// Device clock, unix ms. Kept alongside `receivedAt` because these machines
+  /// often have no RTC and can believe it is 1970.
+  tsMs         BigInt
+  level        String
+  component    String
+  event        String?
+  orderId      Int?
+  message      String  @db.VarChar(200)
+  version      String?
+  receivedAt   DateTime @default(now())
+
+  device Device @relation(fields: [deviceRowId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceRowId, source, seq])
+  @@index([deviceRowId, receivedAt])
+  @@index([level, receivedAt])
+}
+
+/// A hole in the log stream: the device's spool overflowed and dropped records.
+/// Stored as an explicit marker rather than a counter, because "how many were
+/// lost" is far less useful than "lost between these two sequence numbers".
+model DeviceLogGap {
+  id          Int      @id @default(autoincrement())
+  deviceRowId Int
+  source      String
+  dropped     BigInt
+  seqLow      BigInt?
+  seqHigh     BigInt?
+  at          DateTime @default(now())
+
+  device Device @relation(fields: [deviceRowId], references: [id], onDelete: Cascade)
+
+  @@index([deviceRowId, at])
+}
+
+/// A build. Immutable once registered: silently accepting a mutated release
+/// would mean two devices on the "same" version are running different code,
+/// which makes every subsequent bug report meaningless.
+model Release {
+  version String @id
+  gitSha  String
+
+  /// Registration always lands in "none" — invisible to every device. Promotion
+  /// is a separate, deliberate, human act. CI must not be able to ship to the
+  /// fleet.
+  channel         String   @default("none")
+  rolloutPercent  Int      @default(0)
+  deviceAllowlist String[] @default([])
+
+  /// Detached ed25519 signature over the canonical digest string, produced in CI
+  /// and stored verbatim. The private key never touches this server, so a
+  /// compromised backend can withhold or downgrade a release but cannot mint one.
+  sigAlg   String?
+  sigKeyId String?
+  sigValue String?
+
+  releasedAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  artifacts ReleaseArtifact[]
+
+  @@index([channel])
+}
+
+model ReleaseArtifact {
+  id             Int    @id @default(autoincrement())
+  releaseVersion String
+  component      String // "client" | "updater" — both must exist for every arch
+  arch           String // GOOS-GOARCH, with arm rendered as armv7
+  sha256         String
+  /// Byte-exact. The updater rejects a download whose length differs from this
+  /// even when the digest would have matched, so an approximate value bricks
+  /// the rollout.
+  size           BigInt
+  /// R2 object key. CI uploads the bytes directly; this server only ever
+  /// presigns a read.
+  storageKey     String
+
+  release Release @relation(fields: [releaseVersion], references: [version], onDelete: Cascade)
+
+  @@unique([releaseVersion, component, arch])
+}
+
+/// The outcome of one update attempt. The single most valuable thing this system
+/// produces, and the most likely to be lost to a flaky mobile link — hence the
+/// device retries from disk and this table is keyed for idempotency.
+model DeviceUpdateResult {
+  id          Int    @id @default(autoincrement())
+  deviceRowId Int
+  attemptId   String
+  component   String // "client" | "updater"
+
+  fromVersion String
+  toVersion   String
+  /// success | download_failed | checksum_failed | signature_failed |
+  /// insufficient_disk | smoke_failed | stop_timeout | swap_failed |
+  /// start_failed | crash_loop_rollback | rolled_back | deferred_busy |
+  /// deferred_window
+  result      String
+  detail      String? @db.VarChar(500)
+  logTail     String?
+
+  startedAt  DateTime
+  finishedAt DateTime
+  receivedAt DateTime @default(now())
+
+  device Device @relation(fields: [deviceRowId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceRowId, attemptId, component])
+  @@index([result, receivedAt])
+}
+
+/// Fleet-wide update controls. Exactly one row (id = 1), seeded by prisma/seed.ts.
+/// Every field here can take the whole fleet down, which is the point — they are
+/// the levers you reach for during an incident.
+model FleetControl {
+  id Int @id @default(1)
+
+  /// Stops every device updating. Useful; also permanent if you forget it is set.
+  killSwitch         Boolean @default(false)
+  minSupportedClient String?
+  checkIntervalS     Int     @default(900)
+
+  /// The fleet-wide undo button. When set, any device that already has this
+  /// version on disk is told to roll back to it — the only path that moves a
+  /// device backwards, and deliberately explicit. A device that never installed
+  /// it is offered nothing rather than being sent to fetch an old build.
+  rollbackTo String?
+
+  windowTz          String?
+  windowStart       String? // "HH:MM"
+  windowEnd         String? // "HH:MM"
+  windowRequireIdle Boolean @default(true)
+
+  updatedAt DateTime @updatedAt
+}
+
+/// Live progress of a job being printed, reported by the client as it works.
+///
+/// Deliberately NOT folded into PrintOrderStatus. That enum encodes the payment
+/// gating that findPrinterOrders/updateStatuses depend on — a PRINTING member
+/// would be a status an unpaid order could be walked into.
+model PrintOrderProgress {
+  printOrderId Int  @id
+  deviceRowId  Int?
+
+  /// The client's own job state: CLAIMED | DOWNLOADING | PRINTING | BANNER |
+  /// DONE | FAILED | NEEDS_ATTENTION.
+  state           String
+  /// Why the printer stopped: OUT_OF_PAPER, PAPER_JAM, … as reported by CUPS.
+  attentionReason String?
+
+  chunksDone  Int @default(0)
+  chunksTotal Int @default(0)
+  sheetsDone  Int @default(0)
+
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+
+  printOrder PrintOrder @relation(fields: [printOrderId], references: [id], onDelete: Cascade)
+  device     Device?    @relation(fields: [deviceRowId], references: [id], onDelete: SetNull)
+
+  @@index([state])
 }
 
 // ============================================================

@@ -1,4 +1,4 @@
-import { Test, TestingModule } from '@nestjs/testing';
+﻿import { Test, TestingModule } from '@nestjs/testing';
 import { PermissionService } from './permission.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PermissionsCacheService } from '../permissions-cache.service';
@@ -31,9 +31,9 @@ describe('PermissionService (permission cache invalidation)', () => {
     prisma = {
       permission: {
         create: jest.fn().mockResolvedValue({ id: 2, code: 'NEW_R' }),
-        findUnique: jest.fn().mockResolvedValue({ id: 1, code: 'US_R' }),
-        update: jest.fn().mockResolvedValue({ id: 1, code: 'US_RW' }),
-        delete: jest.fn().mockResolvedValue({ id: 1, code: 'US_R' }),
+        findUnique: jest.fn().mockResolvedValue({ id: 1, code: 'USER_READ' }),
+        update: jest.fn().mockResolvedValue({ id: 1, code: 'USER_READ_WRITE' }),
+        delete: jest.fn().mockResolvedValue({ id: 1, code: 'USER_READ' }),
       },
     };
     permissionsCacheService = { invalidateAll: jest.fn() };
@@ -56,7 +56,7 @@ describe('PermissionService (permission cache invalidation)', () => {
   });
 
   it('invalidates the cache on update — code is what the guard compares against', async () => {
-    await service.update(1, { code: 'US_RW' } as any);
+    await service.update(1, { code: 'USER_READ_WRITE' } as any);
 
     expect(permissionsCacheService.invalidateAll).toHaveBeenCalledTimes(1);
   });

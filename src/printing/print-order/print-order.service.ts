@@ -1,4 +1,4 @@
-import {
+﻿import {
   BadRequestException,
   Injectable,
   Logger,
@@ -13,6 +13,8 @@ import { BulkUpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { ForbiddenException } from '@nestjs/common';
 import { Prisma } from 'src/generated/prisma/client';
 import { OwnerContext } from 'src/common/owner-context';
+import { ReportProgressDto } from './dto/report-progress.dto';
+import { DeviceIdentityService } from 'src/devices/device-identity.service';
 
 /** Hard ceiling on page size so `?limit=1000000` cannot dump the table. */
 const MAX_PAGE_SIZE = 100;
@@ -42,6 +44,7 @@ export class PrintOrderService {
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
     private readonly paymentsService: PaymentsService,
+    private readonly deviceIdentity: DeviceIdentityService,
   ) {}
 
   /**
@@ -309,7 +312,7 @@ export class PrintOrderService {
 
   /**
    * Unscoped, cross-tenant listing — administrative only. The caller must hold
-   * `PO_R`; see PrintOrderController.
+   * `PRINT_ORDER_READ`; see PrintOrderController.
    */
   async findAll(page: number = 1, limit: number = 10) {
     const { safePage, safeLimit, skip } = this.clampPaging(page, limit);
@@ -392,7 +395,7 @@ export class PrintOrderService {
       throw new NotFoundException('No printer connected to this user');
     }
 
-    const skip = (page - 1) * limit;
+    const { safePage, safeLimit, skip } = this.clampPaging(page, limit);
     // Two independent conditions must *both* fail before an unpaid job reaches a
     // shop: a verified SUCCESS payment must exist, and the order must have left
     // AWAITING_PAYMENT. The redundancy is the point.
@@ -410,20 +413,44 @@ export class PrintOrderService {
       this.prisma.printOrder.findMany({
         where,
         skip,
-        take: limit,
-        include: { prints: true, payments: true },
+        take: safeLimit,
+        include: {
+          // `select`, not `include`, on fileProcess: an `include` would carry
+          // `fileKey`/`fileUrl` out to the caller, and an object key must never
+          // leave this API (the same rule PrintService is held to). Only the two
+          // fields the print client actually needs cross the boundary.
+          prints: {
+            include: {
+              fileProcess: {
+                select: { totalPages: true, inkCoveragePct: true },
+              },
+            },
+          },
+          payments: true,
+        },
         orderBy: { createdAt: 'desc' },
       }),
       this.prisma.printOrder.count({ where }),
     ]);
 
     return {
-      data,
+      data: data.map((order) => ({
+        ...order,
+        prints: order.prints.map(({ fileProcess, ...print }) => ({
+          ...print,
+          // Flattened rather than left nested. `totalPages` is what lets the
+          // client split a document into resumable page-range chunks — without
+          // it, it submits the whole file and a job killed at page 90 of 100
+          // reprints from page 1.
+          totalPages: fileProcess.totalPages,
+          inkCoveragePct: fileProcess.inkCoveragePct,
+        })),
+      })),
       meta: {
         total,
-        page,
-        limit,
-        totalPages: Math.ceil(total / limit),
+        page: safePage,
+        limit: safeLimit,
+        totalPages: Math.ceil(total / safeLimit),
       },
     };
   }
@@ -506,5 +533,55 @@ export class PrintOrderService {
     );
 
     return { success: true, updatedCount: orderIds.length };
+  }
+
+  /**
+   * Live progress for one order, reported by the machine printing it.
+   *
+   * Deliberately separate from `updateStatuses`, and deliberately not writing
+   * `PrintOrder.status`. That column is the payment/fulfilment lifecycle and is
+   * forward-only; this is a machine's opinion about a job in flight, which
+   * moves in both directions (PRINTING → NEEDS_ATTENTION → PRINTING) and is
+   * meaningless once the order is done. Folding them together would mean an
+   * out-of-paper report could not be un-reported.
+   *
+   * Ownership is checked the same way the rest of this service checks it: the
+   * printer comes from the caller's session, the order must belong to it, and a
+   * mismatch is a 404 rather than a 403 so this cannot be used to probe which
+   * order ids exist.
+   */
+  async reportProgress(
+    userId: number,
+    printOrderId: number,
+    dto: ReportProgressDto,
+  ): Promise<void> {
+    const device = await this.deviceIdentity.resolve(userId, dto.device_id);
+
+    const order = await this.prisma.printOrder.findFirst({
+      where: { id: printOrderId, printerId: device.printerId },
+      select: { id: true },
+    });
+    if (!order) {
+      throw new NotFoundException(`Order ${printOrderId} not found`);
+    }
+
+    const data = {
+      deviceRowId: device.id,
+      state: dto.status,
+      // Cleared, not left stale, when the client reports a state with no
+      // reason: recovering from a paper jam is reported as the absence of a
+      // reason, so preserving the old one would leave every recovered printer
+      // looking jammed forever.
+      attentionReason: dto.attention_reason?.trim() || null,
+      chunksDone: dto.chunks_done ?? 0,
+      chunksTotal: dto.chunks_total ?? 0,
+      sheetsDone: dto.sheets_done ?? 0,
+    };
+
+    await this.prisma.printOrderProgress.upsert({
+      where: { printOrderId },
+      update: data,
+      create: { printOrderId, ...data },
+    });
   }
 }

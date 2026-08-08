@@ -116,3 +116,57 @@ export type FileProcess = Prisma.FileProcessModel
  * 
  */
 export type PaymentTransaction = Prisma.PaymentTransactionModel
+/**
+ * Model Device
+ * One physical machine, scoped to the printer account it authenticates as.
+ * Created on first contact (trust-on-first-use) — there is no enrolment step.
+ */
+export type Device = Prisma.DeviceModel
+/**
+ * Model DeviceLogEvent
+ * One shipped log record. The device spools these to disk and retries until
+ * acknowledged, so the same batch arrives more than once as a matter of course.
+ */
+export type DeviceLogEvent = Prisma.DeviceLogEventModel
+/**
+ * Model DeviceLogGap
+ * A hole in the log stream: the device's spool overflowed and dropped records.
+ * Stored as an explicit marker rather than a counter, because "how many were
+ * lost" is far less useful than "lost between these two sequence numbers".
+ */
+export type DeviceLogGap = Prisma.DeviceLogGapModel
+/**
+ * Model Release
+ * A build. Immutable once registered: silently accepting a mutated release
+ * would mean two devices on the "same" version are running different code,
+ * which makes every subsequent bug report meaningless.
+ */
+export type Release = Prisma.ReleaseModel
+/**
+ * Model ReleaseArtifact
+ * 
+ */
+export type ReleaseArtifact = Prisma.ReleaseArtifactModel
+/**
+ * Model DeviceUpdateResult
+ * The outcome of one update attempt. The single most valuable thing this system
+ * produces, and the most likely to be lost to a flaky mobile link — hence the
+ * device retries from disk and this table is keyed for idempotency.
+ */
+export type DeviceUpdateResult = Prisma.DeviceUpdateResultModel
+/**
+ * Model FleetControl
+ * Fleet-wide update controls. Exactly one row (id = 1), seeded by prisma/seed.ts.
+ * Every field here can take the whole fleet down, which is the point — they are
+ * the levers you reach for during an incident.
+ */
+export type FleetControl = Prisma.FleetControlModel
+/**
+ * Model PrintOrderProgress
+ * Live progress of a job being printed, reported by the client as it works.
+ * 
+ * Deliberately NOT folded into PrintOrderStatus. That enum encodes the payment
+ * gating that findPrinterOrders/updateStatuses depend on — a PRINTING member
+ * would be a status an unpaid order could be walked into.
+ */
+export type PrintOrderProgress = Prisma.PrintOrderProgressModel

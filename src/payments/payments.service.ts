@@ -13,6 +13,7 @@ import { Queue } from 'bullmq';
 import { OwnerContext } from 'src/common/owner-context';
 import { PAYMENT_VERIFICATION_QUEUE } from './payment-verification.queue';
 import { OrderSerialService } from 'src/printing/print-order/order-serial.service';
+import { withApiPrefix } from 'src/common/api-prefix';
 
 /**
  * The only currency the gateway account is configured for. Deliberately not a
@@ -228,9 +229,9 @@ export class PaymentsService {
       cus_add1: params.customerInfo?.address || 'N/A',
       cus_city: 'Dhaka',
       cus_country: 'Bangladesh',
-      success_url: `${backendUrl}/payments/success`,
-      fail_url: `${backendUrl}/payments/fail`,
-      cancel_url: `${backendUrl}/payments/cancel`,
+      success_url: `${backendUrl}${withApiPrefix('/payments/success')}`,
+      fail_url: `${backendUrl}${withApiPrefix('/payments/fail')}`,
+      cancel_url: `${backendUrl}${withApiPrefix('/payments/cancel')}`,
     };
 
     if (gateway === 'AAMARPAY') {

@@ -65,7 +65,15 @@ export const ModelName = {
   PrintOrderSerialCounter: 'PrintOrderSerialCounter',
   Print: 'Print',
   FileProcess: 'FileProcess',
-  PaymentTransaction: 'PaymentTransaction'
+  PaymentTransaction: 'PaymentTransaction',
+  Device: 'Device',
+  DeviceLogEvent: 'DeviceLogEvent',
+  DeviceLogGap: 'DeviceLogGap',
+  Release: 'Release',
+  ReleaseArtifact: 'ReleaseArtifact',
+  DeviceUpdateResult: 'DeviceUpdateResult',
+  FleetControl: 'FleetControl',
+  PrintOrderProgress: 'PrintOrderProgress'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -281,6 +289,141 @@ export const PaymentTransactionScalarFieldEnum = {
 } as const
 
 export type PaymentTransactionScalarFieldEnum = (typeof PaymentTransactionScalarFieldEnum)[keyof typeof PaymentTransactionScalarFieldEnum]
+
+
+export const DeviceScalarFieldEnum = {
+  id: 'id',
+  printerId: 'printerId',
+  deviceId: 'deviceId',
+  arch: 'arch',
+  channel: 'channel',
+  clientVersion: 'clientVersion',
+  updaterVersion: 'updaterVersion',
+  clientState: 'clientState',
+  activeOrderId: 'activeOrderId',
+  installedVersions: 'installedVersions',
+  pendingConfirm: 'pendingConfirm',
+  pinnedVersion: 'pinnedVersion',
+  pinReason: 'pinReason',
+  held: 'held',
+  uptimeS: 'uptimeS',
+  diskFreeBytes: 'diskFreeBytes',
+  lastCheckInAt: 'lastCheckInAt',
+  firstSeenAt: 'firstSeenAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type DeviceScalarFieldEnum = (typeof DeviceScalarFieldEnum)[keyof typeof DeviceScalarFieldEnum]
+
+
+export const DeviceLogEventScalarFieldEnum = {
+  id: 'id',
+  deviceRowId: 'deviceRowId',
+  source: 'source',
+  seq: 'seq',
+  tsMs: 'tsMs',
+  level: 'level',
+  component: 'component',
+  event: 'event',
+  orderId: 'orderId',
+  message: 'message',
+  version: 'version',
+  receivedAt: 'receivedAt'
+} as const
+
+export type DeviceLogEventScalarFieldEnum = (typeof DeviceLogEventScalarFieldEnum)[keyof typeof DeviceLogEventScalarFieldEnum]
+
+
+export const DeviceLogGapScalarFieldEnum = {
+  id: 'id',
+  deviceRowId: 'deviceRowId',
+  source: 'source',
+  dropped: 'dropped',
+  seqLow: 'seqLow',
+  seqHigh: 'seqHigh',
+  at: 'at'
+} as const
+
+export type DeviceLogGapScalarFieldEnum = (typeof DeviceLogGapScalarFieldEnum)[keyof typeof DeviceLogGapScalarFieldEnum]
+
+
+export const ReleaseScalarFieldEnum = {
+  version: 'version',
+  gitSha: 'gitSha',
+  channel: 'channel',
+  rolloutPercent: 'rolloutPercent',
+  deviceAllowlist: 'deviceAllowlist',
+  sigAlg: 'sigAlg',
+  sigKeyId: 'sigKeyId',
+  sigValue: 'sigValue',
+  releasedAt: 'releasedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ReleaseScalarFieldEnum = (typeof ReleaseScalarFieldEnum)[keyof typeof ReleaseScalarFieldEnum]
+
+
+export const ReleaseArtifactScalarFieldEnum = {
+  id: 'id',
+  releaseVersion: 'releaseVersion',
+  component: 'component',
+  arch: 'arch',
+  sha256: 'sha256',
+  size: 'size',
+  storageKey: 'storageKey'
+} as const
+
+export type ReleaseArtifactScalarFieldEnum = (typeof ReleaseArtifactScalarFieldEnum)[keyof typeof ReleaseArtifactScalarFieldEnum]
+
+
+export const DeviceUpdateResultScalarFieldEnum = {
+  id: 'id',
+  deviceRowId: 'deviceRowId',
+  attemptId: 'attemptId',
+  component: 'component',
+  fromVersion: 'fromVersion',
+  toVersion: 'toVersion',
+  result: 'result',
+  detail: 'detail',
+  logTail: 'logTail',
+  startedAt: 'startedAt',
+  finishedAt: 'finishedAt',
+  receivedAt: 'receivedAt'
+} as const
+
+export type DeviceUpdateResultScalarFieldEnum = (typeof DeviceUpdateResultScalarFieldEnum)[keyof typeof DeviceUpdateResultScalarFieldEnum]
+
+
+export const FleetControlScalarFieldEnum = {
+  id: 'id',
+  killSwitch: 'killSwitch',
+  minSupportedClient: 'minSupportedClient',
+  checkIntervalS: 'checkIntervalS',
+  rollbackTo: 'rollbackTo',
+  windowTz: 'windowTz',
+  windowStart: 'windowStart',
+  windowEnd: 'windowEnd',
+  windowRequireIdle: 'windowRequireIdle',
+  updatedAt: 'updatedAt'
+} as const
+
+export type FleetControlScalarFieldEnum = (typeof FleetControlScalarFieldEnum)[keyof typeof FleetControlScalarFieldEnum]
+
+
+export const PrintOrderProgressScalarFieldEnum = {
+  printOrderId: 'printOrderId',
+  deviceRowId: 'deviceRowId',
+  state: 'state',
+  attentionReason: 'attentionReason',
+  chunksDone: 'chunksDone',
+  chunksTotal: 'chunksTotal',
+  sheetsDone: 'sheetsDone',
+  updatedAt: 'updatedAt',
+  createdAt: 'createdAt'
+} as const
+
+export type PrintOrderProgressScalarFieldEnum = (typeof PrintOrderProgressScalarFieldEnum)[keyof typeof PrintOrderProgressScalarFieldEnum]
 
 
 export const SortOrder = {

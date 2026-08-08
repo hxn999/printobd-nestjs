@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Tier 1 — access control (docs/hardening-plan.md).
  *
  * Three findings in the plan (#1, #4, #7) were the same mistake made three
@@ -30,6 +30,7 @@ import { JwtService } from '@nestjs/jwt';
 import { AuthGuard } from './auth/auth.guard';
 import { PublicAuthGuard } from './auth/public-auth.guard';
 import { RequirePermissionGuard } from './auth/require-permission.guard';
+import { ReleaseRegistryTokenGuard } from './devices/release-registry-token.guard';
 import { PERMISSIONS_KEY } from './auth/decorators/require-permissions.decorator';
 import { IS_PUBLIC_KEY } from './auth/decorators/public-route.decorator';
 import { generateAnonId } from './common/guest-session';
@@ -41,6 +42,10 @@ import {
 
 // `csrf-csrf` reads this lazily on the first /csrf-token call.
 process.env.CSRF_SECRET ??= 'access-control-spec-csrf-secret-32-chars-x';
+// ReleaseRegistryTokenGuard reads this per request; unset it would refuse
+// everything and the "a valid token is accepted" case could not be written.
+process.env.RELEASE_REGISTRY_TOKEN ??= 'access-control-spec-registry-token-32c';
+const REGISTRY_TOKEN = process.env.RELEASE_REGISTRY_TOKEN;
 
 /**
  * How a route is meant to be reachable.
@@ -50,9 +55,18 @@ process.env.CSRF_SECRET ??= 'access-control-spec-csrf-secret-32-chars-x';
  * - `auth`       — any signed-in user; no permission code.
  * - `session`    — signed-in user *or* guest cookie, and the service then
  *                  scopes every row to that identity (`@Owner()`).
+ * - `registry`   — CI's bearer token, not a session at all. Exactly one route
+ *                  uses it, and it is the route that distributes executable
+ *                  code to the fleet, so it is called out rather than folded
+ *                  into `public`.
  * - `<CODE>`     — signed-in user holding that permission.
  */
-type Access = 'public' | 'auth' | 'session' | { permission: string };
+type Access =
+  | 'public'
+  | 'auth'
+  | 'session'
+  | 'registry'
+  | { permission: string };
 
 type RouteSpec = {
   method: 'get' | 'post' | 'patch' | 'delete';
@@ -112,6 +126,14 @@ const ROUTES: RouteSpec[] = [
   R('AuthController',         'changePassword',    'post',   'change-password',   '/api/auth/change-password',          'auth'),
   R('PrintOrderController',   'findPrinterOrders', 'get',    'my-printer-orders', '/api/print-order/my-printer-orders', 'auth'),
   R('PrintOrderController',   'updateStatus',      'post',   'update-status',     '/api/print-order/update-status',     'auth'),
+  R('PrintOrderController',   'reportProgress',    'post',   ':id/progress',      '/api/print-order/1/progress',        'auth'),
+
+  // The print client's unattended machines. They authenticate as the printer
+  // account like any other caller — `device_id` in these bodies narrows which
+  // machine of that account is talking and authorises nothing.
+  R('DeviceController',       'checkIn',           'post',   'checkin',           '/api/devices/checkin',               'auth'),
+  R('DeviceController',       'postLogs',          'post',   'logs',              '/api/devices/logs',                  'auth'),
+  R('DeviceController',       'postUpdateResult',  'post',   'update-result',     '/api/devices/update-result',         'auth'),
 
   // --- owner-scoped: signed-in user or guest session -----------------------
   R('PaymentsController',     'initialize',        'post',   'init',              '/api/payments/init',                 'session'),
@@ -130,47 +152,55 @@ const ROUTES: RouteSpec[] = [
   R('PrintOrderController',   'findMine',          'get',    'my-prints',         '/api/print-order/my-prints',         'session'),
   R('PrintOrderController',   'findOne',           'get',    ':id',               '/api/print-order/1',                 'session'),
 
+  // --- CI's bearer token ---------------------------------------------------
+  // Registration only. Promotion is the line below it, deliberately behind a
+  // human's RBAC permission: building a release and deciding to ship it to
+  // every shop are different decisions made by different people.
+  R('ReleaseController',      'register',          'post',   '/',                 '/api/devices/releases',              'registry'),
+
   // --- permission-gated ----------------------------------------------------
-  R('FileProcessController',  'findAll',           'get',    '/',                 '/api/file-process',                  { permission: 'FP_R' }),
-  R('PrintController',        'findAll',           'get',    '/',                 '/api/print',                         { permission: 'PT_R' }),
-  R('PrintOrderController',   'findAll',           'get',    '/',                 '/api/print-order',                   { permission: 'PO_R' }),
+  R('ReleaseController',      'promote',           'patch',  ':version',          '/api/devices/releases/v1.0.0',       { permission: 'RELEASE_WRITE' }),
 
-  R('PrintingPointController','create',            'post',   '/',                 '/api/printing-point',                { permission: 'PP_W' }, { varsityId: 1, name: 'x' }),
-  R('PrintingPointController','findAll',           'get',    '/',                 '/api/printing-point',                { permission: 'PP_R' }),
-  R('PrintingPointController','findOne',           'get',    ':id',               '/api/printing-point/1',              { permission: 'PP_R' }),
-  R('PrintingPointController','update',            'patch',  ':id',               '/api/printing-point/1',              { permission: 'PP_W' }, { name: 'x' }),
-  R('PrintingPointController','remove',            'delete', ':id',               '/api/printing-point/1',              { permission: 'PP_W' }),
+  R('FileProcessController',  'findAll',           'get',    '/',                 '/api/file-process',                  { permission: 'FILE_PROCESS_READ' }),
+  R('PrintController',        'findAll',           'get',    '/',                 '/api/print',                         { permission: 'PRINT_READ' }),
+  R('PrintOrderController',   'findAll',           'get',    '/',                 '/api/print-order',                   { permission: 'PRINT_ORDER_READ' }),
 
-  R('VarsityController',      'create',            'post',   '/',                 '/api/varsity',                       { permission: 'VS_W' }, { name: 'x' }),
-  R('VarsityController',      'findOne',           'get',    ':id',               '/api/varsity/1',                     { permission: 'VS_R' }),
-  R('VarsityController',      'update',            'patch',  ':id',               '/api/varsity/1',                     { permission: 'VS_W' }, { name: 'x' }),
-  R('VarsityController',      'remove',            'delete', ':id',               '/api/varsity/1',                     { permission: 'VS_W' }),
+  R('PrintingPointController','create',            'post',   '/',                 '/api/printing-point',                { permission: 'PRINTING_POINT_WRITE' }, { varsityId: 1, name: 'x' }),
+  R('PrintingPointController','findAll',           'get',    '/',                 '/api/printing-point',                { permission: 'PRINTING_POINT_READ' }),
+  R('PrintingPointController','findOne',           'get',    ':id',               '/api/printing-point/1',              { permission: 'PRINTING_POINT_READ' }),
+  R('PrintingPointController','update',            'patch',  ':id',               '/api/printing-point/1',              { permission: 'PRINTING_POINT_WRITE' }, { name: 'x' }),
+  R('PrintingPointController','remove',            'delete', ':id',               '/api/printing-point/1',              { permission: 'PRINTING_POINT_WRITE' }),
 
-  R('PrinterController',      'create',            'post',   '/',                 '/api/printer',                       { permission: 'PR_W' }, { printingPointId: 1, name: 'x' }),
-  R('PrinterController',      'findAll',           'get',    '/',                 '/api/printer',                       { permission: 'PR_R' }),
-  R('PrinterController',      'findOne',           'get',    ':id',               '/api/printer/1',                     { permission: 'PR_R' }),
-  R('PrinterController',      'update',            'patch',  ':id',               '/api/printer/1',                     { permission: 'PR_W' }, { name: 'x' }),
-  R('PrinterController',      'remove',            'delete', ':id',               '/api/printer/1',                     { permission: 'PR_W' }),
+  R('VarsityController',      'create',            'post',   '/',                 '/api/varsity',                       { permission: 'VARSITY_WRITE' }, { name: 'x' }),
+  R('VarsityController',      'findOne',           'get',    ':id',               '/api/varsity/1',                     { permission: 'VARSITY_READ' }),
+  R('VarsityController',      'update',            'patch',  ':id',               '/api/varsity/1',                     { permission: 'VARSITY_WRITE' }, { name: 'x' }),
+  R('VarsityController',      'remove',            'delete', ':id',               '/api/varsity/1',                     { permission: 'VARSITY_WRITE' }),
 
-  R('PermissionController',   'create',            'post',   '/',                 '/api/permission',                    { permission: 'PN_W' }, { code: 'XX_R', module: 'X' }),
-  R('PermissionController',   'findAll',           'get',    '/',                 '/api/permission',                    { permission: 'PN_R' }),
-  R('PermissionController',   'findOne',           'get',    ':id',               '/api/permission/1',                  { permission: 'PN_R' }),
-  R('PermissionController',   'update',            'patch',  ':id',               '/api/permission/1',                  { permission: 'PN_W' }, { module: 'X' }),
-  R('PermissionController',   'remove',            'delete', ':id',               '/api/permission/1',                  { permission: 'PN_W' }),
+  R('PrinterController',      'create',            'post',   '/',                 '/api/printer',                       { permission: 'PRINTER_WRITE' }, { printingPointId: 1, name: 'x' }),
+  R('PrinterController',      'findAll',           'get',    '/',                 '/api/printer',                       { permission: 'PRINTER_READ' }),
+  R('PrinterController',      'findOne',           'get',    ':id',               '/api/printer/1',                     { permission: 'PRINTER_READ' }),
+  R('PrinterController',      'update',            'patch',  ':id',               '/api/printer/1',                     { permission: 'PRINTER_WRITE' }, { name: 'x' }),
+  R('PrinterController',      'remove',            'delete', ':id',               '/api/printer/1',                     { permission: 'PRINTER_WRITE' }),
 
-  R('RoleController',         'create',            'post',   '/',                 '/api/role',                          { permission: 'RL_W' }, { name: 'r', code: 'R' }),
-  R('RoleController',         'findAll',           'get',    '/',                 '/api/role',                          { permission: 'RL_R' }),
-  R('RoleController',         'findOne',           'get',    ':name',             '/api/role/admin',                    { permission: 'RL_R' }),
-  R('RoleController',         'update',            'patch',  ':name',             '/api/role/admin',                    { permission: 'RL_W' }, { description: 'x' }),
-  R('RoleController',         'remove',            'delete', ':name',             '/api/role/admin',                    { permission: 'RL_W' }),
+  R('PermissionController',   'create',            'post',   '/',                 '/api/permission',                    { permission: 'PERMISSION_WRITE' }, { code: 'XX_R', module: 'X' }),
+  R('PermissionController',   'findAll',           'get',    '/',                 '/api/permission',                    { permission: 'PERMISSION_READ' }),
+  R('PermissionController',   'findOne',           'get',    ':id',               '/api/permission/1',                  { permission: 'PERMISSION_READ' }),
+  R('PermissionController',   'update',            'patch',  ':id',               '/api/permission/1',                  { permission: 'PERMISSION_WRITE' }, { module: 'X' }),
+  R('PermissionController',   'remove',            'delete', ':id',               '/api/permission/1',                  { permission: 'PERMISSION_WRITE' }),
 
-  R('UserController',         'create',            'post',   '/',                 '/api/user',                          { permission: 'US_W' }, { email: 'a@b.co', fullName: 'A', password: 'Aa1!aaaa' }),
-  R('UserController',         'findAll',           'get',    '/',                 '/api/user',                          { permission: 'US_R' }),
-  R('UserController',         'findOne',           'get',    ':id',               '/api/user/1',                        { permission: 'US_R' }),
-  R('UserController',         'update',            'patch',  ':id',               '/api/user/1',                        { permission: 'US_W' }, { fullName: 'A' }),
-  R('UserController',         'remove',            'delete', ':id',               '/api/user/1',                        { permission: 'US_W' }),
-  R('UserController',         'updateStatus',      'patch',  ':id/status',        '/api/user/1/status',                 { permission: 'US_W' }, { isActive: false }),
-  R('UserController',         'adminResetPassword','patch',  ':id/password',      '/api/user/1/password',               { permission: 'US_W' }, { newPassword: 'Aa1!aaaa' }),
+  R('RoleController',         'create',            'post',   '/',                 '/api/role',                          { permission: 'ROLE_WRITE' }, { name: 'r', code: 'R' }),
+  R('RoleController',         'findAll',           'get',    '/',                 '/api/role',                          { permission: 'ROLE_READ' }),
+  R('RoleController',         'findOne',           'get',    ':name',             '/api/role/admin',                    { permission: 'ROLE_READ' }),
+  R('RoleController',         'update',            'patch',  ':name',             '/api/role/admin',                    { permission: 'ROLE_WRITE' }, { description: 'x' }),
+  R('RoleController',         'remove',            'delete', ':name',             '/api/role/admin',                    { permission: 'ROLE_WRITE' }),
+
+  R('UserController',         'create',            'post',   '/',                 '/api/user',                          { permission: 'USER_WRITE' }, { email: 'a@b.co', fullName: 'A', password: 'Aa1!aaaa' }),
+  R('UserController',         'findAll',           'get',    '/',                 '/api/user',                          { permission: 'USER_READ' }),
+  R('UserController',         'findOne',           'get',    ':id',               '/api/user/1',                        { permission: 'USER_READ' }),
+  R('UserController',         'update',            'patch',  ':id',               '/api/user/1',                        { permission: 'USER_WRITE' }, { fullName: 'A' }),
+  R('UserController',         'remove',            'delete', ':id',               '/api/user/1',                        { permission: 'USER_WRITE' }),
+  R('UserController',         'updateStatus',      'patch',  ':id/status',        '/api/user/1/status',                 { permission: 'USER_WRITE' }, { isActive: false }),
+  R('UserController',         'adminResetPassword','patch',  ':id/password',      '/api/user/1/password',               { permission: 'USER_WRITE' }, { newPassword: 'Aa1!aaaa' }),
 ];
 
 const DENIED = [401, 403];
@@ -339,6 +369,21 @@ describe('Tier 1 — access control', () => {
       expect(guards).toContain(PublicAuthGuard);
     });
 
+    it.each(
+      ROUTES.filter((r) => r.access === 'registry').map(
+        (r) => [`${r.controller}.${r.handler}`, r] as const,
+      ),
+    )('%s is behind the CI registry token, not a session', (_name, route) => {
+      const controller = controllerByName.get(route.controller);
+      const guards = guardsOf(controller, route.handler);
+      expect(guards).toContain(ReleaseRegistryTokenGuard);
+      // The distinction that matters: this route must NOT also accept a
+      // session, or a signed-in user with no special permission could register
+      // a release. It is token-authenticated or nothing.
+      expect(guards).not.toContain(AuthGuard);
+      expect(isPublicRoute(controller, route.handler)).toBe(false);
+    });
+
     /**
      * The inverse of the checks above, and the one that matters most: a route
      * classified `public` here is a route anyone on the internet can call, so
@@ -396,7 +441,7 @@ describe('Tier 1 — access control', () => {
     )(
       '%s — (b) a session without the permission is 403',
       async (_name, route) => {
-        const cookie = await harness.userCookie(1, ['SOMETHING_ELSE_R']);
+        const cookie = await harness.userCookie(1, ['SOMETHING_ELSE_READ']);
         const res = await send(route, cookie);
         expect(res.status).toBe(403);
       },
@@ -412,8 +457,8 @@ describe('Tier 1 — access control', () => {
 
     it.each(
       gated.map((r) => [`${r.method.toUpperCase()} ${r.path}`, r] as const),
-    )('%s — X_RW satisfies X_R and X_W', async (_name, route) => {
-      const base = route.access.permission.replace(/_(R|W)$/, '_RW');
+    )('%s — X_READ_WRITE satisfies X_READ and X_WRITE', async (_name, route) => {
+      const base = route.access.permission.replace(/_(READ|WRITE)$/, '_READ_WRITE');
       const cookie = await harness.userCookie(1, [base]);
       const res = await send(route, cookie);
       expect(DENIED).not.toContain(res.status);
@@ -456,6 +501,85 @@ describe('Tier 1 — access control', () => {
       const res = await http()
         [route.method](route.path)
         .send(route.body ?? {});
+      expect(res.status).toBe(401);
+    });
+  });
+
+  /**
+   * The release registry is the one route in this application that distributes
+   * executable code to machines nobody is watching, so its access rules get
+   * their own block rather than riding on the generic matrix.
+   */
+  describe('release registry token', () => {
+    const REGISTER = '/api/devices/releases';
+    const body = {
+      version: 'v1.0.0',
+      git_sha: 'abc123',
+      artifacts: [
+        {
+          component: 'client',
+          arch: 'linux-arm64',
+          sha256: 'a'.repeat(64),
+          size: 1024,
+          storage_key: 'releases/v1.0.0/printo-client',
+        },
+        {
+          component: 'updater',
+          arch: 'linux-arm64',
+          sha256: 'b'.repeat(64),
+          size: 1024,
+          storage_key: 'releases/v1.0.0/printo-updater',
+        },
+      ],
+    };
+
+    it('refuses a request with no Authorization header', async () => {
+      const res = await http().post(REGISTER).send(body);
+      expect(res.status).toBe(401);
+    });
+
+    it('refuses a wrong token', async () => {
+      const res = await http()
+        .post(REGISTER)
+        .set('Authorization', 'Bearer not-the-registry-token-but-32-chars')
+        .send(body);
+      expect(res.status).toBe(401);
+    });
+
+    it('refuses a bare token without the Bearer scheme', async () => {
+      const res = await http()
+        .post(REGISTER)
+        .set('Authorization', REGISTRY_TOKEN)
+        .send(body);
+      expect(res.status).toBe(401);
+    });
+
+    /**
+     * A signed-in user — even one holding the permission that *promotes*
+     * releases — cannot register one. The two credentials are not
+     * interchangeable in either direction, which is the entire reason there are
+     * two routes.
+     */
+    it('refuses a session cookie, including one holding RELEASE_WRITE', async () => {
+      const cookie = await harness.userCookie(1, ['RELEASE_WRITE']);
+      const res = await http().post(REGISTER).set('Cookie', cookie).send(body);
+      expect(res.status).toBe(401);
+    });
+
+    it('accepts the configured token', async () => {
+      const res = await http()
+        .post(REGISTER)
+        .set('Authorization', `Bearer ${REGISTRY_TOKEN}`)
+        .send(body);
+      expect(DENIED).not.toContain(res.status);
+    });
+
+    /** And the converse: CI's token cannot reach the promotion route. */
+    it('cannot promote a release', async () => {
+      const res = await http()
+        .patch('/api/devices/releases/v1.0.0')
+        .set('Authorization', `Bearer ${REGISTRY_TOKEN}`)
+        .send({ channel: 'stable', rollout_percent: 100 });
       expect(res.status).toBe(401);
     });
   });
@@ -864,7 +988,7 @@ describe('Tier 1 — access control', () => {
     });
 
     it('GET /user carries no password key anywhere in the tree', async () => {
-      const cookie = await harness.userCookie(1, ['US_R']);
+      const cookie = await harness.userCookie(1, ['USER_READ']);
       const res = await http().get('/api/user').set('Cookie', cookie);
 
       expect(res.status).toBe(200);
@@ -873,7 +997,7 @@ describe('Tier 1 — access control', () => {
     });
 
     it('GET /user/:id carries no password key anywhere in the tree', async () => {
-      const cookie = await harness.userCookie(1, ['US_R']);
+      const cookie = await harness.userCookie(1, ['USER_READ']);
       const res = await http().get('/api/user/1').set('Cookie', cookie);
 
       expect(res.status).toBe(200);
@@ -902,7 +1026,7 @@ describe('Tier 1 — access control', () => {
     });
 
     it('rejects isActive — deactivation has its own audited endpoint', async () => {
-      const cookie = await harness.userCookie(1, ['US_W']);
+      const cookie = await harness.userCookie(1, ['USER_WRITE']);
       const res = await http()
         .patch('/api/user/1')
         .set('Cookie', cookie)
@@ -912,7 +1036,7 @@ describe('Tier 1 — access control', () => {
     });
 
     it('rejects password — admin reset has its own audited endpoint', async () => {
-      const cookie = await harness.userCookie(1, ['US_W']);
+      const cookie = await harness.userCookie(1, ['USER_WRITE']);
       const res = await http()
         .patch('/api/user/1')
         .set('Cookie', cookie)
@@ -922,7 +1046,7 @@ describe('Tier 1 — access control', () => {
     });
 
     it('rejects a property that is not on the DTO at all', async () => {
-      const cookie = await harness.userCookie(1, ['US_W']);
+      const cookie = await harness.userCookie(1, ['USER_WRITE']);
       const res = await http()
         .patch('/api/user/1')
         .set('Cookie', cookie)
@@ -934,8 +1058,8 @@ describe('Tier 1 — access control', () => {
       expect(JSON.stringify(res.body)).toContain('isAdmin');
     });
 
-    it('roles cannot be changed without US_W at all', async () => {
-      const cookie = await harness.userCookie(1, ['US_R']);
+    it('roles cannot be changed without USER_WRITE at all', async () => {
+      const cookie = await harness.userCookie(1, ['USER_READ']);
       const res = await http()
         .patch('/api/user/1')
         .set('Cookie', cookie)
@@ -945,7 +1069,7 @@ describe('Tier 1 — access control', () => {
     });
 
     it('a non-numeric id is a 400, not a 500 from Prisma', async () => {
-      const cookie = await harness.userCookie(1, ['US_R']);
+      const cookie = await harness.userCookie(1, ['USER_READ']);
       const res = await http().get('/api/user/abc').set('Cookie', cookie);
       expect(res.status).toBe(400);
     });
