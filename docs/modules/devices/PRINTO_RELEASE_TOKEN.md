@@ -136,6 +136,7 @@ It only authenticates the *register* call. It cannot:
 
 ## See also
 
+- [`README.md`](./README.md) — the devices module this route belongs to.
 - `src/devices/release-registry-token.guard.ts` — the guard itself.
 - `src/devices/release.controller.ts` — the two routes and why they use different credentials.
 - `src/devices/release.service.ts` — registration semantics (immutable once created, always lands in `channel: "none"`).

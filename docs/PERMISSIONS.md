@@ -45,9 +45,22 @@ seeding three separate grants.
 | `FILE_PROCESS_READ` | File Process | Read all file processes (cross-tenant) |
 | `FILE_PROCESS_WRITE` | File Process | Write all file processes (cross-tenant) |
 | `FILE_PROCESS_READ_WRITE` | File Process | Read and write all file processes (cross-tenant) |
+| `RELEASE_READ` | Release | Read device releases and fleet inventory |
+| `RELEASE_WRITE` | Release | Promote releases to a channel or rollout percentage |
+| `RELEASE_READ_WRITE` | Release | Read and promote device releases |
 
 `FILE_PROCESS_READ`/`_WRITE`/`_READ_WRITE` grant cross-tenant access to the
 entire corpus of customer files, not just one user's — grant sparingly.
+
+`RELEASE_WRITE` is closer to deploy access than to a data permission: it gates
+`PATCH /api/devices/releases/:version`, which decides what code every unattended
+shop machine runs next. It is deliberately *not* satisfiable by
+`RELEASE_REGISTRY_TOKEN`, the credential CI uses to register a build — see
+[`modules/devices/README.md`](modules/devices/README.md).
+
+**`RELEASE_READ` currently guards nothing.** It is seeded ahead of a fleet read
+API that does not exist yet; there are no `GET` routes in the devices module
+today. Granting it has no effect.
 
 ## Super Admin role
 
