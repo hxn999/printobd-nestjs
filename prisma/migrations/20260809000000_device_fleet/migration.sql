@@ -20,14 +20,6 @@ CREATE TABLE "Device" (
     "arch" TEXT,
     "channel" TEXT NOT NULL DEFAULT 'stable',
     "clientVersion" TEXT,
--- CreateTable
-CREATE TABLE "Device" (
-    "id" SERIAL NOT NULL,
-    "printerId" INTEGER NOT NULL,
-    "deviceId" TEXT NOT NULL,
-    "arch" TEXT,
-    "channel" TEXT NOT NULL DEFAULT 'stable',
-    "clientVersion" TEXT,
     "updaterVersion" TEXT,
     "clientState" TEXT,
     "activeOrderId" INTEGER,
