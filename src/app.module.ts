@@ -1,6 +1,7 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AppThrottlerGuard } from './common/app-throttler.guard';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { VarsityModule } from './location/varsity/varsity.module';
@@ -58,7 +59,10 @@ import { GUEST_SESSION_ROUTES } from './common/guest-session';
     }),
   ],
   controllers: [AppController],
-  providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
+  // AppThrottlerGuard, not ThrottlerGuard: identical everywhere except the four
+  // aamarPay callback routes, which it keys on the transaction id rather than
+  // the caller's IP (docs/lifecycle-hardening.md #8).
+  providers: [AppService, { provide: APP_GUARD, useClass: AppThrottlerGuard }],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {

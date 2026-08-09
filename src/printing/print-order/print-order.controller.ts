@@ -1,6 +1,7 @@
 ﻿import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -121,5 +122,18 @@ export class PrintOrderController {
   @UseGuards(PublicAuthGuard)
   findOne(@Param('id', ParseIntPipe) id: number, @Owner() owner: OwnerContext) {
     return this.printOrderService.findOne(id, owner);
+  }
+
+  /**
+   * Abandon an unpaid order, releasing the uploads locked to it (#4).
+   *
+   * Owner-only — the shop fulfils orders, it does not delete them — and refused
+   * outright for anything paid or with a live checkout still open. See
+   * `PrintOrderService.cancel` for why each of those is a separate refusal.
+   */
+  @Delete(':id')
+  @UseGuards(PublicAuthGuard)
+  cancel(@Param('id', ParseIntPipe) id: number, @Owner() owner: OwnerContext) {
+    return this.printOrderService.cancel(id, owner);
   }
 }

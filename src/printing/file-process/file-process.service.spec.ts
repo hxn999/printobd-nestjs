@@ -28,9 +28,13 @@ describe('FileProcessService (ownership scoping)', () => {
       delete: jest.Mock;
       update: jest.Mock;
     };
-    print: { findFirst: jest.Mock };
+    print: { findFirst: jest.Mock; findUnique: jest.Mock };
   };
-  let r2: { uploadFile: jest.Mock; getSignedDownloadUrl: jest.Mock };
+  let r2: {
+    uploadFile: jest.Mock;
+    getSignedDownloadUrl: jest.Mock;
+    deleteObject: jest.Mock;
+  };
 
   beforeEach(async () => {
     prisma = {
@@ -43,11 +47,16 @@ describe('FileProcessService (ownership scoping)', () => {
         delete: jest.fn().mockResolvedValue({ id: 1 }),
         update: jest.fn().mockResolvedValue({ id: 1 }),
       },
-      print: { findFirst: jest.fn().mockResolvedValue(null) },
+      print: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        // Not part of any order unless a test says otherwise.
+        findUnique: jest.fn().mockResolvedValue(null),
+      },
     };
     r2 = {
       uploadFile: jest.fn().mockResolvedValue('uploads/uuid-a.pdf'),
       getSignedDownloadUrl: jest.fn().mockResolvedValue('https://r2/signed?sig=x'),
+      deleteObject: jest.fn().mockResolvedValue(true),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -125,6 +134,60 @@ describe('FileProcessService (ownership scoping)', () => {
       NotFoundException,
     );
     expect(prisma.fileProcess.delete).not.toHaveBeenCalled();
+  });
+
+  describe('remove', () => {
+    beforeEach(() => {
+      prisma.fileProcess.findFirst.mockResolvedValue({
+        id: 1,
+        userId: 42,
+        fileKey: 'uploads/uuid-a.pdf',
+      });
+    });
+
+    /**
+     * `Print.fileProcess` declares no `onDelete`, so Prisma's default `Restrict`
+     * turned this into a P2003 and a 500 — on ordinary input, for a file the
+     * shop may be about to print.
+     */
+    it('refuses a file that belongs to an order, as a 400', async () => {
+      prisma.print.findUnique.mockResolvedValue({ printOrderId: 17 });
+
+      await expect(service.remove(1, { userId: 42 })).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.fileProcess.delete).not.toHaveBeenCalled();
+      expect(r2.deleteObject).not.toHaveBeenCalled();
+    });
+
+    it('deletes the object behind the row, not just the row', async () => {
+      await service.remove(1, { userId: 42 });
+
+      expect(prisma.fileProcess.delete).toHaveBeenCalledWith({
+        where: { id: 1 },
+      });
+      expect(r2.deleteObject).toHaveBeenCalledWith('uploads/uuid-a.pdf');
+    });
+
+    it('still reports success when the bucket delete fails', async () => {
+      // The row is already gone; the customer cannot observe the orphan, and a
+      // 500 here would say their delete failed when it did not.
+      r2.deleteObject.mockResolvedValue(false);
+
+      await expect(service.remove(1, { userId: 42 })).resolves.toBeDefined();
+    });
+
+    it('has nothing to delete for a legacy row with no key', async () => {
+      prisma.fileProcess.findFirst.mockResolvedValue({
+        id: 1,
+        userId: 42,
+        fileKey: null,
+      });
+
+      await service.remove(1, { userId: 42 });
+
+      expect(r2.deleteObject).not.toHaveBeenCalled();
+    });
   });
 
   it('owner-scopes the batch status poll so ids cannot be enumerated', () => {

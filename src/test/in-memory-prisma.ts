@@ -154,6 +154,22 @@ const RELATIONS: Record<string, Record<string, Relation>> = {
       localField: 'id',
       foreignField: 'printOrderId',
     },
+    // The machine's own view of the job, now that findOne and findPrinterOrders
+    // return it (docs/lifecycle-hardening.md #7).
+    progress: {
+      model: 'printOrderProgress',
+      list: false,
+      localField: 'id',
+      foreignField: 'printOrderId',
+    },
+  },
+  printOrderProgress: {
+    printOrder: {
+      model: 'printOrder',
+      list: false,
+      localField: 'printOrderId',
+      foreignField: 'id',
+    },
   },
   print: {
     printOrder: {

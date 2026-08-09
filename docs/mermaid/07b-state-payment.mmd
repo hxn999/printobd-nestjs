@@ -1,15 +1,20 @@
 %% PrintoBD — 7b. State Machine: PaymentTransaction.status
-%% Source: docs/architecture.md — paste into https://mermaid.live
+%% Source: docs/modules/payments/README.md — paste into https://mermaid.live
+%% Every transition after INITIATED is decided by the server-to-server
+%% searchTransaction lookup. The callback body — and which callback URL was hit —
+%% decides nothing (docs/hardening-plan.md #8, #9).
 stateDiagram-v2
     direction LR
     state "PaymentTransaction.status" as PT {
         [*] --> INITIATED : row created with tranId
         INITIATED --> PENDING : aamarPay returned payment_url
         INITIATED --> FAILED : createSession threw
-        PENDING --> SUCCESS : verified (pay_status=successful<br/>or status_code=2) + amount match
-        PENDING --> INVALID : tranId mismatch or amount drift > 1.0
-        PENDING --> FAILED : POST /payments/fail
-        PENDING --> CANCELLED : POST /payments/cancel
-        SUCCESS --> REFUNDED : enum only — no code path
+        PENDING --> SUCCESS : verified (pay_status=successful<br/>or status_code=2) + amount within 1.0 Tk
+        PENDING --> FAILED : verified pay_status=failed
+        PENDING --> CANCELLED : verified pay_status=cancelled
+        PENDING --> CANCELLED : gateway received nothing (Not-Available /<br/>status_code=0) and session > 45 min old
+        PENDING --> INVALID : tranId mismatch or amount drift > 1.0 Tk
+        PENDING --> PENDING : verification UNAVAILABLE / pending / unrecognised /<br/>received-nothing-yet → hold + queue a retry
         SUCCESS --> SUCCESS : replay → "Already processed"
+        SUCCESS --> REFUNDED : enum only — no code path
     }

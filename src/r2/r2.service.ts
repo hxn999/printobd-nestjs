@@ -1,5 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+} from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { getR2Bucket, getR2Client } from './r2.client';
 
@@ -55,5 +59,34 @@ export class R2Service {
       new GetObjectCommand({ Bucket: getR2Bucket(), Key: key }),
       { expiresIn: ttlSeconds },
     );
+  }
+
+  /**
+   * Remove one object.
+   *
+   * There was no delete method here at all, so `DELETE /file-process/:id`
+   * removed the database row and left the customer's document in the bucket
+   * indefinitely — every deleted upload, and every re-upload forced by an
+   * abandoned checkout, leaked one object. That is both unbounded storage growth
+   * and a document nobody can see, account for, or delete any more, since the
+   * key only ever existed on the row that was just dropped.
+   *
+   * Returns rather than throws on failure. The caller has already removed the
+   * row the key came from; turning a bucket hiccup into a 500 would tell the
+   * customer their delete failed when the only thing they can observe about it
+   * already succeeded. S3 deletes are idempotent, so a retry costs nothing.
+   */
+  async deleteObject(key: string): Promise<boolean> {
+    try {
+      await getR2Client().send(
+        new DeleteObjectCommand({ Bucket: getR2Bucket(), Key: key }),
+      );
+      return true;
+    } catch (err) {
+      this.logger.error(
+        `Could not delete R2 object ${key}; it is now orphaned: ${String(err)}`,
+      );
+      return false;
+    }
   }
 }

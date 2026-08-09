@@ -223,10 +223,46 @@ export class FileProcessService {
     return record;
   }
 
+  /**
+   * Delete an upload: the row, and the object behind it.
+   *
+   * Two things were wrong here. The delete removed only the database row, so
+   * every removed upload left its document in the bucket forever with the one
+   * record of its key gone (see R2Service.deleteObject). And `Print.fileProcess`
+   * declares no `onDelete`, which means Prisma's default `Restrict` — so
+   * deleting a file that belongs to an order came back as a raw P2003 and a
+   * **500**, on ordinary input, including for a file the shop is about to print.
+   */
   async remove(id: number, owner: OwnerContext) {
     // Ownership is proven by the scoped read before the delete runs.
-    await this.findOne(id, owner);
-    return this.prisma.fileProcess.delete({ where: { id } });
+    const record = await this.findOne(id, owner);
+
+    // Checked here rather than left to the FK for the same reason
+    // PrintOrderService pre-checks `alreadyPrinted`: a foreign-key violation
+    // escaping Prisma is a 500 on a request the customer can legitimately make.
+    // An order's line items are the priced record of what was bought — dropping
+    // the document out from under one would leave the shop holding a job it
+    // cannot fetch.
+    const usedByOrder = await this.prisma.print.findUnique({
+      where: { fileProcessId: id },
+      select: { printOrderId: true },
+    });
+
+    if (usedByOrder) {
+      throw new BadRequestException(
+        `This file is part of order #${usedByOrder.printOrderId} and cannot be deleted.`,
+      );
+    }
+
+    const deleted = await this.prisma.fileProcess.delete({ where: { id } });
+
+    // After the row, never before: if the delete fails the object must still be
+    // reachable through the row that still exists.
+    if (record.fileKey) {
+      await this.r2Service.deleteObject(record.fileKey);
+    }
+
+    return deleted;
   }
 
   /**

@@ -163,6 +163,9 @@ const ROUTES: RouteSpec[] = [
   R('PrintOrderController',   'create',            'post',   '/',                 '/api/print-order',                   'session'),
   R('PrintOrderController',   'findMine',          'get',    'my-prints',         '/api/print-order/my-prints',         'session'),
   R('PrintOrderController',   'findOne',           'get',    ':id',               '/api/print-order/1',                 'session'),
+  // #4: abandoning an unpaid order releases the uploads locked to it. Owner-only
+  // — the shop fulfils orders, it never deletes them.
+  R('PrintOrderController',   'cancel',            'delete', ':id',               '/api/print-order/1',                 'session'),
 
   // --- CI's bearer token ---------------------------------------------------
   // Registration only. Promotion is the line below it, deliberately behind a

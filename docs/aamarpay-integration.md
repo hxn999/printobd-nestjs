@@ -100,6 +100,18 @@ IPN listener URL (set up with aamarPay support) for successful payments:
 
 **This payload is never trusted on its own** — see below.
 
+> **`mer_txnid`, not `tran_id`.** `tran_id` is the field name on the *initiate*
+> request only (the table above); aamarPay renames it to `mer_txnid` in every
+> response and every callback, and there is no `tran_id` key in any body it
+> sends. `PaymentsController.extractTranId` reads `mer_txnid` first and accepts
+> `tran_id` only as a legacy fallback.
+>
+> Reading `payload.tran_id` here is a silent, total outage: the id comes back
+> `undefined`, every callback route returns "missing tran_id" before verifying,
+> and no payment can leave `PENDING` and no order can leave `AWAITING_PAYMENT`
+> whether the customer paid, failed or cancelled. Guard it with a fixture that
+> uses the real field name — the suite once passed green over exactly this bug.
+
 ### 3. Search Transaction (server-to-server verification)
 
 Called from `AamarPayProvider.searchTransaction(requestId)`.
@@ -125,8 +137,8 @@ while amount fields disagree if tampered with in transit.
 | --------------------- | ------ | ------------------- | ------------------------------------------------------------------------ |
 | `/payments/init`      | POST   | `PublicAuthGuard`   | Creates a `PaymentTransaction` + aamarPay session, returns `gateway_page_url` |
 | `/payments/success`   | POST   | none (called by aamarPay) | Verifies via Search Transaction, finalizes, redirects browser to `FRONTEND_URL` |
-| `/payments/fail`      | POST   | none                | Marks `FAILED`, redirects browser                                        |
-| `/payments/cancel`    | POST   | none                | Marks `CANCELLED`, redirects browser                                     |
+| `/payments/fail`      | POST   | none                | **Identical verification path.** The route name decides nothing; it only picks the `status=` the browser is redirected with |
+| `/payments/cancel`    | POST   | none                | Identical verification path; redirects with `status=cancelled`            |
 | `/payments/ipn`       | POST   | none (called by aamarPay) | Same verification path as `/success`, returns `{ detail }` JSON       |
 
 ### Verification flow (`PaymentsService.validateAndFinalize`)
@@ -136,16 +148,24 @@ docs don't specify a signature to check on it, unlike SSLCommerz's `verify_sign`
 To avoid trusting a spoofable POST body, finalization re-fetches the transaction
 from aamarPay directly:
 
-1. Look up the local `PaymentTransaction` by `tranId` from the callback.
-2. If already `SUCCESS`, short-circuit (idempotent).
-3. Call `searchTransaction(payment.tranId)`. This is the source of truth; the
-   original callback `payload` is only used as metadata (`callbackPayload`) and as
-   a fallback if the search call itself fails.
-4. Verify `mer_txnid` matches our `tranId`.
+1. Look up the local `PaymentTransaction` by the `mer_txnid` from the callback.
+2. If already `SUCCESS`, short-circuit — but still re-run the order bookkeeping,
+   which is non-fatal on the first pass and may not have completed.
+3. Call `searchTransaction(payment.tranId)`. This is the **sole** source of
+   truth. The callback `payload` is stored as evidence (`callbackPayload`) and
+   read for nothing — there is deliberately **no fallback to the body** when the
+   search fails; that was `docs/hardening-plan.md` #8, and a single gateway
+   timeout used to turn a forged POST into proof of payment.
+4. Verify `mer_txnid` matches our `tranId`; a mismatch is `INVALID`.
 5. Verify `amount` matches the expected amount (tolerance 1.0, matching the old
-   SSLCommerz tolerance).
+   SSLCommerz tolerance); drift beyond it is `INVALID`.
 6. Map `pay_status`/`status_code` → `SUCCESS` / `CANCELLED` / `FAILED`.
-7. On `SUCCESS`, set the linked `PrintOrder.status = RECEIVED`.
+   `Not-Available` / `status_code: "0"` means the gateway has received nothing:
+   held while the session could still be live, settled `CANCELLED` after 45
+   minutes. Anything unrecognised, and any unavailable lookup, holds and is
+   retried out of band — never settled.
+7. On `SUCCESS`, promote the linked order `AWAITING_PAYMENT → RECEIVED` and mint
+   its serial.
 
 ### `PaymentTransaction` field mapping (Prisma)
 

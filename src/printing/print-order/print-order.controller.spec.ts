@@ -38,6 +38,7 @@ describe('PrintOrderController', () => {
 
     it('has the routes under test and no others', () => {
       expect(handlers.sort()).toEqual([
+        'cancel',
         'create',
         'findAll',
         'findMine',

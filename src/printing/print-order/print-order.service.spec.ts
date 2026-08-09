@@ -3,6 +3,7 @@ import {
   BadRequestException,
   ForbiddenException,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { getMetadataStorage } from 'class-validator';
@@ -62,6 +63,9 @@ describe('PrintOrderService (payment gating)', () => {
         findMany: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
         update: jest.fn().mockResolvedValue({}),
+        // #9: the status writes are now guarded `updateMany`s, and a zero count
+        // is what refuses a batch whose rows moved underneath it.
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         delete: jest.fn().mockResolvedValue({}),
         deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
@@ -70,6 +74,14 @@ describe('PrintOrderService (payment gating)', () => {
       printer: {
         findUnique: jest.fn().mockResolvedValue({ id: 5, connectedUserId: 9 }),
       },
+      // #10: the gateway session now carries the signed-in caller's real name
+      // and email instead of a hardcoded fake customer.
+      user: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ email: 'real@example.com', fullName: 'Real Name' }),
+      },
+      $queryRaw: jest.fn().mockResolvedValue([]),
       $transaction: jest.fn(),
     };
     // The real create() runs its work inside $transaction(async tx => ...).
@@ -130,8 +142,10 @@ describe('PrintOrderService (payment gating)', () => {
         new Error('gateway down'),
       );
 
+      // 503, not 400 (#10): the caller's request was fine, aamarPay was not.
+      // A 400 told them to fix something they had not got wrong.
       await expect(service.create(dto, user)).rejects.toThrow(
-        BadRequestException,
+        ServiceUnavailableException,
       );
     });
 
@@ -481,7 +495,7 @@ describe('PrintOrderService (payment gating)', () => {
 
     it('leaves the order row in place rather than compensating for it', async () => {
       await expect(service.create(dto, user)).rejects.toThrow(
-        BadRequestException,
+        ServiceUnavailableException,
       );
 
       expect(prisma.printOrder.create).toHaveBeenCalledTimes(1);
@@ -493,7 +507,7 @@ describe('PrintOrderService (payment gating)', () => {
       // This is what makes leaving the row safe: it is invisible to every
       // printer path and cannot be walked forward (#5).
       await expect(service.create(dto, user)).rejects.toThrow(
-        BadRequestException,
+        ServiceUnavailableException,
       );
 
       const data = prisma.printOrder.create.mock.calls[0][0].data;
@@ -507,8 +521,115 @@ describe('PrintOrderService (payment gating)', () => {
       );
 
       await expect(service.create(dto, user)).rejects.toThrow(
-        'Failed to initiate payment session',
+        'The payment gateway is not reachable right now',
       );
+    });
+  });
+
+  /**
+   * #4. An abandoned checkout used to lock its files forever: `Print` is unique
+   * per `fileProcessId`, the order row survives a failed payment on purpose, and
+   * nothing could remove either.
+   */
+  describe('cancel', () => {
+    const unpaid = {
+      id: 11,
+      status: 'AWAITING_PAYMENT',
+      prints: [{ fileProcessId: 1 }, { fileProcessId: 2 }],
+      payments: [],
+    };
+
+    it('deletes the order and names the files it released', async () => {
+      prisma.printOrder.findFirst.mockResolvedValue(unpaid);
+
+      await expect(service.cancel(11, user)).resolves.toEqual({
+        success: true,
+        releasedFileProcessIds: [1, 2],
+      });
+      expect(prisma.printOrder.delete).toHaveBeenCalledWith({
+        where: { id: 11 },
+      });
+    });
+
+    it('is owner-scoped, and 404s a foreign order rather than 403', async () => {
+      prisma.printOrder.findFirst.mockResolvedValue(null);
+
+      await expect(service.cancel(11, user)).rejects.toThrow(NotFoundException);
+      expect(prisma.printOrder.delete).not.toHaveBeenCalled();
+
+      // The shop may fulfil an order; it may never delete one. So this reaches
+      // for ownerFilter, not visibleFilter.
+      expect(prisma.printOrder.findFirst.mock.calls[0][0].where).toMatchObject({
+        id: 11,
+        userId: 7,
+      });
+    });
+
+    it('refuses an order that has already been paid for', async () => {
+      prisma.printOrder.findFirst.mockResolvedValue({
+        ...unpaid,
+        status: 'RECEIVED',
+      });
+
+      await expect(service.cancel(11, user)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.printOrder.delete).not.toHaveBeenCalled();
+    });
+
+    it('refuses one whose payment succeeded even if the status lagged', async () => {
+      // Belt and braces: #3's repair window is exactly when a SUCCESS payment
+      // can coexist with an AWAITING_PAYMENT order, and that money is owed.
+      prisma.printOrder.findFirst.mockResolvedValue({
+        ...unpaid,
+        payments: [{ status: 'SUCCESS', createdAt: new Date() }],
+      });
+
+      await expect(service.cancel(11, user)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.printOrder.delete).not.toHaveBeenCalled();
+    });
+
+    it('refuses while a checkout is still open at the gateway', async () => {
+      // `PaymentTransaction.printOrder` is SetNull, so deleting under a live
+      // session leaves a transaction that can still settle SUCCESS with nothing
+      // to promote — money taken for an order that no longer exists.
+      prisma.printOrder.findFirst.mockResolvedValue({
+        ...unpaid,
+        payments: [{ status: 'PENDING', createdAt: new Date() }],
+      });
+
+      await expect(service.cancel(11, user)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.printOrder.delete).not.toHaveBeenCalled();
+    });
+
+    it('allows it once that session is past the abandonment deadline', async () => {
+      prisma.printOrder.findFirst.mockResolvedValue({
+        ...unpaid,
+        payments: [
+          {
+            status: 'PENDING',
+            createdAt: new Date(Date.now() - 46 * 60 * 1000),
+          },
+        ],
+      });
+
+      await expect(service.cancel(11, user)).resolves.toMatchObject({
+        success: true,
+      });
+    });
+
+    it('serialises against a concurrent payment init', async () => {
+      prisma.printOrder.findFirst.mockResolvedValue(unpaid);
+
+      await service.cancel(11, user);
+
+      // The same row lock createPaymentSession takes, so a cancel and an init
+      // for one order cannot interleave.
+      expect(prisma.$queryRaw).toHaveBeenCalled();
     });
   });
 
@@ -589,6 +710,46 @@ describe('PrintOrderService (payment gating)', () => {
         payments: { some: { status: 'SUCCESS' } },
       });
     });
+
+    /**
+     * `payments: true` returned the whole transaction row, so the shop received
+     * the customer's gateway blobs — including a live `gatewayPageUrl` — right
+     * beside a `fileProcess` select that was narrowed to two columns precisely
+     * to stop that kind of leak.
+     */
+    it('never hands the gateway record to the shop', async () => {
+      await service.findPrinterOrders(7);
+
+      const payments =
+        prisma.printOrder.findMany.mock.calls[0][0].include.payments;
+
+      expect(payments.select).toBeDefined();
+      for (const leaked of [
+        'initResponse',
+        'callbackPayload',
+        'validationResponse',
+        'gatewayPageUrl',
+        'cardType',
+        'riskLevel',
+        'bankTranId',
+      ]) {
+        expect(payments.select[leaked]).toBeUndefined();
+      }
+      expect(payments.select.status).toBe(true);
+    });
+
+    /**
+     * #7. The print client wrote `PrintOrderProgress` on every tick and nothing
+     * read it, so `NEEDS_ATTENTION` and its `attentionReason` reached the
+     * database and no human ever saw them.
+     */
+    it('carries the machine progress the shop needs to act on a jam', async () => {
+      await service.findPrinterOrders(7);
+
+      expect(
+        prisma.printOrder.findMany.mock.calls[0][0].include.progress,
+      ).toBe(true);
+    });
   });
 
   describe('updateStatuses', () => {
@@ -642,7 +803,56 @@ describe('PrintOrderService (payment gating)', () => {
         success: true,
         updatedCount: 1,
       });
-      expect(prisma.printOrder.update).toHaveBeenCalledTimes(1);
+      expect(prisma.printOrder.updateMany).toHaveBeenCalledTimes(1);
+    });
+
+    /**
+     * #9. The rank comparison used to run against a snapshot and the write went
+     * out unconditionally, so two overlapping batches could still walk an order
+     * backwards — the one thing the rank check exists to prevent.
+     */
+    it('carries the forward-only guard into the write itself', async () => {
+      prisma.printOrder.findMany.mockResolvedValue([
+        { id: 1, printerId: 5, status: 'RECEIVED' },
+      ]);
+
+      await service.updateStatuses(7, {
+        orderStatus: [{ id: 1, status: 'PRINTED' as any }],
+      });
+
+      const { where } = prisma.printOrder.updateMany.mock.calls[0][0];
+      expect(where).toMatchObject({ id: 1, printerId: 5 });
+      // Every rank at or below the target, and never AWAITING_PAYMENT: a row
+      // that moved under us matches nothing.
+      expect([...where.status.in].sort()).toEqual(['PRINTED', 'RECEIVED']);
+    });
+
+    it('rolls the batch back when a row moved underneath it', async () => {
+      prisma.printOrder.findMany.mockResolvedValue([
+        { id: 1, printerId: 5, status: 'RECEIVED' },
+      ]);
+      prisma.printOrder.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        service.updateStatuses(7, {
+          orderStatus: [{ id: 1, status: 'PRINTED' as any }],
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('does not let SENT be walked back to RECEIVED by the guard alone', async () => {
+      // The pre-check refuses this for a better message; the guard is what
+      // holds if the row changes after that check.
+      prisma.printOrder.findMany.mockResolvedValue([
+        { id: 1, printerId: 5, status: 'RECEIVED' },
+      ]);
+
+      await service.updateStatuses(7, {
+        orderStatus: [{ id: 1, status: 'RECEIVED' as any }],
+      });
+
+      const { where } = prisma.printOrder.updateMany.mock.calls[0][0];
+      expect(where.status.in).toEqual(['RECEIVED']);
     });
 
     // ── Tier 5: transitions and batch atomicity ────────────────────────────────
@@ -788,7 +998,7 @@ describe('PrintOrderService (payment gating)', () => {
       ).resolves.toEqual({ success: true, updatedCount: 2 });
 
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-      expect(prisma.printOrder.update).toHaveBeenCalledTimes(2);
+      expect(prisma.printOrder.updateMany).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -926,11 +1136,20 @@ describe('PrintOrderService (payment gating)', () => {
       prisma.printOrder.findFirst.mockResolvedValue({ id: 42 });
     });
 
-    it('scopes the order to the printer the device belongs to', async () => {
+    it('scopes the order to the printer the device belongs to, and to paid orders', async () => {
       await service.reportProgress(9, 42, progress);
 
       expect(prisma.printOrder.findFirst).toHaveBeenCalledWith({
-        where: { id: 42, printerId: 5 },
+        // #10: the same paid-order clause the other three printer-facing paths
+        // use. Without it a device could report progress against an unpaid
+        // order, which — now that findOne returns `progress` — would say which
+        // unpaid orders a printer has.
+        where: {
+          id: 42,
+          printerId: 5,
+          status: { not: 'AWAITING_PAYMENT' },
+          payments: { some: { status: 'SUCCESS' } },
+        },
         select: { id: true },
       });
     });

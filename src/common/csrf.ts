@@ -2,6 +2,7 @@ import { doubleCsrf } from 'csrf-csrf';
 import type { CookieOptions, Request } from 'express';
 import { withApiPrefix } from './api-prefix';
 import { INSTALLER_REQUEST_PATH } from '../installer/installer.constants';
+import { PAYMENT_CALLBACK_PATHS } from '../payments/payment-callback.paths';
 
 /**
  * CSRF protection (docs/hardening-plan.md #15).
@@ -62,12 +63,12 @@ export const CSRF_EXEMPT_PATHS = new Set([
   // tries to execute as root. See installer/installer-script.filter.ts.
   INSTALLER_REQUEST_PATH,
 
-  ...[
-    '/payments/success',
-    '/payments/fail',
-    '/payments/cancel',
-    '/payments/ipn',
+  // The aamarPay callbacks. Shared with AppThrottlerGuard, which keys the same
+  // four routes on the transaction rather than the caller's IP (#8) — one list,
+  // so the two cannot drift.
+  ...PAYMENT_CALLBACK_PATHS,
 
+  ...[
     // Release registration (devices/release.controller.ts#register). Called by
     // CI with a bearer token and no cookies at all, so there is no ambient
     // credential for a cross-site request to ride on — which is the only thing

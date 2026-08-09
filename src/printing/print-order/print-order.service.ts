@@ -3,12 +3,16 @@
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { calculateCostWithCoverages, PLATFORM_FEE } from 'src/lib/cost';
 import { CreatePrintOrderDto } from './dto/create-print-order.dto';
-import { PaymentsService } from 'src/payments/payments.service';
+import {
+  ABANDONED_AFTER_MS,
+  PaymentsService,
+} from 'src/payments/payments.service';
 import { BulkUpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { ForbiddenException } from '@nestjs/common';
 import { Prisma } from 'src/generated/prisma/client';
@@ -29,12 +33,58 @@ const MAX_PAGE_SIZE = 100;
  * no such member (#5) — so it appears here only as a starting point, and
  * `updateStatuses` refuses those orders outright before this is consulted.
  */
+/**
+ * The only payment fields that leave this API.
+ *
+ * `payments: true` used to be passed to every order query, which returned the
+ * whole `payment_transaction` row: `initResponse`, `callbackPayload`,
+ * `validationResponse`, `gatewayPageUrl`, `cardType`, `riskLevel`,
+ * `bankTranId`. Those are raw gateway blobs — they carry the customer's contact
+ * details, aamarPay's risk scoring, and a *live payment URL* — and
+ * `findPrinterOrders` handed them to the shop, three lines below the comment
+ * explaining why the nested `fileProcess` is narrowed to two columns. Same
+ * reasoning, same rule: a caller gets the facts about the payment, never the
+ * gateway's record of it.
+ *
+ * Mirrors `PRINT_SELECT` in print.service.ts. Add a field here only if a client
+ * genuinely needs it, and never one of the four Json columns.
+ */
+const PAYMENT_SUMMARY_SELECT = {
+  id: true,
+  status: true,
+  amount: true,
+  currency: true,
+  paidAt: true,
+  createdAt: true,
+} satisfies Prisma.PaymentTransactionSelect;
+
 const STATUS_RANK: Record<string, number> = {
   AWAITING_PAYMENT: 0,
   RECEIVED: 1,
   PRINTED: 2,
   SENT: 3,
 };
+
+/**
+ * The statuses an order may legitimately be in for `target` to be a forward (or
+ * idempotent) move — i.e. every rank at or below the target, minus
+ * `AWAITING_PAYMENT`.
+ *
+ * Written as a `where` clause rather than a comparison so the rule is enforced
+ * by the write itself and cannot go stale between the read and the update
+ * (#9). Excluding rank 0 is what keeps an unpaid order unfulfillable here, the
+ * same rule `updateStatuses` refuses on up front for a better message.
+ */
+function reachableFrom(target: string): string[] {
+  // An unrecognised target matches nothing, so the write refuses rather than
+  // guessing. The DTO enum makes this unreachable; it is here so that stays true
+  // if someone calls this from somewhere else.
+  const ceiling = STATUS_RANK[target] ?? 0;
+
+  return Object.entries(STATUS_RANK)
+    .filter(([, rank]) => rank > 0 && rank <= ceiling)
+    .map(([status]) => status);
+}
 
 @Injectable()
 export class PrintOrderService {
@@ -233,7 +283,97 @@ export class PrintOrderService {
     );
 
     // ─── 3. Atomically create PrintOrder + all Prints ─────────────────────────
-    const order = await this.prisma.$transaction(async (tx) => {
+    // The `alreadyPrinted` check above reads and this writes, so two concurrent
+    // orders naming the same `fileProcessId` both pass it and one lands on the
+    // `@unique` — which escaped as a raw P2002 and a 500, on exactly the case
+    // that check exists to turn into a readable 400 (#9). The check stays: it
+    // names every offending file, which the constraint cannot.
+    const order = await this.createOrderRows(ownership, dto, printsWithCost);
+
+    this.logger.log(
+      `PrintOrder #${order.id} created with ${order.prints.length} print(s)`,
+    );
+
+    // ─── 4. Initiate aamarPay payment session using PaymentsService ───────────────────────────────
+    let paymentData: any = null;
+    try {
+      paymentData = await this.paymentsService.createPaymentSession({
+        owner,
+        printOrderId: order.id,
+        // Not the charged amount — PaymentsService recomputes that from the
+        // persisted order. This is the cross-check: if the two disagree the
+        // session is refused rather than either number being trusted.
+        expectedAmount: totalWithFee,
+        kind: 'ONE_TIME',
+        gateway: 'AAMARPAY',
+        customerInfo: await this.customerInfoFor(owner, dto.name),
+      });
+      this.logger.log(
+        `Payment session initiated for order #${order.id}, tran_id: ${paymentData?.tran_id}`,
+      );
+    } catch (error) {
+      // The order row deliberately SURVIVES a failed payment session. It is in
+      // AWAITING_PAYMENT, which is unfulfillable by construction (#5) and
+      // invisible to every printer path, so leaving it costs nothing and keeps
+      // the record of what the customer tried to buy. Deleting it here would
+      // also mean a compensating write on the failure path of a write we did
+      // not make — the sort of cleanup that goes wrong under concurrency.
+      // `DELETE /print-order/:id` is how the customer walks away from it (#4).
+      this.logger.error(
+        `Failed to initiate payment for order #${order.id}: ${error.message}`,
+      );
+
+      // A 400 said "your request was bad" for every cause, including aamarPay
+      // being down — so a client could not tell "fix this and resubmit" from
+      // "retry in a minute" (#10). Our own refusals are already typed; anything
+      // else is the gateway's fault, not the caller's.
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+      throw new ServiceUnavailableException(
+        'The payment gateway is not reachable right now. Your order was saved; please retry payment.',
+      );
+    }
+
+    // ─── 6. Return summary ────────────────────────────────────────────────────
+    return {
+      orderId: order.id,
+      paymentId: paymentData.payment_id,
+      tranId: paymentData.tran_id,
+      gateway_url: paymentData.gateway_page_url,
+    };
+  }
+
+  /**
+   * The order + its line items, with the unique-violation race turned back into
+   * the 400 the pre-check would have given (#9).
+   */
+  private async createOrderRows(
+    ownership: ReturnType<PrintOrderService['ownershipToStamp']>,
+    dto: CreatePrintOrderDto,
+    printsWithCost: Array<CreatePrintOrderDto['prints'][number] & { cost: number }>,
+  ) {
+    try {
+      return await this.createOrderTransaction(ownership, dto, printsWithCost);
+    } catch (err) {
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2002'
+      ) {
+        throw new BadRequestException(
+          'One of these files was added to another order at the same moment. Refresh and try again.',
+        );
+      }
+      throw err;
+    }
+  }
+
+  private async createOrderTransaction(
+    ownership: ReturnType<PrintOrderService['ownershipToStamp']>,
+    dto: CreatePrintOrderDto,
+    printsWithCost: Array<CreatePrintOrderDto['prints'][number] & { cost: number }>,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
       const createdOrder = await tx.printOrder.create({
         data: {
           // From the session, never the body (#7).
@@ -266,53 +406,46 @@ export class PrintOrderService {
 
       return createdOrder;
     });
+  }
 
-    this.logger.log(
-      `PrintOrder #${order.id} created with ${order.prints.length} print(s)`,
-    );
+  /**
+   * What aamarPay is told about the payer.
+   *
+   * Every session used to carry `customer@printobd.com` / `01700000000`, so the
+   * gateway's own risk scoring and its dispute records described the same
+   * fictional person on every transaction, and there was no address to send a
+   * receipt to (#10). A signed-in caller has both a real name and a real email
+   * on their account; a guest has neither, and gets an honest placeholder rather
+   * than one that looks like a real customer.
+   *
+   * `phone` stays a placeholder because `User` has no phone column. Removing it
+   * is not an option — aamarPay rejects a session without one.
+   */
+  private async customerInfoFor(owner: OwnerContext, orderName: string) {
+    const fallback = {
+      name: orderName,
+      email: 'guest@printobd.com',
+      phone: '01700000000',
+      address: 'Dhaka',
+    };
 
-    // ─── 4. Initiate aamarPay payment session using PaymentsService ───────────────────────────────
-    let paymentData: any = null;
-    try {
-      paymentData = await this.paymentsService.createPaymentSession({
-        owner,
-        printOrderId: order.id,
-        // Not the charged amount — PaymentsService recomputes that from the
-        // persisted order. This is the cross-check: if the two disagree the
-        // session is refused rather than either number being trusted.
-        expectedAmount: totalWithFee,
-        kind: 'ONE_TIME',
-        gateway: 'AAMARPAY', // Default or could be passed from DTO
-        customerInfo: {
-          name: dto.name,
-          email: 'customer@printobd.com', // Replace with real info if available
-          phone: '01700000000',
-          address: 'Dhaka',
-        },
-      });
-      this.logger.log(
-        `Payment session initiated for order #${order.id}, tran_id: ${paymentData?.tran_id} , ${paymentData}`,
-      );
-    } catch (error) {
-      // The order row deliberately SURVIVES a failed payment session. It is in
-      // AWAITING_PAYMENT, which is unfulfillable by construction (#5) and
-      // invisible to every printer path, so leaving it costs nothing and keeps
-      // the record of what the customer tried to buy. Deleting it here would
-      // also mean a compensating write on the failure path of a write we did
-      // not make — the sort of cleanup that goes wrong under concurrency.
-      // The caller retries by creating a new order.
-      this.logger.error(
-        `Failed to initiate payment for order #${order.id}: ${error.message}`,
-      );
-      throw new BadRequestException('Failed to initiate payment session');
+    if (!owner.userId) {
+      return fallback;
     }
 
-    // ─── 6. Return summary ────────────────────────────────────────────────────
+    const user = await this.prisma.user.findUnique({
+      where: { id: owner.userId },
+      select: { email: true, fullName: true },
+    });
+
+    if (!user) {
+      return fallback;
+    }
+
     return {
-      orderId: order.id,
-      paymentId: paymentData.payment_id,
-      tranId: paymentData.tran_id,
-      gateway_url: paymentData.gateway_page_url,
+      ...fallback,
+      name: user.fullName || orderName,
+      email: user.email,
     };
   }
 
@@ -327,7 +460,10 @@ export class PrintOrderService {
       this.prisma.printOrder.findMany({
         skip,
         take: safeLimit,
-        include: { prints: true, payments: true },
+        include: {
+          prints: true,
+          payments: { select: PAYMENT_SUMMARY_SELECT },
+        },
         orderBy: { createdAt: 'desc' },
       }),
       this.prisma.printOrder.count(),
@@ -347,7 +483,15 @@ export class PrintOrderService {
   async findOne(id: number, owner: OwnerContext) {
     const record = await this.prisma.printOrder.findFirst({
       where: { id, ...this.visibleFilter(owner) },
-      include: { prints: true, payments: true },
+      include: {
+        prints: true,
+        payments: { select: PAYMENT_SUMMARY_SELECT },
+        // #7: the machine's own view of the job. The print client wrote this on
+        // every tick and nothing read it, so a customer asking why their order
+        // was taking so long — and a shop wanting to know whether the printer
+        // had stopped — had no answer available anywhere but a SQL client.
+        progress: true,
+      },
     });
 
     // 404 rather than 403 on a foreign id: a 403 would confirm the row exists.
@@ -355,6 +499,94 @@ export class PrintOrderService {
       throw new NotFoundException(`PrintOrder ${id} not found`);
     }
     return record;
+  }
+
+  /**
+   * Abandon an unpaid order and give its files back (#4).
+   *
+   * A failed or abandoned checkout used to be a dead end. The order row survives
+   * a failed payment session on purpose, `Print.fileProcessId` is `@unique` so a
+   * file backs exactly one print ever, and there was no route here to remove
+   * either — so the customer's uploads were locked to an order they could not
+   * reach, and starting over meant re-uploading and burning the 50/day quota.
+   * `Print` cascades from `PrintOrder`, so deleting the order is what frees
+   * them.
+   *
+   * Refused for anything that is not still awaiting payment, and for anything
+   * with a live or successful transaction against it:
+   *
+   * - a `SUCCESS` payment means the money moved, and there is no refund path in
+   *   this codebase — the order is owed to the customer, not theirs to delete;
+   * - a `PENDING` session younger than `ABANDONED_AFTER_MS` is still payable at
+   *   the gateway. `PaymentTransaction.printOrder` is `onDelete: SetNull`, so
+   *   deleting underneath one would leave a transaction that can still settle
+   *   SUCCESS with nothing to promote: money taken for an order that no longer
+   *   exists. Past that deadline the session is dead by the same definition
+   *   `PaymentsService` uses to cancel it.
+   *
+   * The row lock pairs with the one in `createPaymentSession`, so a cancel and
+   * an init for the same order serialise rather than interleaving.
+   */
+  async cancel(id: number, owner: OwnerContext) {
+    // Owner-scoped, not `visibleFilter`: the shop may fulfil an order, never
+    // delete one. A foreign id 404s like everywhere else in this service.
+    const where = { id, ...this.ownerFilter(owner) };
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "PrintOrder" WHERE id = ${id} FOR UPDATE`;
+
+      const order = await tx.printOrder.findFirst({
+        where,
+        select: {
+          id: true,
+          status: true,
+          prints: { select: { fileProcessId: true } },
+          payments: { select: { status: true, createdAt: true } },
+        },
+      });
+
+      if (!order) {
+        throw new NotFoundException(`PrintOrder ${id} not found`);
+      }
+
+      if (order.status !== 'AWAITING_PAYMENT') {
+        throw new BadRequestException(
+          `Order ${id} has already been paid for and cannot be cancelled`,
+        );
+      }
+
+      if (order.payments.some((p) => p.status === 'SUCCESS')) {
+        throw new BadRequestException(
+          `Order ${id} has a completed payment and cannot be cancelled`,
+        );
+      }
+
+      const liveAfter = Date.now() - ABANDONED_AFTER_MS;
+      const live = order.payments.some(
+        (p) =>
+          p.status === 'PENDING' && p.createdAt.getTime() > liveAfter,
+      );
+
+      if (live) {
+        throw new BadRequestException(
+          `Order ${id} has a payment session that is still open. Finish or ` +
+            `abandon it, then try again.`,
+        );
+      }
+
+      await tx.printOrder.delete({ where: { id } });
+
+      this.logger.log(
+        `PrintOrder #${id} cancelled; ${order.prints.length} file(s) released`,
+      );
+
+      return {
+        success: true,
+        // The client's cue to re-offer these rather than make the customer
+        // upload again.
+        releasedFileProcessIds: order.prints.map((p) => p.fileProcessId),
+      };
+    });
   }
 
   /**
@@ -432,7 +664,11 @@ export class PrintOrderService {
               },
             },
           },
-          payments: true,
+          payments: { select: PAYMENT_SUMMARY_SELECT },
+          // #7. The shop is who acts on a paper jam, and until this was here
+          // `NEEDS_ATTENTION` and its `attentionReason` reached the database and
+          // no human ever saw them.
+          progress: true,
         },
         orderBy: { createdAt: 'desc' },
       }),
@@ -528,15 +764,35 @@ export class PrintOrderService {
       );
     }
 
-    // Bulk update statuses in a transaction
-    await this.prisma.$transaction(
-      updates.orderStatus.map((u) =>
-        this.prisma.printOrder.update({
-          where: { id: u.id },
-          data: { status: u.status as any }, // casting to any because of enum mismatch risk, but should align with schema
-        }),
-      ),
-    );
+    // The three checks above ran against a snapshot, and then the writes used to
+    // go out unconditionally — so two overlapping batches could still walk an
+    // order backwards, which is the one thing the rank check exists to prevent
+    // (#9). The guard now travels *with* each write: `updateMany` matching only
+    // the printer's own rows whose current status is at or below the target and
+    // is not AWAITING_PAYMENT. A row that moved under us matches nothing, and a
+    // zero count rolls the whole batch back.
+    //
+    // Interactive, not the array form: `$transaction([...])` has already
+    // committed by the time we could inspect the counts.
+    await this.prisma.$transaction(async (tx) => {
+      for (const u of updates.orderStatus) {
+        const { count } = await tx.printOrder.updateMany({
+          where: {
+            id: u.id,
+            printerId: printer.id,
+            status: { in: reachableFrom(u.status) as any[] },
+          },
+          data: { status: u.status as any },
+        });
+
+        if (count === 0) {
+          throw new BadRequestException(
+            `Order ${u.id} changed while this batch was being applied; ` +
+              `nothing was updated. Re-read the order and retry.`,
+          );
+        }
+      }
+    });
 
     return { success: true, updatedCount: orderIds.length };
   }
@@ -564,7 +820,18 @@ export class PrintOrderService {
     const device = await this.deviceIdentity.resolve(userId, dto.device_id);
 
     const order = await this.prisma.printOrder.findFirst({
-      where: { id: printOrderId, printerId: device.printerId },
+      where: {
+        id: printOrderId,
+        printerId: device.printerId,
+        // #10: the same paid-order clause `findPrinterOrders`,
+        // `PrintService.printerFilter` and `FileProcessService.isPrinterForFile`
+        // all use. A device could previously report progress against an
+        // AWAITING_PAYMENT order on its own printer — harmless while nothing
+        // read the table, but now that `findOne` returns `progress` it would be
+        // a way to learn which unpaid orders exist on a printer.
+        status: { not: 'AWAITING_PAYMENT' },
+        payments: { some: { status: 'SUCCESS' } },
+      },
       select: { id: true },
     });
     if (!order) {

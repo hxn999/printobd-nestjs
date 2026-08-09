@@ -21,7 +21,7 @@ describe('PaymentsService (server-side pricing)', () => {
   let service: PaymentsService;
   let prisma: any;
   let aamarpay: { createSession: jest.Mock; searchTransaction: jest.Mock };
-  let queue: { add: jest.Mock };
+  let queue: { add: jest.Mock; getJob: jest.Mock };
   let orderSerial: { assignSerial: jest.Mock };
 
   // 60 + 40 line items + a 1 Tk platform fee = 101 Tk, owned by user 7.
@@ -42,6 +42,7 @@ describe('PaymentsService (server-side pricing)', () => {
       printOrder: {
         findUnique: jest.fn().mockResolvedValue(order),
         update: jest.fn().mockResolvedValue({}),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       paymentTransaction: {
         create: jest.fn().mockImplementation(({ data }: any) =>
@@ -49,7 +50,16 @@ describe('PaymentsService (server-side pricing)', () => {
         ),
         update: jest.fn().mockResolvedValue({}),
         findUnique: jest.fn(),
+        // No live session for the order unless a test says otherwise, so the
+        // default path still mints a new one.
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
       },
+      // `createPaymentSession` serialises find-or-create for one order inside an
+      // interactive transaction. Handing the callback the same mock client keeps
+      // every existing assertion on `paymentTransaction.create` working.
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      $transaction: jest.fn((fn: any) => fn(prisma)),
     };
 
     aamarpay = {
@@ -59,7 +69,11 @@ describe('PaymentsService (server-side pricing)', () => {
       searchTransaction: jest.fn(),
     };
 
-    queue = { add: jest.fn().mockResolvedValue({ id: 'job-1' }) };
+    queue = {
+      add: jest.fn().mockResolvedValue({ id: 'job-1' }),
+      // No job outstanding for this transaction unless a test says otherwise.
+      getJob: jest.fn().mockResolvedValue(null),
+    };
 
     orderSerial = { assignSerial: jest.fn().mockResolvedValue('08-100') };
 
@@ -194,7 +208,7 @@ describe('PaymentsService (server-side pricing)', () => {
       // session that never opened is not a payment.
       await expect(service.createPaymentSession(params)).rejects.toThrow();
 
-      expect(prisma.printOrder.update).not.toHaveBeenCalled();
+      expect(prisma.printOrder.updateMany).not.toHaveBeenCalled();
     });
 
     it('writes the row as INITIATED, never PENDING, before contacting it', async () => {
@@ -309,6 +323,9 @@ describe('PaymentsService (server-side pricing)', () => {
       status: 'PENDING',
       amount: 101,
       printOrderId: 42,
+      // Just created, so the abandonment deadline has not passed. Tests that
+      // care about an aged-out session override this.
+      createdAt: new Date(),
       meta: {},
       valId: null,
       bankTranId: null,
@@ -368,7 +385,7 @@ describe('PaymentsService (server-side pricing)', () => {
         // The transaction keeps whatever state it had — the update carries no
         // `status` key at all, so there is nothing to accidentally set.
         expect(lastUpdate()).not.toHaveProperty('status');
-        expect(prisma.printOrder.update).not.toHaveBeenCalled();
+        expect(prisma.printOrder.updateMany).not.toHaveBeenCalled();
       });
 
       it('does not accept a search response that describes no transaction', async () => {
@@ -393,7 +410,7 @@ describe('PaymentsService (server-side pricing)', () => {
         await service.validateAndFinalize('TRAN1', forgedCallback);
 
         expect(lastUpdate()).not.toHaveProperty('status');
-        expect(prisma.printOrder.update).not.toHaveBeenCalled();
+        expect(prisma.printOrder.updateMany).not.toHaveBeenCalled();
       });
 
       it('stores the callback body as evidence and records why it held', async () => {
@@ -429,6 +446,65 @@ describe('PaymentsService (server-side pricing)', () => {
           service.validateAndFinalize('TRAN1', forgedCallback),
         ).resolves.toMatchObject({ success: false });
       });
+
+      /**
+       * BullMQ ignores an `add` for a jobId that already exists — including one
+       * that has already finished. With `removeOnFail: false`, the job kept as
+       * the record of an unresolved payment was also the thing that stopped
+       * that payment ever being retried again.
+       */
+      describe('the reconciliation jobId', () => {
+        const finishedJob = (state: 'completed' | 'failed') => ({
+          isCompleted: jest.fn().mockResolvedValue(state === 'completed'),
+          isFailed: jest.fn().mockResolvedValue(state === 'failed'),
+          remove: jest.fn().mockResolvedValue(undefined),
+        });
+
+        beforeEach(() => {
+          aamarpay.searchTransaction.mockRejectedValue(new Error('boom'));
+        });
+
+        it.each([['completed'], ['failed']] as const)(
+          'clears a %s job so the transaction can be retried again',
+          async (state) => {
+            const job = finishedJob(state);
+            queue.getJob.mockResolvedValue(job);
+
+            await service.validateAndFinalize('TRAN1', forgedCallback);
+
+            expect(job.remove).toHaveBeenCalled();
+            expect(queue.add).toHaveBeenCalledWith(
+              'verify',
+              { tranId: 'TRAN1' },
+              { jobId: 'verify:TRAN1' },
+            );
+          },
+        );
+
+        it('leaves an outstanding job alone rather than queuing twice', async () => {
+          // A success callback and an IPN arriving together must produce one
+          // job, which is what the jobId was for in the first place.
+          const running = {
+            isCompleted: jest.fn().mockResolvedValue(false),
+            isFailed: jest.fn().mockResolvedValue(false),
+            remove: jest.fn(),
+          };
+          queue.getJob.mockResolvedValue(running);
+
+          await service.validateAndFinalize('TRAN1', forgedCallback);
+
+          expect(running.remove).not.toHaveBeenCalled();
+          expect(queue.add).not.toHaveBeenCalled();
+        });
+
+        it('does not fail the callback when the lookup itself throws', async () => {
+          queue.getJob.mockRejectedValue(new Error('redis down'));
+
+          await expect(
+            service.validateAndFinalize('TRAN1', forgedCallback),
+          ).resolves.toMatchObject({ success: false });
+        });
+      });
     });
 
     describe('when the gateway answers', () => {
@@ -442,8 +518,10 @@ describe('PaymentsService (server-side pricing)', () => {
         expect(result.success).toBe(true);
         expect(lastUpdate().status).toBe('SUCCESS');
         expect(lastUpdate().paidAt).toBeInstanceOf(Date);
-        expect(prisma.printOrder.update).toHaveBeenCalledWith({
-          where: { id: 42 },
+        expect(prisma.printOrder.updateMany).toHaveBeenCalledWith({
+          // The status guard is load-bearing: it stops a replayed callback
+          // resetting an order the shop has already moved to PRINTED.
+          where: { id: 42, status: 'AWAITING_PAYMENT' },
           data: { status: 'RECEIVED' },
         });
       });
@@ -508,7 +586,7 @@ describe('PaymentsService (server-side pricing)', () => {
 
         expect(result.success).toBe(false);
         expect(lastUpdate().status).toBe('FAILED');
-        expect(prisma.printOrder.update).not.toHaveBeenCalled();
+        expect(prisma.printOrder.updateMany).not.toHaveBeenCalled();
       });
 
       it('marks INVALID when the verified record names another transaction', async () => {
@@ -535,7 +613,7 @@ describe('PaymentsService (server-side pricing)', () => {
         await service.validateAndFinalize('TRAN1', forgedCallback);
 
         expect(lastUpdate().status).toBe('INVALID');
-        expect(prisma.printOrder.update).not.toHaveBeenCalled();
+        expect(prisma.printOrder.updateMany).not.toHaveBeenCalled();
       });
 
       it('accepts a 0.5 Tk difference — documents the deliberate tolerance', async () => {
@@ -653,6 +731,164 @@ describe('PaymentsService (server-side pricing)', () => {
         expect(lastUpdate().status).toBe('SUCCESS');
       });
 
+      /**
+       * What aamarPay actually returns for a transaction it holds but has
+       * received no money for — verified against the live sandbox, where a
+       * freshly-initiated session reads `pay_status: "Not-Available"`,
+       * `status_code: "0"`, `status_title: "Payment Not Yet Received"`.
+       *
+       * A cancelled or abandoned checkout stays in that state permanently: the
+       * record never acquires a "cancelled" spelling, because nothing was ever
+       * processed. It used to classify as UNKNOWN and hold, so every cancelled
+       * payment burned the full retry budget and dead-lettered.
+       */
+      describe('a transaction the gateway has received nothing for', () => {
+        const notAttempted = {
+          ...verifiedSuccess,
+          pay_status: 'Not-Available',
+          status_code: '0',
+          status_title: 'Payment Not Yet Received',
+        };
+
+        const agedPayment = (minutes: number) => ({
+          ...payment,
+          createdAt: new Date(Date.now() - minutes * 60_000),
+        });
+
+        it('holds while the customer could still be paying', async () => {
+          prisma.paymentTransaction.findUnique.mockResolvedValue(
+            agedPayment(5),
+          );
+          aamarpay.searchTransaction.mockResolvedValue(notAttempted);
+
+          await service.validateAndFinalize('TRAN1', forgedCallback);
+
+          expect(lastUpdate()).not.toHaveProperty('status');
+          expect(queue.add).toHaveBeenCalled();
+        });
+
+        it('records why it held, in the gateway\'s own words', async () => {
+          prisma.paymentTransaction.findUnique.mockResolvedValue(
+            agedPayment(5),
+          );
+          aamarpay.searchTransaction.mockResolvedValue(notAttempted);
+
+          await service.validateAndFinalize('TRAN1', forgedCallback);
+
+          expect(lastUpdate().meta.verification.reason).toContain(
+            'received no payment yet',
+          );
+        });
+
+        it('settles as CANCELLED once the session is long dead', async () => {
+          prisma.paymentTransaction.findUnique.mockResolvedValue(
+            agedPayment(60),
+          );
+          aamarpay.searchTransaction.mockResolvedValue(notAttempted);
+
+          const result = await service.validateAndFinalize(
+            'TRAN1',
+            forgedCallback,
+          );
+
+          expect(lastUpdate().status).toBe('CANCELLED');
+          expect(result.success).toBe(false);
+          // Settled, so no further retry is queued for it.
+          expect(queue.add).not.toHaveBeenCalled();
+        });
+
+        it('promotes no order and mints no serial when it expires', async () => {
+          prisma.paymentTransaction.findUnique.mockResolvedValue(
+            agedPayment(60),
+          );
+          aamarpay.searchTransaction.mockResolvedValue(notAttempted);
+
+          await service.validateAndFinalize('TRAN1', forgedCallback);
+
+          expect(prisma.printOrder.updateMany).not.toHaveBeenCalled();
+          expect(orderSerial.assignSerial).not.toHaveBeenCalled();
+        });
+
+        it('never expires a transaction the gateway calls successful', async () => {
+          // The deadline may only ever act on the gateway saying "nothing
+          // received". A slow success is still a success.
+          prisma.paymentTransaction.findUnique.mockResolvedValue(
+            agedPayment(600),
+          );
+          aamarpay.searchTransaction.mockResolvedValue(verifiedSuccess);
+
+          await service.validateAndFinalize('TRAN1', forgedCallback);
+
+          expect(lastUpdate().status).toBe('SUCCESS');
+        });
+
+        it('holds rather than expiring when createdAt is unusable', async () => {
+          // An unreadable timestamp must not be the thing that settles a
+          // payment.
+          prisma.paymentTransaction.findUnique.mockResolvedValue({
+            ...payment,
+            createdAt: undefined,
+          });
+          aamarpay.searchTransaction.mockResolvedValue(notAttempted);
+
+          await service.validateAndFinalize('TRAN1', forgedCallback);
+
+          expect(lastUpdate()).not.toHaveProperty('status');
+        });
+
+        it('reads status_code 0 as not-attempted whatever pay_status says', async () => {
+          prisma.paymentTransaction.findUnique.mockResolvedValue(
+            agedPayment(60),
+          );
+          aamarpay.searchTransaction.mockResolvedValue({
+            ...verifiedSuccess,
+            pay_status: 'some-new-spelling',
+            status_code: '0',
+          });
+
+          await service.validateAndFinalize('TRAN1', forgedCallback);
+
+          expect(lastUpdate().status).toBe('CANCELLED');
+        });
+
+        it('still holds an unrecognised status with no status_code', async () => {
+          // UNKNOWN is not eligible for the deadline — only an explicit
+          // "nothing received" is.
+          prisma.paymentTransaction.findUnique.mockResolvedValue(
+            agedPayment(600),
+          );
+          aamarpay.searchTransaction.mockResolvedValue({
+            ...verifiedSuccess,
+            pay_status: 'Reversed',
+          });
+
+          await service.validateAndFinalize('TRAN1', forgedCallback);
+
+          expect(lastUpdate()).not.toHaveProperty('status');
+        });
+
+        it('does not expire a transaction the gateway has no record of', async () => {
+          // "aamarPay does not know this id" also describes a wrong signature
+          // key; expiring on it would turn a config mistake into mass
+          // cancellation.
+          prisma.paymentTransaction.findUnique.mockResolvedValue(
+            agedPayment(600),
+          );
+          aamarpay.searchTransaction.mockResolvedValue({
+            request_id: 'TRAN1',
+            store_id: 'aamarpaytest',
+            status: 'Invalid-Data',
+          });
+
+          await service.validateAndFinalize('TRAN1', forgedCallback);
+
+          expect(lastUpdate()).not.toHaveProperty('status');
+          expect(lastUpdate().meta.verification.reason).toContain(
+            'Invalid-Data',
+          );
+        });
+      });
+
       it('does not read a status_code that merely starts with 2', async () => {
         aamarpay.searchTransaction.mockResolvedValue({
           ...verifiedSuccess,
@@ -712,11 +948,13 @@ describe('PaymentsService (server-side pricing)', () => {
         await service.validateAndFinalize('TRAN1', hostileCallback);
 
         // 42 is the transaction's own `printOrderId`; 999 is the body's.
-        expect(prisma.printOrder.update).toHaveBeenCalledWith({
-          where: { id: 42 },
+        expect(prisma.printOrder.updateMany).toHaveBeenCalledWith({
+          // The status guard is load-bearing: it stops a replayed callback
+          // resetting an order the shop has already moved to PRINTED.
+          where: { id: 42, status: 'AWAITING_PAYMENT' },
           data: { status: 'RECEIVED' },
         });
-        expect(prisma.printOrder.update).toHaveBeenCalledTimes(1);
+        expect(prisma.printOrder.updateMany).toHaveBeenCalledTimes(1);
       });
 
       it('lets no key from the body become a column of its own', async () => {
@@ -763,7 +1001,7 @@ describe('PaymentsService (server-side pricing)', () => {
 
         expect(lastUpdate()).not.toHaveProperty('status');
         expect(lastUpdate()).not.toHaveProperty('paidAt');
-        expect(prisma.printOrder.update).not.toHaveBeenCalled();
+        expect(prisma.printOrder.updateMany).not.toHaveBeenCalled();
       });
     });
 
@@ -785,6 +1023,54 @@ describe('PaymentsService (server-side pricing)', () => {
         expect(prisma.paymentTransaction.update).not.toHaveBeenCalled();
       });
 
+      /**
+       * Promoting the order and minting its serial are both non-fatal on the
+       * first pass, so a transaction can legitimately be SUCCESS while its
+       * order is still AWAITING_PAYMENT or unnumbered. The replay short-circuit
+       * used to return before that could ever be repaired, which left a paying
+       * customer's order needing a human.
+       */
+      it('finishes the order bookkeeping a first pass could not', async () => {
+        prisma.paymentTransaction.findUnique.mockResolvedValue({
+          ...payment,
+          status: 'SUCCESS',
+        });
+
+        await service.validateAndFinalize('TRAN1', forgedCallback);
+
+        expect(prisma.printOrder.updateMany).toHaveBeenCalledWith({
+          where: { id: 42, status: 'AWAITING_PAYMENT' },
+          data: { status: 'RECEIVED' },
+        });
+        expect(orderSerial.assignSerial).toHaveBeenCalledWith(42);
+      });
+
+      it('still reports the replay as processed if the repair fails', async () => {
+        prisma.paymentTransaction.findUnique.mockResolvedValue({
+          ...payment,
+          status: 'SUCCESS',
+        });
+        prisma.printOrder.updateMany.mockRejectedValue(new Error('db down'));
+        orderSerial.assignSerial.mockRejectedValue(new Error('counter down'));
+
+        await expect(
+          service.validateAndFinalize('TRAN1', forgedCallback),
+        ).resolves.toEqual({ success: true, message: 'Already processed' });
+      });
+
+      it('repairs nothing for a settled transaction with no order', async () => {
+        prisma.paymentTransaction.findUnique.mockResolvedValue({
+          ...payment,
+          status: 'SUCCESS',
+          printOrderId: null,
+        });
+
+        await service.validateAndFinalize('TRAN1', forgedCallback);
+
+        expect(prisma.printOrder.updateMany).not.toHaveBeenCalled();
+        expect(orderSerial.assignSerial).not.toHaveBeenCalled();
+      });
+
       it('cannot be downgraded by a failure callback after SUCCESS', async () => {
         // #9: `POST /payments/fail` with a known tran_id used to flip a real
         // paid transaction to FAILED. The replay guard makes that structural —
@@ -802,7 +1088,14 @@ describe('PaymentsService (server-side pricing)', () => {
 
         expect(result).toEqual({ success: true, message: 'Already processed' });
         expect(prisma.paymentTransaction.update).not.toHaveBeenCalled();
-        expect(prisma.printOrder.update).not.toHaveBeenCalled();
+        // The order bookkeeping is re-run, but it can only ever move an order
+        // *out of* AWAITING_PAYMENT — never back into it, and never backwards
+        // from PRINTED or SENT.
+        expect(prisma.printOrder.updateMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { id: 42, status: 'AWAITING_PAYMENT' },
+          }),
+        );
       });
 
       it('does not re-verify a transaction already marked INVALID as success', async () => {
@@ -817,7 +1110,7 @@ describe('PaymentsService (server-side pricing)', () => {
         await service.validateAndFinalize('TRAN1', forgedCallback);
 
         expect(lastUpdate()).not.toHaveProperty('status');
-        expect(prisma.printOrder.update).not.toHaveBeenCalled();
+        expect(prisma.printOrder.updateMany).not.toHaveBeenCalled();
       });
 
       it('does not call the gateway for a transaction on an unsupported gateway', async () => {
@@ -862,7 +1155,7 @@ describe('PaymentsService (server-side pricing)', () => {
         await expect(service.reconcile('TRAN1')).resolves.toMatchObject({
           success: true,
         });
-        expect(prisma.printOrder.update).toHaveBeenCalled();
+        expect(prisma.printOrder.updateMany).toHaveBeenCalled();
       });
 
       it('does not invent a callback body', async () => {
@@ -880,6 +1173,121 @@ describe('PaymentsService (server-side pricing)', () => {
           success: false,
         });
       });
+    });
+  });
+
+  /**
+   * One order, one live checkout. Two payable aamarPay pages for the same order
+   * means a customer can be charged twice for it, and there is no refund path in
+   * this service to undo that.
+   */
+  describe('one live session per order', () => {
+    const livePayment = {
+      id: 9,
+      tranId: 'LIVE1',
+      gatewayPageUrl: 'https://gw/pay/live',
+      status: 'PENDING',
+    };
+
+    it('hands back the existing session rather than opening a second', async () => {
+      prisma.paymentTransaction.findFirst.mockResolvedValue(livePayment);
+
+      const result = await service.createPaymentSession(params);
+
+      expect(result).toMatchObject({
+        tran_id: 'LIVE1',
+        gateway_page_url: 'https://gw/pay/live',
+      });
+      expect(prisma.paymentTransaction.create).not.toHaveBeenCalled();
+      // The whole point: no second page is minted at the gateway either.
+      expect(aamarpay.createSession).not.toHaveBeenCalled();
+    });
+
+    it('only reuses a session the gateway could still take money on', async () => {
+      prisma.paymentTransaction.findFirst.mockResolvedValue(null);
+
+      await service.createPaymentSession(params);
+
+      const where = prisma.paymentTransaction.findFirst.mock.calls[0][0].where;
+      expect(where).toMatchObject({ printOrderId: 42, status: 'PENDING' });
+      // An INITIATED row has no payment_url to send anyone to, and a session
+      // older than the abandonment deadline is dead by our own definition.
+      expect(where.gatewayPageUrl).toEqual({ not: null });
+      expect(where.createdAt.gte).toBeInstanceOf(Date);
+      expect(prisma.paymentTransaction.create).toHaveBeenCalled();
+    });
+
+    it('serialises the find-or-create so two inits cannot both create', async () => {
+      prisma.paymentTransaction.findFirst.mockResolvedValue(null);
+
+      await service.createPaymentSession(params);
+
+      expect(prisma.$transaction).toHaveBeenCalled();
+      expect(prisma.$queryRaw).toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * The sweep exists because `scheduleReconciliation` only ever runs when a
+   * callback arrived. Without it, a customer who closed the checkout tab is
+   * never asked about, and one whose payment succeeded but whose bookkeeping
+   * died half-way stays unfulfillable.
+   */
+  describe('sweepUnsettled', () => {
+    beforeEach(() => {
+      prisma.paymentTransaction.findMany.mockResolvedValue([]);
+    });
+
+    it('queues verification for stale unsettled transactions', async () => {
+      prisma.paymentTransaction.findMany
+        .mockResolvedValueOnce([{ tranId: 'OLD1' }, { tranId: 'OLD2' }])
+        .mockResolvedValueOnce([]);
+
+      const result = await service.sweepUnsettled();
+
+      expect(result).toMatchObject({ queued: 2 });
+      expect(queue.add).toHaveBeenCalledTimes(2);
+
+      const where = prisma.paymentTransaction.findMany.mock.calls[0][0].where;
+      expect(where.status).toEqual({ in: ['INITIATED', 'PENDING'] });
+      expect(where.createdAt.lt).toBeInstanceOf(Date);
+    });
+
+    it('repairs a SUCCESS payment whose order never became fulfillable', async () => {
+      prisma.paymentTransaction.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ tranId: 'PAID1', printOrderId: 42 }]);
+
+      const result = await service.sweepUnsettled();
+
+      expect(result).toMatchObject({ repaired: 1 });
+      // promoteOrder is idempotent and guarded on AWAITING_PAYMENT, so this is
+      // the same write the callback would have made.
+      expect(prisma.printOrder.updateMany).toHaveBeenCalledWith({
+        where: { id: 42, status: 'AWAITING_PAYMENT' },
+        data: { status: 'RECEIVED' },
+      });
+      expect(orderSerial.assignSerial).toHaveBeenCalledWith(42);
+    });
+
+    it('looks for orders left unpromoted or unnumbered', async () => {
+      await service.sweepUnsettled();
+
+      const where = prisma.paymentTransaction.findMany.mock.calls[1][0].where;
+      expect(where.status).toBe('SUCCESS');
+      expect(where.printOrder.OR).toEqual([
+        { status: 'AWAITING_PAYMENT' },
+        { serialNo: null },
+      ]);
+    });
+
+    it('does nothing, loudly or otherwise, when there is nothing to do', async () => {
+      await expect(service.sweepUnsettled()).resolves.toEqual({
+        queued: 0,
+        repaired: 0,
+      });
+      expect(queue.add).not.toHaveBeenCalled();
+      expect(prisma.printOrder.updateMany).not.toHaveBeenCalled();
     });
   });
 

@@ -1,12 +1,18 @@
 %% PrintoBD — 7c. State Machine: PrintOrder.status
-%% Source: docs/architecture.md — paste into https://mermaid.live
-%% Note: PrintOrder transitions are NOT enforced server-side — updateStatuses
-%% writes whatever status the DTO carries after verifying printer ownership.
+%% Source: docs/modules/print-order-lifecycle.md — paste into https://mermaid.live
+%% Transitions ARE enforced server-side now: PrintOrderService.updateStatuses
+%% refuses backwards moves (STATUS_RANK) and refuses AWAITING_PAYMENT orders,
+%% and the update DTO's enum has no AWAITING_PAYMENT member.
 stateDiagram-v2
     direction LR
     state "PrintOrder.status" as PO {
-        [*] --> RECEIVED : created (and re-set on payment SUCCESS)
+        [*] --> AWAITING_PAYMENT : PrintOrderService.create
+        AWAITING_PAYMENT --> RECEIVED : PaymentsService only —<br/>verified SUCCESS, + serialNo minted
         RECEIVED --> PRINTED : operator bulk update
         PRINTED --> SENT : operator bulk update
         SENT --> [*]
+
+        RECEIVED --> RECEIVED : equal rank — retried batch is idempotent
+        PRINTED --> PRINTED : ''
+        SENT --> SENT : ''
     }

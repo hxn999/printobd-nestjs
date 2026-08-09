@@ -50,8 +50,12 @@ describe('PaymentsController', () => {
    * verify-then-decide path and that the route name never reaches the data.
    */
   describe('callback routes are evidence-free', () => {
+    // `mer_txnid`, not `tran_id`. That is what aamarPay actually posts — see
+    // PaymentsController.extractTranId. This fixture used to say `tran_id`,
+    // which is why a suite that passed green sat on top of a callback path that
+    // could not settle a single payment in production.
     const body = {
-      tran_id: 'TRAN1',
+      mer_txnid: 'TRAN1',
       pay_status: 'Failed',
       pg_txnid: 'ATTACKER-PG',
       risk_level: '5',
@@ -112,9 +116,9 @@ describe('PaymentsController', () => {
       );
     });
 
-    it('escapes a tran_id taken from the body', async () => {
+    it('escapes a transaction id taken from the body', async () => {
       await controller.paymentSuccess(
-        { ...body, tran_id: 'a&b=c' },
+        { ...body, mer_txnid: 'a&b=c' },
         res as any,
       );
 
@@ -122,7 +126,7 @@ describe('PaymentsController', () => {
       expect(url).toContain('tran_id=a%26b%3Dc');
     });
 
-    it('does not call the service at all without a tran_id', async () => {
+    it('does not call the service at all without a transaction id', async () => {
       await controller.failedPayment({ pay_status: 'Failed' }, res as any);
 
       expect(payments.validateAndFinalize).not.toHaveBeenCalled();
@@ -131,14 +135,111 @@ describe('PaymentsController', () => {
 
     it('flattens the single-element arrays aamarPay posts', async () => {
       await controller.paymentSuccess(
-        { tran_id: ['TRAN1'], pay_status: ['Failed'] },
+        { mer_txnid: ['TRAN1'], pay_status: ['Failed'] },
         res as any,
       );
 
       expect(payments.validateAndFinalize).toHaveBeenCalledWith('TRAN1', {
-        tran_id: 'TRAN1',
+        mer_txnid: 'TRAN1',
         pay_status: 'Failed',
       });
+    });
+  });
+
+  /**
+   * The regression that made every payment stick in PENDING.
+   *
+   * aamarPay names our transaction `mer_txnid` in every callback and in the
+   * Search Transaction response; `tran_id` is the field name on the *initiate*
+   * request only. Reading `payload.tran_id` therefore found nothing on a real
+   * callback, and all four routes returned "missing tran_id" before any
+   * verification ran — so no payment could ever leave PENDING and no order
+   * could ever leave AWAITING_PAYMENT, whether the customer paid, failed or
+   * cancelled.
+   */
+  describe('reading the transaction id aamarPay actually sends', () => {
+    it.each([
+      ['success', (b: any, c: any) => c.paymentSuccess(b, res as any)],
+      ['fail', (b: any, c: any) => c.failedPayment(b, res as any)],
+      ['cancel', (b: any, c: any) => c.canceledPayment(b, res as any)],
+    ])('/%s settles a real aamarPay callback body', async (_route, call) => {
+      // Exactly the shape aamarPay posts: mer_txnid, no tran_id anywhere.
+      await call(
+        {
+          mer_txnid: 'TRAN1',
+          pg_txnid: 'AAM123',
+          pay_status: 'Successful',
+          status_code: '2',
+          amount: '101.00',
+        },
+        controller,
+      );
+
+      expect(payments.validateAndFinalize).toHaveBeenCalledWith(
+        'TRAN1',
+        expect.objectContaining({ mer_txnid: 'TRAN1' }),
+      );
+    });
+
+    it('settles a real aamarPay IPN body', async () => {
+      await controller.aamarPayIPN({
+        mer_txnid: 'TRAN1',
+        pay_status: 'Successful',
+      });
+
+      expect(payments.validateAndFinalize).toHaveBeenCalledWith(
+        'TRAN1',
+        expect.objectContaining({ mer_txnid: 'TRAN1' }),
+      );
+    });
+
+    it('still accepts tran_id, the name the SSLCommerz port used', async () => {
+      await controller.paymentSuccess({ tran_id: 'TRAN1' }, res as any);
+
+      expect(payments.validateAndFinalize).toHaveBeenCalledWith(
+        'TRAN1',
+        expect.objectContaining({ tran_id: 'TRAN1' }),
+      );
+    });
+
+    it('prefers mer_txnid when a body carries both', async () => {
+      await controller.paymentSuccess(
+        { mer_txnid: 'REAL', tran_id: 'OTHER' },
+        res as any,
+      );
+
+      expect(payments.validateAndFinalize.mock.calls[0][0]).toBe('REAL');
+    });
+
+    it('coerces a numeric id, which a form field can produce', async () => {
+      await controller.aamarPayIPN({ mer_txnid: 12345 });
+
+      expect(payments.validateAndFinalize.mock.calls[0][0]).toBe('12345');
+    });
+
+    it.each([
+      ['an empty string', ''],
+      ['whitespace only', '   '],
+      ['null', null],
+      ['an object', { nested: 'no' }],
+    ])('treats %s as no transaction id at all', async (_label, value) => {
+      await controller.paymentSuccess({ mer_txnid: value }, res as any);
+
+      expect(payments.validateAndFinalize).not.toHaveBeenCalled();
+    });
+
+    it('trims a padded id rather than missing the row', async () => {
+      await controller.paymentSuccess({ mer_txnid: ' TRAN1 ' }, res as any);
+
+      expect(payments.validateAndFinalize.mock.calls[0][0]).toBe('TRAN1');
+    });
+
+    it('survives an empty body without throwing', async () => {
+      await expect(
+        controller.paymentSuccess(undefined as any, res as any),
+      ).resolves.not.toThrow();
+
+      expect(res.redirect.mock.calls[0][0]).toContain('reason=missing_tran_id');
     });
   });
 
@@ -154,7 +255,7 @@ describe('PaymentsController', () => {
         message: 'SUCCESS',
       });
 
-      const body = { tran_id: 'TRAN1', pay_status: 'Successful' };
+      const body = { mer_txnid: 'TRAN1', pay_status: 'Successful' };
 
       await expect(controller.aamarPayIPN(body)).resolves.toEqual({
         detail: 'SUCCESS',
@@ -162,7 +263,7 @@ describe('PaymentsController', () => {
       expect(payments.validateAndFinalize).toHaveBeenCalledWith('TRAN1', body);
     });
 
-    it('does not call the service at all without a tran_id', async () => {
+    it('does not call the service at all without a transaction id', async () => {
       await expect(
         controller.aamarPayIPN({ pay_status: 'Successful' }),
       ).resolves.toEqual({ detail: 'Missing tran_id' });
@@ -177,15 +278,15 @@ describe('PaymentsController', () => {
       });
 
       await expect(
-        controller.aamarPayIPN({ tran_id: 'TRAN1' }),
+        controller.aamarPayIPN({ mer_txnid: 'TRAN1' }),
       ).resolves.toEqual({ detail: 'Payment verification unavailable' });
     });
 
     it('flattens the single-element arrays aamarPay posts', async () => {
-      await controller.aamarPayIPN({ tran_id: ['TRAN1'], amount: ['101'] });
+      await controller.aamarPayIPN({ mer_txnid: ['TRAN1'], amount: ['101'] });
 
       expect(payments.validateAndFinalize).toHaveBeenCalledWith('TRAN1', {
-        tran_id: 'TRAN1',
+        mer_txnid: 'TRAN1',
         amount: '101',
       });
     });
