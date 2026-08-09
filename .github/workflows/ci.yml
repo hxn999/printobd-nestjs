@@ -70,7 +70,7 @@ jobs:
       # load: true puts the result in the local daemon so the compose harness
       # runs the image that was just built, not the last one pulled.
       - name: Build API image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/Dockerfile
@@ -81,7 +81,7 @@ jobs:
           cache-to: type=gha,scope=api,mode=max
 
       - name: Build worker image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/Dockerfile.worker
