@@ -535,6 +535,19 @@ describe('PrintOrderService (payment gating)', () => {
       expect(prisma.printOrder.findMany).not.toHaveBeenCalled();
     });
 
+    /**
+     * The counterpart to GuestClaimService: a signed-in caller's presented
+     * anonId is ignored, so a stolen guest cookie widens nothing. Claiming at
+     * login is what makes prior guest orders visible — not this filter.
+     */
+    it('ignores a presented anonId once the caller is authenticated', async () => {
+      await service.findMine({ userId: 7, anonId: 'someone-elses-anon-id' });
+
+      expect(prisma.printOrder.findMany.mock.calls[0][0].where).toEqual({
+        userId: 7,
+      });
+    });
+
     it('clamps the page size so a listing cannot dump the table', async () => {
       await service.findMine(user, 1, 100000);
 

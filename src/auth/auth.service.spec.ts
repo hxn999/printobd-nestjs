@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { UserService } from '../user/user.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
+import { GuestClaimService } from '../common/guest-claim.service';
 import {
   BadRequestException,
   HttpException,
@@ -87,6 +88,10 @@ describe('AuthService', () => {
 
   const mailService = { sendPasswordResetEmail: jest.fn() };
 
+  const guestClaimService = {
+    claimForUser: jest.fn().mockResolvedValue({ orders: 0, fileProcesses: 0 }),
+  };
+
   // NODE_ENV !== 'production' keeps getCookieOptions() off the .miskbd.com domain.
   const configService = { get: jest.fn().mockReturnValue('test') };
 
@@ -119,6 +124,7 @@ describe('AuthService', () => {
         { provide: RefreshTokenService, useValue: refreshTokenService },
         { provide: ConfigService, useValue: config },
         { provide: PrismaService, useValue: prisma },
+        { provide: GuestClaimService, useValue: guestClaimService },
         { provide: MailService, useValue: mailService },
       ],
     }).compile();
@@ -137,6 +143,7 @@ describe('AuthService', () => {
         { provide: RefreshTokenService, useValue: refreshTokenService },
         { provide: ConfigService, useValue: configService },
         { provide: PrismaService, useValue: prisma },
+        { provide: GuestClaimService, useValue: guestClaimService },
         { provide: MailService, useValue: mailService },
       ],
     }).compile();

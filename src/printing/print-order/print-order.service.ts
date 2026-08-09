@@ -52,6 +52,12 @@ export class PrintOrderService {
    * PrintService.ownerFilter — an authenticated caller matches on `userId`, a
    * guest matches only *unclaimed* orders carrying their `anonId`, and no
    * identity at all is a refusal rather than an unfiltered query.
+   *
+   * A presented `anonId` is deliberately ignored once `userId` is present. It
+   * is not needed: `ownershipToStamp` gives an authenticated caller's rows a
+   * `userId`, so a signed-in user never owns a guest row, and anything from
+   * before they signed in was rewritten by GuestClaimService at login. Honouring
+   * it here would only widen what a stolen guest cookie reaches.
    */
   private ownerFilter(owner: OwnerContext): Prisma.PrintOrderWhereInput {
     if (owner.userId) {

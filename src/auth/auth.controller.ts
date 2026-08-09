@@ -32,9 +32,19 @@ export class AuthController {
 
   @Post('login')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  async login(@Res() res: Response, @Body() credentials: SigninDto) {
-   
-    return this.authService.login(credentials.email, credentials.password, res);
+  async login(
+    @Res() res: Response,
+    @Body() credentials: SigninDto,
+    @Req() req: Request,
+  ) {
+    // `req` carries the guest cookie, which is what lets a successful sign-in
+    // claim the orders placed before it — see GuestClaimService.
+    return this.authService.login(
+      credentials.email,
+      credentials.password,
+      res,
+      req,
+    );
   }
 
   @Delete('logout')
@@ -85,7 +95,11 @@ export class AuthController {
 
   @Post('google')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  async googleLogin(@Res() res: Response, @Body() dto: GoogleLoginDto) {
-    return this.authService.googleLogin(dto.idToken, res);
+  async googleLogin(
+    @Res() res: Response,
+    @Body() dto: GoogleLoginDto,
+    @Req() req: Request,
+  ) {
+    return this.authService.googleLogin(dto.idToken, res, req);
   }
 }

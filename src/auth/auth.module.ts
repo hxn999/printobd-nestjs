@@ -15,6 +15,7 @@ import { PublicAuthGuard } from './public-auth.guard';
 // import { MailModule } from '../mail/mail.module';
 
 import { RequirePermissionGuard } from './require-permission.guard';
+import { GuestClaimService } from '../common/guest-claim.service';
 
 @Module({
   imports: [
@@ -54,6 +55,7 @@ import { RequirePermissionGuard } from './require-permission.guard';
   providers: [
     AuthService,
     RefreshTokenService,
+    GuestClaimService,
     // AuthGuard/PublicAuthGuard depend on PermissionsCacheService
     // (src/rbac/permissions-cache.service.ts) — no import needed here since
     // PermissionsCacheModule is @Global() and registered once in

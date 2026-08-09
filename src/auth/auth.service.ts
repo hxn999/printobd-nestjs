@@ -14,6 +14,8 @@ import { RefreshTokenService } from './refreshToken.service';
 import { Request, Response } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
+import { GuestClaimService } from '../common/guest-claim.service';
+import { GUEST_SESSION_COOKIE } from '../common/guest-session';
 // SMTP disconnected — re-add to restore password reset emails.
 // import { MailService } from '../mail/mail.service';
 import { PasswordChangeDto } from './dto/passwordChangeDto';
@@ -66,6 +68,7 @@ export class AuthService {
     private refreshTokenService: RefreshTokenService,
     private configService: ConfigService,
     private prisma: PrismaService,
+    private guestClaimService: GuestClaimService,
     // SMTP disconnected — re-add to restore password reset emails.
     // private mailService: MailService,
   ) {
@@ -101,7 +104,20 @@ export class AuthService {
     user: { id: number; fullName: string; email: string },
     res: Response,
     extra?: Record<string, unknown>,
+    req?: Request,
   ): Promise<any> {
+    // Before the session exists, while the guest cookie is still the identity
+    // this request arrived with. Both sign-in paths funnel through here, so
+    // claiming once covers email/password and Google alike.
+    //
+    // `req` is optional only so existing callers and tests that never had one
+    // keep compiling; when it is absent nothing is claimed, which is the old
+    // behaviour rather than a failure.
+    await this.guestClaimService.claimForUser(
+      user.id,
+      req?.cookies?.[GUEST_SESSION_COOKIE],
+    );
+
     const roles = await this.userService.getUserRoles(user.id);
 
     const payload: UserPayload = {
@@ -159,7 +175,12 @@ export class AuthService {
     }
   }
 
-  async login(email: string, password: string, res: Response): Promise<any> {
+  async login(
+    email: string,
+    password: string,
+    res: Response,
+    req?: Request,
+  ): Promise<any> {
     try {
       this.logger.log(`Login attempt for email: ${redactEmail(email)}`);
       const foundUser = await this.userService.findByEmail(email);
@@ -207,7 +228,7 @@ export class AuthService {
       await this.userService.resetFailedLogins(foundUser.id);
 
       this.logger.log(`Login successful for user ID: ${foundUser.id}`);
-      return await this.issueSession(foundUser, res);
+      return await this.issueSession(foundUser, res, undefined, req);
     } catch (error: any) {
       // A known auth failure (invalid credentials) carries its own status
       // and a message already safe to return — rethrow it as-is. Anything
@@ -459,7 +480,11 @@ export class AuthService {
     return { message: 'Password has been successfully reset' };
   }
 
-  async googleLogin(idToken: string, res: Response): Promise<any> {
+  async googleLogin(
+    idToken: string,
+    res: Response,
+    req?: Request,
+  ): Promise<any> {
     if (!this.googleClient) {
       throw new ServiceUnavailableException(
         'Google sign-in is not configured',
@@ -507,6 +532,6 @@ export class AuthService {
     }
 
     this.logger.log(`Google login successful for user ID: ${user.id}`);
-    return await this.issueSession(user, res, { isNewUser });
+    return await this.issueSession(user, res, { isNewUser }, req);
   }
 }

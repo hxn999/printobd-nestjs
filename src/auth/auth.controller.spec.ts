@@ -39,14 +39,17 @@ describe('AuthController', () => {
     );
   });
 
-  it('login delegates to authService.login with the response and credentials', async () => {
+  // `req` is forwarded because it carries the guest cookie: without it a
+  // successful sign-in cannot claim the orders placed before it.
+  it('login delegates to authService.login with the response, credentials and request', async () => {
     const res = {} as any;
+    const req = { cookies: { anonId: 'guest-a' } } as any;
     authService.login.mockResolvedValue('login-result');
     const credentials = { email: 'a@b.com', password: 'pw' } as any;
 
-    const result = await controller.login(res, credentials);
+    const result = await controller.login(res, credentials, req);
 
-    expect(authService.login).toHaveBeenCalledWith('a@b.com', 'pw', res);
+    expect(authService.login).toHaveBeenCalledWith('a@b.com', 'pw', res, req);
     expect(result).toBe('login-result');
   });
 
@@ -106,15 +109,22 @@ describe('AuthController', () => {
     expect(result).toEqual({ message: 'ok' });
   });
 
-  it('googleLogin delegates to authService.googleLogin with the response and idToken', async () => {
+  it('googleLogin delegates to authService.googleLogin with the response, idToken and request', async () => {
     const res = {} as any;
+    const req = { cookies: { anonId: 'guest-a' } } as any;
     authService.googleLogin.mockResolvedValue('google-result');
 
-    const result = await controller.googleLogin(res, {
-      idToken: 'id-token',
-    } as any);
+    const result = await controller.googleLogin(
+      res,
+      { idToken: 'id-token' } as any,
+      req,
+    );
 
-    expect(authService.googleLogin).toHaveBeenCalledWith('id-token', res);
+    expect(authService.googleLogin).toHaveBeenCalledWith(
+      'id-token',
+      res,
+      req,
+    );
     expect(result).toBe('google-result');
   });
 });
