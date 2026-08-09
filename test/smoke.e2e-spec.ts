@@ -265,6 +265,44 @@ describe(`API smoke (${BASE_URL})`, () => {
     });
   });
 
+  // ── #7 guest session ──────────────────────────────────────────────────────
+
+  describe('guest session (#7)', () => {
+    const setsAnonId = (headers: Headers) =>
+      headers
+        .getSetCookie()
+        .some((cookie) => cookie.split('=')[0].trim() === 'anonId');
+
+    it('does not issue an anonId on a gateway callback', async () => {
+      // GuestSessionMiddleware used to be mounted on the whole `payments`
+      // group. aamarPay returns the customer by POSTing here cross-site, so the
+      // SameSite=Lax cookie is not sent, so the middleware minted a fresh id —
+      // and Express put it on the 302 the browser was about to follow. Paying
+      // rotated the payer's identity: their order kept the old anonId and
+      // vanished from `my-prints`, permanently. Only unit tests of the mount
+      // list and this header can see it; nothing about the response body
+      // changes.
+      const res = await request(`${API}/payments/success`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: 'tran_id=smoke-test-no-such-transaction',
+      });
+
+      expect(setsAnonId(res.headers)).toBe(false);
+    });
+
+    it('still issues one on a route a guest can own', async () => {
+      // The other half: asserting only the negative above would also pass if
+      // the middleware were dropped entirely, which breaks guest checkout.
+      // A GET so CSRF (an app.use, ahead of Nest's route middleware) lets it
+      // through to be routed at all.
+      const res = await get(`${API}/print-order/my-prints`);
+
+      expect(res.status).toBe(200);
+      expect(setsAnonId(res.headers)).toBe(true);
+    });
+  });
+
   // ── #16 CORS ──────────────────────────────────────────────────────────────
 
   describe('CORS (#16)', () => {

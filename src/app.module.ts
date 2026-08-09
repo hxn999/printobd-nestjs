@@ -26,6 +26,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { redisConnection } from './lib/redis.config';
 import { validateEnv } from './config/env.validation';
 import { GuestSessionMiddleware } from './common/guest-session.middleware';
+import { GUEST_SESSION_ROUTES } from './common/guest-session';
 
 @Module({
   imports: [
@@ -61,10 +62,10 @@ import { GuestSessionMiddleware } from './common/guest-session.middleware';
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    // Only the routes that can legitimately be owned by a guest get a guest
-    // session; everything else stays cookie-free. See guest-session.ts (#7).
-    consumer
-      .apply(GuestSessionMiddleware)
-      .forRoutes('file-process', 'print', 'print-order', 'payments');
+    // The list lives in guest-session.ts, next to the cookie it issues: which
+    // routes may mint an identity is part of the identity design, not of module
+    // wiring, and getting it wrong there rotates a paying guest's session out
+    // from under them. See GUEST_SESSION_ROUTES (#7).
+    consumer.apply(GuestSessionMiddleware).forRoutes(...GUEST_SESSION_ROUTES);
   }
 }
