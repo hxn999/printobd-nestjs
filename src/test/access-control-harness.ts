@@ -25,6 +25,7 @@ import {
 import { Test } from '@nestjs/testing';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import cookieParser from 'cookie-parser';
+import { createHash } from 'crypto';
 
 import { AllExceptionsFilter } from '../common/all-exceptions.filter';
 import { PrismaService } from '../prisma/prisma.service';
@@ -46,6 +47,7 @@ import { RoleController } from '../rbac/role/role.controller';
 import { UserController } from '../user/user.controller';
 import { DeviceController } from '../devices/device.controller';
 import { ReleaseController } from '../devices/release.controller';
+import { InstallerController } from '../installer/installer.controller';
 
 import { FileProcessService } from '../printing/file-process/file-process.service';
 import { PrintService } from '../printing/print/print.service';
@@ -56,8 +58,14 @@ import { PaymentsService } from '../payments/payments.service';
 import { PermissionsCacheService } from '../rbac/permissions-cache.service';
 import { DeviceIdentityService } from '../devices/device-identity.service';
 import { ReleaseRegistryTokenGuard } from '../devices/release-registry-token.guard';
+import { InstallerScriptService } from '../installer/installer-script.service';
+import { InstallerFailureThrottleService } from '../installer/installer-failure-throttle.service';
+import { INSTALLER_ROUTE_PATH } from '../installer/installer.constants';
 
 export const TEST_JWT_SECRET = 'access-control-spec-secret-at-least-32-chars';
+
+/** Stands in for the installer.sh CI publishes; the bytes are not the subject here. */
+export const INSTALLER_FIXTURE = '#!/usr/bin/env bash\necho INSTALLED\n';
 
 /**
  * `autoMock`, minus the built-in structural tokens.
@@ -96,6 +104,7 @@ export const ALL_CONTROLLERS = [
   UserController,
   DeviceController,
   ReleaseController,
+  InstallerController,
 ];
 
 export type Harness = {
@@ -152,6 +161,23 @@ export async function createAccessControlHarness(): Promise<Harness> {
       // registration. A mocked guard would return a truthy stub and wave
       // through the one route in the app that distributes executable code.
       ReleaseRegistryTokenGuard,
+      // Real, for the same reason as ReleaseRegistryTokenGuard: the failed-key
+      // budget is part of how the unauthenticated installer route defends
+      // itself, and an auto-mocked `isBlocked` returning `undefined` would make
+      // the throttle assertions vacuous.
+      InstallerFailureThrottleService,
+      // Stubbed: the bytes are R2's business, and this suite is about who may
+      // reach the route. Returning a real Buffer keeps a successful download
+      // distinguishable from a 500.
+      {
+        provide: InstallerScriptService,
+        useValue: {
+          get: async () => ({
+            body: Buffer.from(INSTALLER_FIXTURE),
+            sha256: createHash('sha256').update(INSTALLER_FIXTURE).digest('hex'),
+          }),
+        },
+      },
       // `login`/`logout`/`refresh` take `@Res()` without `passthrough`, so the
       // handler itself is responsible for ending the response — an auto-mock
       // returning `undefined` would hang the request rather than fail it.
@@ -188,7 +214,7 @@ export async function createAccessControlHarness(): Promise<Harness> {
 
   const app = moduleRef.createNestApplication();
   app.useGlobalFilters(new AllExceptionsFilter());
-  app.setGlobalPrefix('api', { exclude: ['health'] });
+  app.setGlobalPrefix('api', { exclude: ['health', INSTALLER_ROUTE_PATH] });
   app.use(cookieParser());
   app.useGlobalPipes(
     new ValidationPipe({

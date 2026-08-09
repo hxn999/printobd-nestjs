@@ -36,6 +36,11 @@ export const REQUIRED = [
   // to register, which is the worst possible moment. The guard refuses an empty
   // token, so a missing key cannot degrade into an open endpoint.
   'RELEASE_REGISTRY_TOKEN',
+  // Shared key gating GET /installer.sh (installer/installer.controller.ts).
+  // Required, not optional, and for a stronger reason than the token above:
+  // an unset value must never be able to degrade into an installer served to
+  // anyone who finds the URL. Refusing to boot is the only state that cannot.
+  'PRINTO_INSTALL_KEY',
 ] as const;
 
 /** Keys that are optional but must parse as a number when present. */
@@ -202,6 +207,16 @@ export function validateEnv(config: Record<string, unknown>) {
   if (releaseToken && releaseToken.length < MIN_SIGNING_SECRET_LENGTH) {
     errors.push(
       `RELEASE_REGISTRY_TOKEN must be at least ${MIN_SIGNING_SECRET_LENGTH} characters, got ${releaseToken.length}`,
+    );
+  }
+
+  // Same floor, and the same reasoning applied to a key that is typed by hand
+  // into a terminal: it is presented by an unauthenticated caller over the
+  // internet, so its only protection is being too long to guess.
+  const installKey = String(config.PRINTO_INSTALL_KEY ?? '').trim();
+  if (installKey && installKey.length < MIN_SIGNING_SECRET_LENGTH) {
+    errors.push(
+      `PRINTO_INSTALL_KEY must be at least ${MIN_SIGNING_SECRET_LENGTH} characters, got ${installKey.length}`,
     );
   }
 

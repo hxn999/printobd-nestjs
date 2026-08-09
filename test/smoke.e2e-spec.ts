@@ -371,6 +371,44 @@ describe(`API smoke (${BASE_URL})`, () => {
     });
   });
 
+  // ── installer download ────────────────────────────────────────────────────
+
+  /**
+   * `GET /installer.sh` is the one route whose *error* bodies are executed:
+   * the published one-liner pipes it into `sudo bash` and people drop curl's
+   * `-f`. A JSON refusal here is a remote-code-execution-shaped bug, and it is
+   * assembled in main.ts (the prefix exclusion, the CSRF exemption, the
+   * controller-scoped filter beating the global JSON one) — none of which a
+   * unit test can see.
+   *
+   * Only the refusals are asserted: the success path reads the script out of R2,
+   * and .env.test points R2 at an unreachable host on purpose. Two requests.
+   */
+  describe('installer download', () => {
+    it('refuses a missing key with shell, unprefixed, and not JSON', async () => {
+      const res = await get('/installer.sh');
+
+      expect(res.status).toBe(401);
+      expect(res.headers.get('content-type')).toContain('text/plain');
+      expect(res.text).toBe(
+        "echo 'printo: install key required' >&2\nexit 1\n",
+      );
+      // The failure mode this exists to catch: bash running a JSON blob.
+      expect(res.text).not.toContain('{');
+    });
+
+    it('answers a non-GET with 405 and Allow, still in shell', async () => {
+      // Also proves the CSRF exemption: this middleware runs before routing and
+      // would otherwise answer 403 `invalid csrf token` as JSON.
+      const res = await request('/installer.sh', { method: 'POST' });
+
+      expect(res.status).toBe(405);
+      expect(res.headers.get('allow')).toBe('GET, HEAD');
+      expect(res.text).not.toContain('invalid csrf token');
+      expect(res.text).toBe("echo 'printo: method not allowed' >&2\nexit 1\n");
+    });
+  });
+
   // ── #13 throttler — LAST: it deliberately exhausts a limit ────────────────
 
   describe('rate limiting (#13)', () => {

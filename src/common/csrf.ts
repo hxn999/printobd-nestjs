@@ -1,6 +1,7 @@
 import { doubleCsrf } from 'csrf-csrf';
 import type { CookieOptions, Request } from 'express';
 import { withApiPrefix } from './api-prefix';
+import { INSTALLER_REQUEST_PATH } from '../installer/installer.constants';
 
 /**
  * CSRF protection (docs/hardening-plan.md #15).
@@ -48,8 +49,20 @@ function csrfCookieOptions(): CookieOptions {
  * step; the smoke test asserts it against a running container, because a unit
  * test that builds its own paths would agree with whatever this file believes.
  */
-export const CSRF_EXEMPT_PATHS = new Set(
-  [
+export const CSRF_EXEMPT_PATHS = new Set([
+  // The gated installer download, and the one entry here that is NOT prefixed:
+  // the route is excluded from the global prefix in main.ts because the
+  // published one-liner has no `/api` in it.
+  //
+  // The exemption is not about convenience. This middleware runs before routing
+  // and answers a rejected request with JSON; the installer route's entire
+  // contract is that every response it can produce is valid bash, because the
+  // documented one-liner pipes into `sudo bash` and people drop curl's `-f`.
+  // Without this line, `POST /installer.sh` returns a JSON body that bash then
+  // tries to execute as root. See installer/installer-script.filter.ts.
+  INSTALLER_REQUEST_PATH,
+
+  ...[
     '/payments/success',
     '/payments/fail',
     '/payments/cancel',
@@ -73,7 +86,7 @@ export const CSRF_EXEMPT_PATHS = new Set(
     '/devices/releases',
     '/devices/releases/',
   ].map(withApiPrefix),
-);
+]);
 
 function isCsrfExempt(req: Request): boolean {
   // Exact match, not a prefix: `/payments/fail`.startsWith would also swallow

@@ -38,6 +38,7 @@ import {
   ALL_CONTROLLERS,
   createAccessControlHarness,
   Harness,
+  INSTALLER_FIXTURE,
 } from './test/access-control-harness';
 
 // `csrf-csrf` reads this lazily on the first /csrf-token call.
@@ -46,6 +47,9 @@ process.env.CSRF_SECRET ??= 'access-control-spec-csrf-secret-32-chars-x';
 // everything and the "a valid token is accepted" case could not be written.
 process.env.RELEASE_REGISTRY_TOKEN ??= 'access-control-spec-registry-token-32c';
 const REGISTRY_TOKEN = process.env.RELEASE_REGISTRY_TOKEN;
+// InstallerController reads this per request, same as the guard above.
+process.env.PRINTO_INSTALL_KEY ??= 'access-control-spec-install-key-32-chars';
+const INSTALL_KEY = process.env.PRINTO_INSTALL_KEY;
 
 /**
  * How a route is meant to be reachable.
@@ -59,6 +63,12 @@ const REGISTRY_TOKEN = process.env.RELEASE_REGISTRY_TOKEN;
  *                  uses it, and it is the route that distributes executable
  *                  code to the fleet, so it is called out rather than folded
  *                  into `public`.
+ * - `install-key` — a shared key in a header, and no session either. Also
+ *                  exactly one route: the installer download a machine with no
+ *                  credentials at all starts from. Called out rather than
+ *                  folded into `public` because it is not public, and rather
+ *                  than into `registry` because the key gates a download, not a
+ *                  write, and must never grow into fleet admission.
  * - `<CODE>`     — signed-in user holding that permission.
  */
 type Access =
@@ -66,10 +76,12 @@ type Access =
   | 'auth'
   | 'session'
   | 'registry'
+  | 'install-key'
   | { permission: string };
 
 type RouteSpec = {
-  method: 'get' | 'post' | 'patch' | 'delete';
+  /** `all` is the installer route: it answers 405 itself rather than 404-ing. */
+  method: 'get' | 'post' | 'patch' | 'delete' | 'all';
   /** Registered path, with the `api` prefix and concrete params filled in. */
   path: string;
   /** Path template as declared on the controller, for the completeness check. */
@@ -158,6 +170,11 @@ const ROUTES: RouteSpec[] = [
   // every shop are different decisions made by different people.
   R('ReleaseController',      'register',          'post',   '/',                 '/api/devices/releases',              'registry'),
 
+  // --- shared install key, no session --------------------------------------
+  // Unprefixed on purpose (main.ts `exclude`): the one-liner published to shop
+  // owners has no `/api` in it.
+  R('InstallerController',    'serve',             'all',    'installer.sh',      '/installer.sh',                      'install-key'),
+
   // --- permission-gated ----------------------------------------------------
   R('ReleaseController',      'promote',           'patch',  ':version',          '/api/devices/releases/v1.0.0',       { permission: 'RELEASE_WRITE' }),
 
@@ -204,6 +221,9 @@ const ROUTES: RouteSpec[] = [
 ];
 
 const DENIED = [401, 403];
+
+/** Every table method except `all`, which supertest has no verb for. */
+type SupertestMethod = Exclude<RouteSpec['method'], 'all'>;
 
 function guardsOf(controller: any, handler: string): any[] {
   return [
@@ -424,7 +444,7 @@ describe('Tier 1 — access control', () => {
     ) as (RouteSpec & { access: { permission: string } })[];
 
     const send = (route: RouteSpec, cookie?: string) => {
-      const req = http()[route.method](route.path);
+      const req = http()[route.method as SupertestMethod](route.path);
       if (cookie) req.set('Cookie', cookie);
       return req.send(route.body ?? {});
     };
@@ -499,7 +519,7 @@ describe('Tier 1 — access control', () => {
       authed.map((r) => [`${r.method.toUpperCase()} ${r.path}`, r] as const),
     )('%s — no cookie is 401', async (_name, route) => {
       const res = await http()
-        [route.method](route.path)
+        [route.method as SupertestMethod](route.path)
         .send(route.body ?? {});
       expect(res.status).toBe(401);
     });
@@ -584,6 +604,66 @@ describe('Tier 1 — access control', () => {
     });
   });
 
+  /**
+   * The installer download, classified `install-key` above. Its own block for
+   * the same reason as the registry's: it is reachable with no session at all,
+   * so what the key does and does not buy has to be pinned.
+   *
+   * The refusal *format* is InstallerController's own suite
+   * (src/installer/installer.controller.spec.ts). What matters here is that a
+   * session is neither sufficient nor relevant, and that the key does not open
+   * anything else.
+   */
+  describe('install key', () => {
+    const INSTALLER = '/installer.sh';
+
+    it('refuses a request with no key', async () => {
+      const res = await http().get(INSTALLER);
+      expect(res.status).toBe(401);
+    });
+
+    it('refuses a wrong key', async () => {
+      const res = await http().get(INSTALLER).set('X-Install-Key', 'wrong');
+      expect(res.status).toBe(401);
+    });
+
+    /**
+     * Being signed in — as anyone, holding anything — is not a substitute. The
+     * gate is the key, and a browser session must not be able to walk through
+     * it just by existing.
+     */
+    it('refuses a session cookie in place of the key', async () => {
+      const cookie = await harness.userCookie(1, ['RELEASE_WRITE']);
+      const res = await http().get(INSTALLER).set('Cookie', cookie);
+      expect(res.status).toBe(401);
+    });
+
+    it('accepts the configured key', async () => {
+      const res = await http().get(INSTALLER).set('X-Install-Key', INSTALL_KEY);
+      expect(res.status).toBe(200);
+      expect(res.text).toBe(INSTALLER_FIXTURE);
+    });
+
+    /**
+     * The key gates the download and nothing else. If this ever starts passing
+     * for a fleet route, someone has built admission on a shared secret that is
+     * printed in setup instructions.
+     */
+    it('opens nothing else', async () => {
+      const registry = await http()
+        .post('/api/devices/releases')
+        .set('X-Install-Key', INSTALL_KEY)
+        .send({});
+      expect(registry.status).toBe(401);
+
+      const checkIn = await http()
+        .post('/api/devices/checkin')
+        .set('X-Install-Key', INSTALL_KEY)
+        .send({});
+      expect(checkIn.status).toBe(401);
+    });
+  });
+
   describe('owner-scoped routes refuse a caller with no identity at all', () => {
     const session = ROUTES.filter((r) => r.access === 'session');
 
@@ -609,7 +689,7 @@ describe('Tier 1 — access control', () => {
       publics.map((r) => [`${r.method.toUpperCase()} ${r.path}`, r] as const),
     )('%s is not refused for lack of a session', async (_name, route) => {
       const res = await http()
-        [route.method](route.path)
+        [route.method as SupertestMethod](route.path)
         .send(route.body ?? {});
       expect(DENIED).not.toContain(res.status);
     });

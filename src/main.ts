@@ -9,6 +9,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { doubleCsrfProtection } from './common/csrf';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
 import { API_PREFIX } from './common/api-prefix';
+import { INSTALLER_ROUTE_PATH } from './installer/installer.constants';
 import {
   DEVICE_LOG_BODY_LIMIT,
   DEVICE_LOG_PATH,
@@ -33,7 +34,15 @@ async function bootstrap() {
   // container/LB health checks hit it by convention. The prefix is a shared
   // constant because csrf.ts has to match `req.path` against it — see
   // common/api-prefix.ts for what went wrong when it was a literal here.
-  app.setGlobalPrefix(API_PREFIX, { exclude: ['health'] });
+  //
+  // `installer.sh` is the second exclusion, for the same shape of reason: the
+  // one-liner published to shop owners is
+  // `curl -fsSL -H 'X-Install-Key: ...' https://api.printobd.com/installer.sh`,
+  // with no `/api` in it, and it is printed in READMEs and pasted into terminals
+  // we do not control. See installer/installer.controller.ts.
+  app.setGlobalPrefix(API_PREFIX, {
+    exclude: ['health', INSTALLER_ROUTE_PATH],
+  });
 
   // Body parsing, replacing what `bodyParser: false` above turned off.
   //

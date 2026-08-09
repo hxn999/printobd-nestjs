@@ -66,6 +66,7 @@ const validEnv = (): Record<string, unknown> => ({
   FRONTEND_URL: 'https://printobd.com',
   BACKEND_URL: 'https://api.printobd.com',
   RELEASE_REGISTRY_TOKEN: 'c'.repeat(48),
+  PRINTO_INSTALL_KEY: 'd'.repeat(48),
 });
 
 describe('validateEnv', () => {
@@ -326,6 +327,34 @@ describe('validateEnv', () => {
           ...validEnv(),
           RELEASE_REGISTRY_TOKEN: 'a'.repeat(32),
         }),
+      ).not.toThrow();
+    });
+  });
+
+  /**
+   * The installer download key. Required for a stronger reason than the token
+   * above: this one guards a route that is otherwise entirely unauthenticated,
+   * so an unset value would not fail loudly at some later moment — it would
+   * quietly serve the installer to anyone who found the URL. Refusing to boot
+   * is the only state where that cannot happen.
+   */
+  describe('PRINTO_INSTALL_KEY', () => {
+    it('rejects a missing key rather than letting the app boot', () => {
+      const env = validEnv();
+      delete env.PRINTO_INSTALL_KEY;
+
+      expect(() => validateEnv(env)).toThrow(/PRINTO_INSTALL_KEY is required/);
+    });
+
+    it('rejects a key shorter than 32 characters', () => {
+      expect(() =>
+        validateEnv({ ...validEnv(), PRINTO_INSTALL_KEY: 'a'.repeat(31) }),
+      ).toThrow(/PRINTO_INSTALL_KEY must be at least 32 characters, got 31/);
+    });
+
+    it('accepts exactly 32 characters (the boundary)', () => {
+      expect(() =>
+        validateEnv({ ...validEnv(), PRINTO_INSTALL_KEY: 'a'.repeat(32) }),
       ).not.toThrow();
     });
   });
