@@ -263,6 +263,7 @@ export type ReleaseWhereInput = {
   createdAt?: Prisma.DateTimeFilter<"Release"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Release"> | Date | string
   artifacts?: Prisma.ReleaseArtifactListRelationFilter
+  signatures?: Prisma.ReleaseSignatureListRelationFilter
 }
 
 export type ReleaseOrderByWithRelationInput = {
@@ -278,6 +279,7 @@ export type ReleaseOrderByWithRelationInput = {
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   artifacts?: Prisma.ReleaseArtifactOrderByRelationAggregateInput
+  signatures?: Prisma.ReleaseSignatureOrderByRelationAggregateInput
 }
 
 export type ReleaseWhereUniqueInput = Prisma.AtLeast<{
@@ -296,6 +298,7 @@ export type ReleaseWhereUniqueInput = Prisma.AtLeast<{
   createdAt?: Prisma.DateTimeFilter<"Release"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Release"> | Date | string
   artifacts?: Prisma.ReleaseArtifactListRelationFilter
+  signatures?: Prisma.ReleaseSignatureListRelationFilter
 }, "version">
 
 export type ReleaseOrderByWithAggregationInput = {
@@ -347,6 +350,7 @@ export type ReleaseCreateInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   artifacts?: Prisma.ReleaseArtifactCreateNestedManyWithoutReleaseInput
+  signatures?: Prisma.ReleaseSignatureCreateNestedManyWithoutReleaseInput
 }
 
 export type ReleaseUncheckedCreateInput = {
@@ -362,6 +366,7 @@ export type ReleaseUncheckedCreateInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   artifacts?: Prisma.ReleaseArtifactUncheckedCreateNestedManyWithoutReleaseInput
+  signatures?: Prisma.ReleaseSignatureUncheckedCreateNestedManyWithoutReleaseInput
 }
 
 export type ReleaseUpdateInput = {
@@ -377,6 +382,7 @@ export type ReleaseUpdateInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   artifacts?: Prisma.ReleaseArtifactUpdateManyWithoutReleaseNestedInput
+  signatures?: Prisma.ReleaseSignatureUpdateManyWithoutReleaseNestedInput
 }
 
 export type ReleaseUncheckedUpdateInput = {
@@ -392,6 +398,7 @@ export type ReleaseUncheckedUpdateInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   artifacts?: Prisma.ReleaseArtifactUncheckedUpdateManyWithoutReleaseNestedInput
+  signatures?: Prisma.ReleaseSignatureUncheckedUpdateManyWithoutReleaseNestedInput
 }
 
 export type ReleaseCreateManyInput = {
@@ -498,6 +505,20 @@ export type ReleaseUpdatedeviceAllowlistInput = {
   push?: string | string[]
 }
 
+export type ReleaseCreateNestedOneWithoutSignaturesInput = {
+  create?: Prisma.XOR<Prisma.ReleaseCreateWithoutSignaturesInput, Prisma.ReleaseUncheckedCreateWithoutSignaturesInput>
+  connectOrCreate?: Prisma.ReleaseCreateOrConnectWithoutSignaturesInput
+  connect?: Prisma.ReleaseWhereUniqueInput
+}
+
+export type ReleaseUpdateOneRequiredWithoutSignaturesNestedInput = {
+  create?: Prisma.XOR<Prisma.ReleaseCreateWithoutSignaturesInput, Prisma.ReleaseUncheckedCreateWithoutSignaturesInput>
+  connectOrCreate?: Prisma.ReleaseCreateOrConnectWithoutSignaturesInput
+  upsert?: Prisma.ReleaseUpsertWithoutSignaturesInput
+  connect?: Prisma.ReleaseWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.ReleaseUpdateToOneWithWhereWithoutSignaturesInput, Prisma.ReleaseUpdateWithoutSignaturesInput>, Prisma.ReleaseUncheckedUpdateWithoutSignaturesInput>
+}
+
 export type ReleaseCreateNestedOneWithoutArtifactsInput = {
   create?: Prisma.XOR<Prisma.ReleaseCreateWithoutArtifactsInput, Prisma.ReleaseUncheckedCreateWithoutArtifactsInput>
   connectOrCreate?: Prisma.ReleaseCreateOrConnectWithoutArtifactsInput
@@ -512,6 +533,82 @@ export type ReleaseUpdateOneRequiredWithoutArtifactsNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.ReleaseUpdateToOneWithWhereWithoutArtifactsInput, Prisma.ReleaseUpdateWithoutArtifactsInput>, Prisma.ReleaseUncheckedUpdateWithoutArtifactsInput>
 }
 
+export type ReleaseCreateWithoutSignaturesInput = {
+  version: string
+  gitSha: string
+  channel?: string
+  rolloutPercent?: number
+  deviceAllowlist?: Prisma.ReleaseCreatedeviceAllowlistInput | string[]
+  sigAlg?: string | null
+  sigKeyId?: string | null
+  sigValue?: string | null
+  releasedAt?: Date | string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  artifacts?: Prisma.ReleaseArtifactCreateNestedManyWithoutReleaseInput
+}
+
+export type ReleaseUncheckedCreateWithoutSignaturesInput = {
+  version: string
+  gitSha: string
+  channel?: string
+  rolloutPercent?: number
+  deviceAllowlist?: Prisma.ReleaseCreatedeviceAllowlistInput | string[]
+  sigAlg?: string | null
+  sigKeyId?: string | null
+  sigValue?: string | null
+  releasedAt?: Date | string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  artifacts?: Prisma.ReleaseArtifactUncheckedCreateNestedManyWithoutReleaseInput
+}
+
+export type ReleaseCreateOrConnectWithoutSignaturesInput = {
+  where: Prisma.ReleaseWhereUniqueInput
+  create: Prisma.XOR<Prisma.ReleaseCreateWithoutSignaturesInput, Prisma.ReleaseUncheckedCreateWithoutSignaturesInput>
+}
+
+export type ReleaseUpsertWithoutSignaturesInput = {
+  update: Prisma.XOR<Prisma.ReleaseUpdateWithoutSignaturesInput, Prisma.ReleaseUncheckedUpdateWithoutSignaturesInput>
+  create: Prisma.XOR<Prisma.ReleaseCreateWithoutSignaturesInput, Prisma.ReleaseUncheckedCreateWithoutSignaturesInput>
+  where?: Prisma.ReleaseWhereInput
+}
+
+export type ReleaseUpdateToOneWithWhereWithoutSignaturesInput = {
+  where?: Prisma.ReleaseWhereInput
+  data: Prisma.XOR<Prisma.ReleaseUpdateWithoutSignaturesInput, Prisma.ReleaseUncheckedUpdateWithoutSignaturesInput>
+}
+
+export type ReleaseUpdateWithoutSignaturesInput = {
+  version?: Prisma.StringFieldUpdateOperationsInput | string
+  gitSha?: Prisma.StringFieldUpdateOperationsInput | string
+  channel?: Prisma.StringFieldUpdateOperationsInput | string
+  rolloutPercent?: Prisma.IntFieldUpdateOperationsInput | number
+  deviceAllowlist?: Prisma.ReleaseUpdatedeviceAllowlistInput | string[]
+  sigAlg?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sigKeyId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sigValue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  releasedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  artifacts?: Prisma.ReleaseArtifactUpdateManyWithoutReleaseNestedInput
+}
+
+export type ReleaseUncheckedUpdateWithoutSignaturesInput = {
+  version?: Prisma.StringFieldUpdateOperationsInput | string
+  gitSha?: Prisma.StringFieldUpdateOperationsInput | string
+  channel?: Prisma.StringFieldUpdateOperationsInput | string
+  rolloutPercent?: Prisma.IntFieldUpdateOperationsInput | number
+  deviceAllowlist?: Prisma.ReleaseUpdatedeviceAllowlistInput | string[]
+  sigAlg?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sigKeyId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sigValue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  releasedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  artifacts?: Prisma.ReleaseArtifactUncheckedUpdateManyWithoutReleaseNestedInput
+}
+
 export type ReleaseCreateWithoutArtifactsInput = {
   version: string
   gitSha: string
@@ -524,6 +621,7 @@ export type ReleaseCreateWithoutArtifactsInput = {
   releasedAt?: Date | string
   createdAt?: Date | string
   updatedAt?: Date | string
+  signatures?: Prisma.ReleaseSignatureCreateNestedManyWithoutReleaseInput
 }
 
 export type ReleaseUncheckedCreateWithoutArtifactsInput = {
@@ -538,6 +636,7 @@ export type ReleaseUncheckedCreateWithoutArtifactsInput = {
   releasedAt?: Date | string
   createdAt?: Date | string
   updatedAt?: Date | string
+  signatures?: Prisma.ReleaseSignatureUncheckedCreateNestedManyWithoutReleaseInput
 }
 
 export type ReleaseCreateOrConnectWithoutArtifactsInput = {
@@ -568,6 +667,7 @@ export type ReleaseUpdateWithoutArtifactsInput = {
   releasedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  signatures?: Prisma.ReleaseSignatureUpdateManyWithoutReleaseNestedInput
 }
 
 export type ReleaseUncheckedUpdateWithoutArtifactsInput = {
@@ -582,6 +682,7 @@ export type ReleaseUncheckedUpdateWithoutArtifactsInput = {
   releasedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  signatures?: Prisma.ReleaseSignatureUncheckedUpdateManyWithoutReleaseNestedInput
 }
 
 
@@ -591,10 +692,12 @@ export type ReleaseUncheckedUpdateWithoutArtifactsInput = {
 
 export type ReleaseCountOutputType = {
   artifacts: number
+  signatures: number
 }
 
 export type ReleaseCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   artifacts?: boolean | ReleaseCountOutputTypeCountArtifactsArgs
+  signatures?: boolean | ReleaseCountOutputTypeCountSignaturesArgs
 }
 
 /**
@@ -614,6 +717,13 @@ export type ReleaseCountOutputTypeCountArtifactsArgs<ExtArgs extends runtime.Typ
   where?: Prisma.ReleaseArtifactWhereInput
 }
 
+/**
+ * ReleaseCountOutputType without action
+ */
+export type ReleaseCountOutputTypeCountSignaturesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.ReleaseSignatureWhereInput
+}
+
 
 export type ReleaseSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   version?: boolean
@@ -628,6 +738,7 @@ export type ReleaseSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   createdAt?: boolean
   updatedAt?: boolean
   artifacts?: boolean | Prisma.Release$artifactsArgs<ExtArgs>
+  signatures?: boolean | Prisma.Release$signaturesArgs<ExtArgs>
   _count?: boolean | Prisma.ReleaseCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["release"]>
 
@@ -676,6 +787,7 @@ export type ReleaseSelectScalar = {
 export type ReleaseOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"version" | "gitSha" | "channel" | "rolloutPercent" | "deviceAllowlist" | "sigAlg" | "sigKeyId" | "sigValue" | "releasedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["release"]>
 export type ReleaseInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   artifacts?: boolean | Prisma.Release$artifactsArgs<ExtArgs>
+  signatures?: boolean | Prisma.Release$signaturesArgs<ExtArgs>
   _count?: boolean | Prisma.ReleaseCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type ReleaseIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
@@ -685,6 +797,7 @@ export type $ReleasePayload<ExtArgs extends runtime.Types.Extensions.InternalArg
   name: "Release"
   objects: {
     artifacts: Prisma.$ReleaseArtifactPayload<ExtArgs>[]
+    signatures: Prisma.$ReleaseSignaturePayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     version: string
@@ -698,9 +811,13 @@ export type $ReleasePayload<ExtArgs extends runtime.Types.Extensions.InternalArg
     rolloutPercent: number
     deviceAllowlist: string[]
     /**
-     * Detached ed25519 signature over the canonical digest string, produced in CI
-     * and stored verbatim. The private key never touches this server, so a
-     * compromised backend can withhold or downgrade a release but cannot mint one.
+     * Legacy release-wide signature, kept only for releases registered before
+     * signatures became per-arch. It covered every architecture in one string,
+     * which no device could ever reproduce: a device is served its own arch's
+     * two artifacts and rebuilds the signed payload from those, so verification
+     * failed on every machine for every release. Served as a fallback so those
+     * releases keep behaving exactly as they always have; anything registered
+     * from now on uses `signatures`.
      */
     sigAlg: string | null
     sigKeyId: string | null
@@ -1103,6 +1220,7 @@ readonly fields: ReleaseFieldRefs;
 export interface Prisma__ReleaseClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
   artifacts<T extends Prisma.Release$artifactsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Release$artifactsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ReleaseArtifactPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  signatures<T extends Prisma.Release$signaturesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Release$signaturesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ReleaseSignaturePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -1557,6 +1675,30 @@ export type Release$artifactsArgs<ExtArgs extends runtime.Types.Extensions.Inter
   take?: number
   skip?: number
   distinct?: Prisma.ReleaseArtifactScalarFieldEnum | Prisma.ReleaseArtifactScalarFieldEnum[]
+}
+
+/**
+ * Release.signatures
+ */
+export type Release$signaturesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the ReleaseSignature
+   */
+  select?: Prisma.ReleaseSignatureSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the ReleaseSignature
+   */
+  omit?: Prisma.ReleaseSignatureOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.ReleaseSignatureInclude<ExtArgs> | null
+  where?: Prisma.ReleaseSignatureWhereInput
+  orderBy?: Prisma.ReleaseSignatureOrderByWithRelationInput | Prisma.ReleaseSignatureOrderByWithRelationInput[]
+  cursor?: Prisma.ReleaseSignatureWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.ReleaseSignatureScalarFieldEnum | Prisma.ReleaseSignatureScalarFieldEnum[]
 }
 
 /**

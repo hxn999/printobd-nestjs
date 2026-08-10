@@ -74,6 +74,23 @@ export class ReleaseSignatureDto {
   value!: string;
 }
 
+/**
+ * One signature, covering exactly one architecture's two artifacts.
+ *
+ * Per-arch because that is the only thing a device can verify: it is served a
+ * manifest holding its own architecture's `client` and `updater` and rebuilds
+ * the signed string from exactly those. The release-wide signature this
+ * replaces covered all four architectures at once, so a device rebuilt a
+ * shorter, different payload and verification failed on every machine for
+ * every release.
+ */
+export class ReleaseArchSignatureDto extends ReleaseSignatureDto {
+  @IsString()
+  @Matches(ARCH_PATTERN, { message: 'arch must look like "linux-arm64"' })
+  @MaxLength(64)
+  arch!: string;
+}
+
 export class RegisterReleaseDto {
   /**
    * Becomes a directory name on every device (`versions/<version>`), which is
@@ -106,13 +123,29 @@ export class RegisterReleaseDto {
   artifacts!: ReleaseArtifactDto[];
 
   /**
-   * Detached ed25519 signature, stored verbatim and never verified here — this
-   * server has no public key and must not have the private one. Optional so the
-   * field can be present and correct well before enforcement is switched on
-   * with `PRINTO_REQUIRE_SIGNATURE=1`.
+   * Legacy release-wide signature. Accepted and stored so that re-registering
+   * an old build, or rolling CI back, still works — but it is unverifiable by
+   * construction and `signatures` is what devices are served when present.
+   *
+   * Never verified here: this server has no public key and must not have the
+   * private one. That is the whole value of the scheme — a compromised backend
+   * can withhold or downgrade a release, but it cannot mint one.
    */
   @IsOptional()
   @ValidateNested()
   @Type(() => ReleaseSignatureDto)
   signature?: ReleaseSignatureDto;
+
+  /**
+   * Detached ed25519 signatures, one per architecture, stored verbatim.
+   *
+   * Optional so the field can be present and correct well before enforcement is
+   * switched on with `PRINTO_REQUIRE_SIGNATURE=1` on the devices.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(16)
+  @ValidateNested({ each: true })
+  @Type(() => ReleaseArchSignatureDto)
+  signatures?: ReleaseArchSignatureDto[];
 }

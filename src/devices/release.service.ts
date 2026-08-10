@@ -37,15 +37,26 @@ export class ReleaseService {
     this.assertCompleteArchPairs(dto);
     this.assertKeysAreScoped(dto);
 
+    this.assertSignedArchesExist(dto);
+
     const existing = await this.prisma.release.findUnique({
       where: { version: dto.version },
-      include: { artifacts: true },
+      include: { artifacts: true, signatures: true },
     });
 
     if (existing) {
       if (!this.sameArtifacts(existing.artifacts, dto)) {
         throw new ConflictException(
           `Release ${dto.version} is already registered with different artifacts`,
+        );
+      }
+      // A release is its bytes *and* what vouches for them. Letting a
+      // re-registration quietly swap the signatures while the digests match
+      // would hand anyone who can reach this route a way to re-attest an
+      // existing build.
+      if (!this.sameSignatures(existing.signatures, dto)) {
+        throw new ConflictException(
+          `Release ${dto.version} is already registered with different signatures`,
         );
       }
       return {
@@ -63,6 +74,8 @@ export class ReleaseService {
         // asked for. CI must not be able to ship to the fleet.
         channel: CHANNEL_NONE,
         rolloutPercent: 0,
+        // Legacy release-wide signature: stored if sent, never served in
+        // preference to a per-arch one. See ReleaseSignature in the schema.
         sigAlg: dto.signature?.alg ?? null,
         sigKeyId: dto.signature?.key_id ?? null,
         sigValue: dto.signature?.value ?? null,
@@ -75,11 +88,20 @@ export class ReleaseService {
             storageKey: a.storage_key,
           })),
         },
+        signatures: {
+          create: (dto.signatures ?? []).map((s) => ({
+            arch: s.arch,
+            alg: s.alg,
+            keyId: s.key_id,
+            value: s.value,
+          })),
+        },
       },
     });
 
     this.logger.log(
-      `registered release ${created.version} (${dto.artifacts.length} artifacts), channel=${CHANNEL_NONE}`,
+      `registered release ${created.version} (${dto.artifacts.length} artifacts, ` +
+        `${dto.signatures?.length ?? 0} arch signatures), channel=${CHANNEL_NONE}`,
     );
     return {
       version: created.version,
@@ -173,6 +195,55 @@ export class ReleaseService {
         );
       }
     }
+  }
+
+  /**
+   * A signature must name an architecture this release actually ships, and an
+   * architecture must not be signed twice.
+   *
+   * Rejected at the door rather than stored, because a signature for an arch
+   * that is not here is either a CI bug or a mismatched build, and both produce
+   * a release that looks signed in the fleet view while some devices are served
+   * nothing.
+   */
+  private assertSignedArchesExist(dto: RegisterReleaseDto): void {
+    const signatures = dto.signatures ?? [];
+    if (signatures.length === 0) return;
+
+    const shipped = new Set(dto.artifacts.map((a) => a.arch));
+    const seen = new Set<string>();
+
+    for (const s of signatures) {
+      if (!shipped.has(s.arch)) {
+        throw new BadRequestException(
+          `signature for arch ${s.arch}, which this release does not ship`,
+        );
+      }
+      if (seen.has(s.arch)) {
+        throw new BadRequestException(`two signatures for arch ${s.arch}`);
+      }
+      seen.add(s.arch);
+    }
+  }
+
+  /** Same set of arches carrying the same detached signatures. */
+  private sameSignatures(
+    existing: { arch: string; alg: string; keyId: string; value: string }[],
+    dto: RegisterReleaseDto,
+  ): boolean {
+    const incoming = dto.signatures ?? [];
+    if (existing.length !== incoming.length) return false;
+
+    const known = new Map(existing.map((s) => [s.arch, s] as const));
+    return incoming.every((s) => {
+      const match = known.get(s.arch);
+      return (
+        match !== undefined &&
+        match.alg === s.alg &&
+        match.keyId === s.key_id &&
+        match.value === s.value
+      );
+    });
   }
 
   /** Same set of (component, arch) with the same digests and sizes. */

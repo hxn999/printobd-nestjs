@@ -70,6 +70,7 @@ export const ModelName = {
   DeviceLogEvent: 'DeviceLogEvent',
   DeviceLogGap: 'DeviceLogGap',
   Release: 'Release',
+  ReleaseSignature: 'ReleaseSignature',
   ReleaseArtifact: 'ReleaseArtifact',
   DeviceUpdateResult: 'DeviceUpdateResult',
   FleetControl: 'FleetControl',
@@ -362,6 +363,18 @@ export const ReleaseScalarFieldEnum = {
 } as const
 
 export type ReleaseScalarFieldEnum = (typeof ReleaseScalarFieldEnum)[keyof typeof ReleaseScalarFieldEnum]
+
+
+export const ReleaseSignatureScalarFieldEnum = {
+  id: 'id',
+  releaseVersion: 'releaseVersion',
+  arch: 'arch',
+  alg: 'alg',
+  keyId: 'keyId',
+  value: 'value'
+} as const
+
+export type ReleaseSignatureScalarFieldEnum = (typeof ReleaseSignatureScalarFieldEnum)[keyof typeof ReleaseSignatureScalarFieldEnum]
 
 
 export const ReleaseArtifactScalarFieldEnum = {

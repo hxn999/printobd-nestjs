@@ -86,6 +86,52 @@ describe('ReleaseService', () => {
       ).resolves.toEqual(expect.objectContaining({ created: true }));
     });
 
+    it('stores one signature per architecture', async () => {
+      // Per-arch is the only shape a device can verify: it rebuilds the signed
+      // string from the two artifacts it is served, so a signature covering
+      // every architecture at once verifies on none of them.
+      await service.register(
+        dto({
+          signatures: [
+            { arch: 'linux-arm64', alg: 'ed25519', key_id: 'k1', value: 'c2ln' },
+          ],
+        } as Partial<RegisterReleaseDto>),
+      );
+
+      const created =
+        prisma.release.create.mock.calls[0][0].data.signatures.create;
+      expect(created).toEqual([
+        { arch: 'linux-arm64', alg: 'ed25519', keyId: 'k1', value: 'c2ln' },
+      ]);
+    });
+
+    it('refuses a signature for an architecture the release does not ship', async () => {
+      // Otherwise the release looks signed in the fleet view while the devices
+      // on that arch are served nothing.
+      await expect(
+        service.register(
+          dto({
+            signatures: [
+              { arch: 'linux-386', alg: 'ed25519', key_id: 'k1', value: 'c2ln' },
+            ],
+          } as Partial<RegisterReleaseDto>),
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('refuses two signatures for the same architecture', async () => {
+      await expect(
+        service.register(
+          dto({
+            signatures: [
+              { arch: 'linux-arm64', alg: 'ed25519', key_id: 'k1', value: 'a' },
+              { arch: 'linux-arm64', alg: 'ed25519', key_id: 'k1', value: 'b' },
+            ],
+          } as Partial<RegisterReleaseDto>),
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
     it('stores sizes as BigInt', async () => {
       await service.register(dto());
 
@@ -113,7 +159,63 @@ describe('ReleaseService', () => {
           size: BigInt(1024),
         },
       ],
+      signatures: [],
       ...over,
+    });
+
+    it('rejects a re-registration with different signatures', async () => {
+      // A release is its bytes *and* what vouches for them. Letting the
+      // signatures change while the digests match would be a way to re-attest
+      // an existing build.
+      prisma.release.findUnique.mockResolvedValue(
+        existing({
+          signatures: [
+            { arch: 'linux-arm64', alg: 'ed25519', keyId: 'k1', value: 'old' },
+          ],
+        }),
+      );
+
+      await expect(
+        service.register(
+          dto({
+            signatures: [
+              {
+                arch: 'linux-arm64',
+                alg: 'ed25519',
+                key_id: 'k1',
+                value: 'new',
+              },
+            ],
+          } as Partial<RegisterReleaseDto>),
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(prisma.release.create).not.toHaveBeenCalled();
+    });
+
+    it('accepts an identical re-registration, signatures included', async () => {
+      // CI reruns happen, and failing them teaches people to force.
+      prisma.release.findUnique.mockResolvedValue(
+        existing({
+          signatures: [
+            { arch: 'linux-arm64', alg: 'ed25519', keyId: 'k1', value: 'c2ln' },
+          ],
+        }),
+      );
+
+      await expect(
+        service.register(
+          dto({
+            signatures: [
+              {
+                arch: 'linux-arm64',
+                alg: 'ed25519',
+                key_id: 'k1',
+                value: 'c2ln',
+              },
+            ],
+          } as Partial<RegisterReleaseDto>),
+        ),
+      ).resolves.toEqual(expect.objectContaining({ created: false }));
     });
 
     it('rejects a re-registration with different digests', async () => {

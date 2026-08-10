@@ -403,6 +403,7 @@ export const ModelName = {
   DeviceLogEvent: 'DeviceLogEvent',
   DeviceLogGap: 'DeviceLogGap',
   Release: 'Release',
+  ReleaseSignature: 'ReleaseSignature',
   ReleaseArtifact: 'ReleaseArtifact',
   DeviceUpdateResult: 'DeviceUpdateResult',
   FleetControl: 'FleetControl',
@@ -422,7 +423,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "refreshToken" | "passwordResetToken" | "role" | "permission" | "userRole" | "rolePermission" | "varsity" | "printingPoint" | "printer" | "printOrder" | "printOrderSerialCounter" | "print" | "fileProcess" | "paymentTransaction" | "device" | "deviceLogEvent" | "deviceLogGap" | "release" | "releaseArtifact" | "deviceUpdateResult" | "fleetControl" | "printOrderProgress"
+    modelProps: "user" | "refreshToken" | "passwordResetToken" | "role" | "permission" | "userRole" | "rolePermission" | "varsity" | "printingPoint" | "printer" | "printOrder" | "printOrderSerialCounter" | "print" | "fileProcess" | "paymentTransaction" | "device" | "deviceLogEvent" | "deviceLogGap" | "release" | "releaseSignature" | "releaseArtifact" | "deviceUpdateResult" | "fleetControl" | "printOrderProgress"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1832,6 +1833,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    ReleaseSignature: {
+      payload: Prisma.$ReleaseSignaturePayload<ExtArgs>
+      fields: Prisma.ReleaseSignatureFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ReleaseSignatureFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReleaseSignaturePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ReleaseSignatureFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReleaseSignaturePayload>
+        }
+        findFirst: {
+          args: Prisma.ReleaseSignatureFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReleaseSignaturePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ReleaseSignatureFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReleaseSignaturePayload>
+        }
+        findMany: {
+          args: Prisma.ReleaseSignatureFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReleaseSignaturePayload>[]
+        }
+        create: {
+          args: Prisma.ReleaseSignatureCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReleaseSignaturePayload>
+        }
+        createMany: {
+          args: Prisma.ReleaseSignatureCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ReleaseSignatureCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReleaseSignaturePayload>[]
+        }
+        delete: {
+          args: Prisma.ReleaseSignatureDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReleaseSignaturePayload>
+        }
+        update: {
+          args: Prisma.ReleaseSignatureUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReleaseSignaturePayload>
+        }
+        deleteMany: {
+          args: Prisma.ReleaseSignatureDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ReleaseSignatureUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ReleaseSignatureUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReleaseSignaturePayload>[]
+        }
+        upsert: {
+          args: Prisma.ReleaseSignatureUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReleaseSignaturePayload>
+        }
+        aggregate: {
+          args: Prisma.ReleaseSignatureAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateReleaseSignature>
+        }
+        groupBy: {
+          args: Prisma.ReleaseSignatureGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ReleaseSignatureGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ReleaseSignatureCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ReleaseSignatureCountAggregateOutputType> | number
+        }
+      }
+    }
     ReleaseArtifact: {
       payload: Prisma.$ReleaseArtifactPayload<ExtArgs>
       fields: Prisma.ReleaseArtifactFieldRefs
@@ -2439,6 +2514,18 @@ export const ReleaseScalarFieldEnum = {
 export type ReleaseScalarFieldEnum = (typeof ReleaseScalarFieldEnum)[keyof typeof ReleaseScalarFieldEnum]
 
 
+export const ReleaseSignatureScalarFieldEnum = {
+  id: 'id',
+  releaseVersion: 'releaseVersion',
+  arch: 'arch',
+  alg: 'alg',
+  keyId: 'keyId',
+  value: 'value'
+} as const
+
+export type ReleaseSignatureScalarFieldEnum = (typeof ReleaseSignatureScalarFieldEnum)[keyof typeof ReleaseSignatureScalarFieldEnum]
+
+
 export const ReleaseArtifactScalarFieldEnum = {
   id: 'id',
   releaseVersion: 'releaseVersion',
@@ -2871,6 +2958,7 @@ export type GlobalOmitConfig = {
   deviceLogEvent?: Prisma.DeviceLogEventOmit
   deviceLogGap?: Prisma.DeviceLogGapOmit
   release?: Prisma.ReleaseOmit
+  releaseSignature?: Prisma.ReleaseSignatureOmit
   releaseArtifact?: Prisma.ReleaseArtifactOmit
   deviceUpdateResult?: Prisma.DeviceUpdateResultOmit
   fleetControl?: Prisma.FleetControlOmit

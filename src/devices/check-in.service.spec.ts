@@ -36,6 +36,7 @@ describe('CheckInService', () => {
     sigKeyId: 'printo-release-2026',
     sigValue: 'c2ln',
     artifacts: artifacts('v2.0.0'),
+    signatures: [] as Record<string, unknown>[],
     ...over,
   });
 
@@ -145,6 +146,52 @@ describe('CheckInService', () => {
         key_id: 'printo-release-2026',
         value: 'c2ln',
       });
+    });
+
+    it('serves the signature for the requesting architecture', async () => {
+      // A device rebuilds the signed string from the two artifacts it is
+      // handed, so only its own arch's signature can ever verify. Handing it
+      // another arch's is the bug this replaced, in a new costume.
+      prisma.release.findMany.mockResolvedValue([
+        release({
+          signatures: [
+            { arch: 'linux-amd64', alg: 'ed25519', keyId: 'k1', value: 'amd' },
+            { arch: ARCH, alg: 'ed25519', keyId: 'k1', value: 'mine' },
+          ],
+        }),
+      ]);
+
+      const manifest = await service.checkIn(1, dto());
+
+      expect(manifest.target!.signature).toEqual({
+        alg: 'ed25519',
+        key_id: 'k1',
+        value: 'mine',
+      });
+    });
+
+    it('falls back to the release-wide signature for older releases', async () => {
+      // Releases registered before signatures became per-arch carry only the
+      // old one. It cannot verify — it never could — but serving nothing
+      // instead would turn a warning into a refusal on any device already
+      // running with PRINTO_REQUIRE_SIGNATURE=1.
+      const manifest = await service.checkIn(1, dto());
+
+      expect(manifest.target!.signature).toEqual({
+        alg: 'ed25519',
+        key_id: 'printo-release-2026',
+        value: 'c2ln',
+      });
+    });
+
+    it('serves no signature when a release has none at all', async () => {
+      prisma.release.findMany.mockResolvedValue([
+        release({ sigAlg: null, sigKeyId: null, sigValue: null }),
+      ]);
+
+      const manifest = await service.checkIn(1, dto());
+
+      expect(manifest.target!.signature).toBeNull();
     });
   });
 

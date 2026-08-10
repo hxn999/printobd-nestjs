@@ -121,6 +121,23 @@ export type DeviceLogGap = Prisma.DeviceLogGapModel
  */
 export type Release = Prisma.ReleaseModel
 /**
+ * Model ReleaseSignature
+ * One detached ed25519 signature per architecture, produced in CI and stored
+ * verbatim.
+ * 
+ * Per-arch because that is the only thing a device can check. It receives a
+ * manifest holding its own architecture's two artifacts and rebuilds the
+ * signed string from exactly those; a signature covering all four
+ * architectures can never be reproduced, and therefore never verifies. See
+ * `updater/manifest.go#Target.SigningPayload` in the print client and
+ * `.github/scripts/register_release.py#signing_payload`, which must stay
+ * byte-identical to it.
+ * 
+ * The private key never touches this server, so a compromised backend can
+ * withhold or downgrade a release but cannot mint one.
+ */
+export type ReleaseSignature = Prisma.ReleaseSignatureModel
+/**
  * Model ReleaseArtifact
  * 
  */

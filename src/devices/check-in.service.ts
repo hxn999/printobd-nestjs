@@ -18,6 +18,7 @@ import type {
   Device,
   Release,
   ReleaseArtifact,
+  ReleaseSignature,
 } from 'src/generated/prisma/client';
 
 /**
@@ -51,7 +52,10 @@ export interface Manifest {
   } | null;
 }
 
-type ReleaseWithArtifacts = Release & { artifacts: ReleaseArtifact[] };
+type ReleaseWithArtifacts = Release & {
+  artifacts: ReleaseArtifact[];
+  signatures: ReleaseSignature[];
+};
 
 @Injectable()
 export class CheckInService {
@@ -256,7 +260,7 @@ export class CheckInService {
   ): Promise<ReleaseWithArtifacts | null> {
     const releases = await this.prisma.release.findMany({
       where: { channel },
-      include: { artifacts: true },
+      include: { artifacts: true, signatures: true },
       orderBy: { releasedAt: 'desc' },
       take: 1,
     });
@@ -301,7 +305,7 @@ export class CheckInService {
   ): Promise<ReleaseWithArtifacts | null> {
     return this.prisma.release.findUnique({
       where: { version },
-      include: { artifacts: true },
+      include: { artifacts: true, signatures: true },
     });
   }
 
@@ -358,18 +362,48 @@ export class CheckInService {
       channel: release.channel,
       released_at: release.releasedAt.toISOString(),
       artifacts,
-      // Passed through verbatim from what CI registered, never computed here.
-      // The private key lives only in CI, which is what makes this worth doing:
-      // a compromised backend can withhold or downgrade a release, but it
-      // cannot mint one.
-      signature:
-        release.sigAlg && release.sigValue
-          ? {
-              alg: release.sigAlg,
-              key_id: release.sigKeyId ?? '',
-              value: release.sigValue,
-            }
-          : null,
+      signature: this.signatureFor(release, arch),
     };
+  }
+
+  /**
+   * The signature this device can actually check.
+   *
+   * Passed through verbatim from what CI registered, never computed here. The
+   * private key lives only in CI, which is what makes this worth doing: a
+   * compromised backend can withhold or downgrade a release, but it cannot mint
+   * one.
+   *
+   * Per-arch, because a device rebuilds the signed string from the manifest it
+   * is handed — the two artifacts above and nothing else. The release-wide
+   * signature covered all four architectures in one string, so every device
+   * rebuilt a shorter payload and verification failed everywhere, invisibly,
+   * for every release ever cut.
+   *
+   * Releases registered before that was fixed have only the old signature, and
+   * are still served it. It will not verify, but it never did, and serving
+   * nothing instead would turn a warning into a refusal on any device running
+   * with PRINTO_REQUIRE_SIGNATURE=1.
+   */
+  private signatureFor(
+    release: ReleaseWithArtifacts,
+    arch: string,
+  ): NonNullable<Manifest['target']>['signature'] {
+    const forArch = release.signatures?.find((s) => s.arch === arch);
+    if (forArch) {
+      return {
+        alg: forArch.alg,
+        key_id: forArch.keyId,
+        value: forArch.value,
+      };
+    }
+    if (release.sigAlg && release.sigValue) {
+      return {
+        alg: release.sigAlg,
+        key_id: release.sigKeyId ?? '',
+        value: release.sigValue,
+      };
+    }
+    return null;
   }
 }

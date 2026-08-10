@@ -425,9 +425,13 @@ model Release {
   rolloutPercent  Int      @default(0)
   deviceAllowlist String[] @default([])
 
-  /// Detached ed25519 signature over the canonical digest string, produced in CI
-  /// and stored verbatim. The private key never touches this server, so a
-  /// compromised backend can withhold or downgrade a release but cannot mint one.
+  /// Legacy release-wide signature, kept only for releases registered before
+  /// signatures became per-arch. It covered every architecture in one string,
+  /// which no device could ever reproduce: a device is served its own arch's
+  /// two artifacts and rebuilds the signed payload from those, so verification
+  /// failed on every machine for every release. Served as a fallback so those
+  /// releases keep behaving exactly as they always have; anything registered
+  /// from now on uses `signatures`.
   sigAlg   String?
   sigKeyId String?
   sigValue String?
@@ -436,9 +440,37 @@ model Release {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  artifacts ReleaseArtifact[]
+  artifacts  ReleaseArtifact[]
+  signatures ReleaseSignature[]
 
   @@index([channel])
+}
+
+/// One detached ed25519 signature per architecture, produced in CI and stored
+/// verbatim.
+///
+/// Per-arch because that is the only thing a device can check. It receives a
+/// manifest holding its own architecture's two artifacts and rebuilds the
+/// signed string from exactly those; a signature covering all four
+/// architectures can never be reproduced, and therefore never verifies. See
+/// `updater/manifest.go#Target.SigningPayload` in the print client and
+/// `.github/scripts/register_release.py#signing_payload`, which must stay
+/// byte-identical to it.
+///
+/// The private key never touches this server, so a compromised backend can
+/// withhold or downgrade a release but cannot mint one.
+model ReleaseSignature {
+  id             Int    @id @default(autoincrement())
+  releaseVersion String
+  /// GOOS-GOARCH, with 32-bit arm rendered as armv7 — matches ReleaseArtifact.
+  arch  String
+  alg   String
+  keyId String
+  value String
+
+  release Release @relation(fields: [releaseVersion], references: [version], onDelete: Cascade)
+
+  @@unique([releaseVersion, arch])
 }
 
 model ReleaseArtifact {
