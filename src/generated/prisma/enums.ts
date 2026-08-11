@@ -9,6 +9,15 @@
 * 🟢 You can import this file directly.
 */
 
+export const PrinterState = {
+  ONLINE: 'ONLINE',
+  DRAINING: 'DRAINING',
+  OFFLINE: 'OFFLINE'
+} as const
+
+export type PrinterState = (typeof PrinterState)[keyof typeof PrinterState]
+
+
 export const PrintOrderStatus = {
   AWAITING_PAYMENT: 'AWAITING_PAYMENT',
   RECEIVED: 'RECEIVED',

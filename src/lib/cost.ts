@@ -46,6 +46,15 @@ export const MAX_PAGES_PER_SLIDE = 16;
 /** Coverage assumed for a page the worker reported nothing usable for. */
 const UNKNOWN_COVERAGE_PCT = 100;
 
+/**
+ * Sheets consumed by the banner the client prints ahead of every order — the
+ * separator carrying `PrintOrder.serialNo`.
+ *
+ * Per *order*, not per print: there is one serial and one banner however many
+ * files the order names.
+ */
+export const BANNER_SHEETS = 1;
+
 /** Map ink coverage percentage to rate tier index (0, 1, or 2). */
 function coverageTier(
   coveragePct: number,
@@ -143,6 +152,42 @@ export function parsePageRange(
 }
 
 /**
+ * The 0-based page indices a job actually prints.
+ *
+ * Shared by pricing and by `sheetsForPrint` deliberately: the paper check at
+ * order placement and the price charged for the same order must be counting the
+ * same pages. Two copies of this branch would be two things to keep in step.
+ */
+function selectPageIndices(
+  printPages: string,
+  pageRange: string | null | undefined,
+  totalPages: number,
+): number[] {
+  if (printPages === 'ALL') {
+    const all: number[] = [];
+    for (let i = 0; i < totalPages; i++) all.push(i);
+    return all;
+  }
+  if (printPages === 'CUSTOM') {
+    return parsePageRange(pageRange, totalPages);
+  }
+  throw new BadRequestException(`Unsupported printPages: "${printPages}"`);
+}
+
+/**
+ * How many physical sides a job puts ink on, after N-up grouping.
+ *
+ * `pagesPerSlide` pages share one side, and a partial final slide still costs a
+ * whole side — 9 pages 4-up is 3 sides, not 2.25.
+ */
+function physicalSideCount(
+  selectedPageCount: number,
+  pagesPerSlide: number,
+): number {
+  return Math.ceil(selectedPageCount / pagesPerSlide);
+}
+
+/**
  * Normalise the worker's per-page ink coverage into 0–100 percentages.
  *
  * Coverages arrive as 0–1 fractions (e.g. 0.1627). Anything that is not a
@@ -217,17 +262,23 @@ export function calculateCostWithCoverages({
     );
   }
 
-  // ─── 1. Determine selected page indices (0-based) ──────────────────────────
-  let selectedIndices: number[];
-
-  if (printPages === 'ALL') {
-    selectedIndices = [];
-    for (let i = 0; i < totalPages; i++) selectedIndices.push(i);
-  } else if (printPages === 'CUSTOM') {
-    selectedIndices = parsePageRange(pageRange, totalPages);
-  } else {
-    throw new BadRequestException(`Unsupported printPages: "${printPages}"`);
+  // The odd last side of a duplex job is billed from the single-sided row (see
+  // step 3). Resolved here, next to the lookup above and under the same rule: a
+  // missing row is a refusal, never a fallback to 0 or to the duplex rate —
+  // falling back to the duplex rate would silently restore the bug this exists
+  // to fix, and the customer would never know they had been overcharged.
+  const isDuplex = sides === 'DOUBLE_SIDED';
+  const singleSidedKey = `${printColor}_SINGLE_SIDED` as RateCardKey;
+  const singleSidedRates = rateCard.rates[singleSidedKey];
+  if (isDuplex && !singleSidedRates) {
+    throw new BadRequestException(
+      `Unsupported print options: printColor="${printColor}", sides="SINGLE_SIDED" ` +
+        `(needed to price the last side of an odd-length double-sided job)`,
+    );
   }
+
+  // ─── 1. Determine selected page indices (0-based) ──────────────────────────
+  const selectedIndices = selectPageIndices(printPages, pageRange, totalPages);
 
   const coveragePercents = normaliseCoverages(coverages);
 
@@ -242,15 +293,96 @@ export function calculateCostWithCoverages({
     physicalSidesCoverages.push(totalCov / pagesPerSlide);
   }
 
-  // ─── 3. For DOUBLE_SIDED, pair up physical sides (front + back = 1 sheet) ──
-  //    The rate for a sheet is charged once per side actually printed,
-  //    but using the double-sided rate — so we keep each side individually.
+  // ─── 3. Charge per printed side, at the rate the side was actually printed at ─
+  //    A duplex job puts two sides on one sheet, and every side is charged at
+  //    the double-sided rate — except when there is an odd number of them. The
+  //    last sheet of an odd-length duplex job has a blank back: it went through
+  //    the machine as a single-sided print, so it is billed from the
+  //    single-sided row. Charging it as duplex made the customer pay the duplex
+  //    rate for a sheet that was never duplexed.
+  //
+  //    The unit is the *physical side* built above, not `totalPages`: under
+  //    N-up, 5 pages 2-up is 3 sides, and it is the 3 that decides oddness.
+  //
+  //    Tier selection is untouched — the odd side still prices from its own ink
+  //    coverage, just against a different row.
+  const lastSideIndex = physicalSidesCoverages.length - 1;
+  const lastSideIsSingle = isDuplex && physicalSidesCoverages.length % 2 === 1;
+
   let totalCost = 0;
 
-  for (const cov of physicalSidesCoverages) {
+  for (const [i, cov] of physicalSidesCoverages.entries()) {
+    const row =
+      lastSideIsSingle && i === lastSideIndex ? singleSidedRates : rates;
     totalCost +=
-      rates[coverageTier(cov, rateCard.tier0MaxPct, rateCard.tier1MaxPct)];
+      row[coverageTier(cov, rateCard.tier0MaxPct, rateCard.tier1MaxPct)];
   }
 
+  // Every copy is the same document, so every copy has the same odd last sheet.
   return totalCost * copies;
+}
+
+/**
+ * Sheets of paper one print line item pulls out of the tray.
+ *
+ * Sheets, not sides: a duplex job prints two sides on one piece of paper, so 10
+ * pages duplex empties the tray by 5, not 10. This is the number the printer's
+ * `storedPages` is checked against and decremented by, and it has to describe
+ * the physical tray rather than the billing unit — pricing counts sides, and
+ * conflating the two would over-consume every duplex order by half.
+ *
+ * Shares `selectPageIndices` and `physicalSideCount` with
+ * `calculateCostWithCoverages` on purpose: the pages a customer is charged for
+ * and the pages we reserve paper for must be the same pages.
+ *
+ * Throws `BadRequestException` on the same inputs pricing refuses. It is called
+ * on the same request, so a job that cannot be priced never reaches it.
+ *
+ * Does **not** include the banner — that is `BANNER_SHEETS`, added once per
+ * order by the caller, not once per line item.
+ */
+export function sheetsForPrint({
+  totalPages,
+  copies,
+  sides,
+  printPages,
+  pagesPerSlide,
+  pageRange = null,
+}: {
+  totalPages: number;
+  copies: number;
+  sides: string;
+  printPages: string;
+  pagesPerSlide: number;
+  pageRange?: string | null;
+}): number {
+  assertPositiveInt(totalPages, 'totalPages');
+  assertPositiveInt(copies, 'copies');
+  assertPositiveInt(pagesPerSlide, 'pagesPerSlide');
+  if (pagesPerSlide > MAX_PAGES_PER_SLIDE) {
+    throw new BadRequestException(
+      `pagesPerSlide must be at most ${MAX_PAGES_PER_SLIDE}`,
+    );
+  }
+
+  if (sides !== 'SINGLE_SIDED' && sides !== 'DOUBLE_SIDED') {
+    // Same rule as pricing: an unrecognised value is refused rather than
+    // guessed at. Guessing SINGLE_SIDED here would be the safe direction for
+    // paper, but it would also mean this and the price disagreed about the job.
+    throw new BadRequestException(`Unsupported sides: "${sides}"`);
+  }
+
+  const selectedIndices = selectPageIndices(printPages, pageRange, totalPages);
+  const physicalSides = physicalSideCount(
+    selectedIndices.length,
+    pagesPerSlide,
+  );
+
+  // Two sides per sheet when duplexing; the odd last side still needs a whole
+  // sheet, so this rounds up — the same sheet the pricing rule above bills at
+  // the single-sided rate.
+  const sheets =
+    sides === 'DOUBLE_SIDED' ? Math.ceil(physicalSides / 2) : physicalSides;
+
+  return sheets * copies;
 }

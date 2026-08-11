@@ -32,6 +32,7 @@ export type PrintOrderAvgAggregateOutputType = {
   printerId: number | null
   platformFee: number | null
   rateCardId: number | null
+  sheetsRequired: number | null
   serialSeq: number | null
 }
 
@@ -41,6 +42,7 @@ export type PrintOrderSumAggregateOutputType = {
   printerId: number | null
   platformFee: number | null
   rateCardId: number | null
+  sheetsRequired: number | null
   serialSeq: number | null
 }
 
@@ -54,6 +56,8 @@ export type PrintOrderMinAggregateOutputType = {
   platformFee: number | null
   createdAt: Date | null
   rateCardId: number | null
+  sheetsRequired: number | null
+  paperDeductedAt: Date | null
   serialDate: Date | null
   serialSeq: number | null
   serialNo: string | null
@@ -69,6 +73,8 @@ export type PrintOrderMaxAggregateOutputType = {
   platformFee: number | null
   createdAt: Date | null
   rateCardId: number | null
+  sheetsRequired: number | null
+  paperDeductedAt: Date | null
   serialDate: Date | null
   serialSeq: number | null
   serialNo: string | null
@@ -84,6 +90,8 @@ export type PrintOrderCountAggregateOutputType = {
   platformFee: number
   createdAt: number
   rateCardId: number
+  sheetsRequired: number
+  paperDeductedAt: number
   serialDate: number
   serialSeq: number
   serialNo: number
@@ -97,6 +105,7 @@ export type PrintOrderAvgAggregateInputType = {
   printerId?: true
   platformFee?: true
   rateCardId?: true
+  sheetsRequired?: true
   serialSeq?: true
 }
 
@@ -106,6 +115,7 @@ export type PrintOrderSumAggregateInputType = {
   printerId?: true
   platformFee?: true
   rateCardId?: true
+  sheetsRequired?: true
   serialSeq?: true
 }
 
@@ -119,6 +129,8 @@ export type PrintOrderMinAggregateInputType = {
   platformFee?: true
   createdAt?: true
   rateCardId?: true
+  sheetsRequired?: true
+  paperDeductedAt?: true
   serialDate?: true
   serialSeq?: true
   serialNo?: true
@@ -134,6 +146,8 @@ export type PrintOrderMaxAggregateInputType = {
   platformFee?: true
   createdAt?: true
   rateCardId?: true
+  sheetsRequired?: true
+  paperDeductedAt?: true
   serialDate?: true
   serialSeq?: true
   serialNo?: true
@@ -149,6 +163,8 @@ export type PrintOrderCountAggregateInputType = {
   platformFee?: true
   createdAt?: true
   rateCardId?: true
+  sheetsRequired?: true
+  paperDeductedAt?: true
   serialDate?: true
   serialSeq?: true
   serialNo?: true
@@ -251,6 +267,8 @@ export type PrintOrderGroupByOutputType = {
   platformFee: number
   createdAt: Date
   rateCardId: number | null
+  sheetsRequired: number
+  paperDeductedAt: Date | null
   serialDate: Date | null
   serialSeq: number | null
   serialNo: string | null
@@ -289,6 +307,8 @@ export type PrintOrderWhereInput = {
   platformFee?: Prisma.IntFilter<"PrintOrder"> | number
   createdAt?: Prisma.DateTimeFilter<"PrintOrder"> | Date | string
   rateCardId?: Prisma.IntNullableFilter<"PrintOrder"> | number | null
+  sheetsRequired?: Prisma.IntFilter<"PrintOrder"> | number
+  paperDeductedAt?: Prisma.DateTimeNullableFilter<"PrintOrder"> | Date | string | null
   serialDate?: Prisma.DateTimeNullableFilter<"PrintOrder"> | Date | string | null
   serialSeq?: Prisma.IntNullableFilter<"PrintOrder"> | number | null
   serialNo?: Prisma.StringNullableFilter<"PrintOrder"> | string | null
@@ -310,6 +330,8 @@ export type PrintOrderOrderByWithRelationInput = {
   platformFee?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   rateCardId?: Prisma.SortOrderInput | Prisma.SortOrder
+  sheetsRequired?: Prisma.SortOrder
+  paperDeductedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   serialDate?: Prisma.SortOrderInput | Prisma.SortOrder
   serialSeq?: Prisma.SortOrderInput | Prisma.SortOrder
   serialNo?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -335,6 +357,8 @@ export type PrintOrderWhereUniqueInput = Prisma.AtLeast<{
   platformFee?: Prisma.IntFilter<"PrintOrder"> | number
   createdAt?: Prisma.DateTimeFilter<"PrintOrder"> | Date | string
   rateCardId?: Prisma.IntNullableFilter<"PrintOrder"> | number | null
+  sheetsRequired?: Prisma.IntFilter<"PrintOrder"> | number
+  paperDeductedAt?: Prisma.DateTimeNullableFilter<"PrintOrder"> | Date | string | null
   serialDate?: Prisma.DateTimeNullableFilter<"PrintOrder"> | Date | string | null
   serialSeq?: Prisma.IntNullableFilter<"PrintOrder"> | number | null
   serialNo?: Prisma.StringNullableFilter<"PrintOrder"> | string | null
@@ -356,6 +380,8 @@ export type PrintOrderOrderByWithAggregationInput = {
   platformFee?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   rateCardId?: Prisma.SortOrderInput | Prisma.SortOrder
+  sheetsRequired?: Prisma.SortOrder
+  paperDeductedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   serialDate?: Prisma.SortOrderInput | Prisma.SortOrder
   serialSeq?: Prisma.SortOrderInput | Prisma.SortOrder
   serialNo?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -379,6 +405,8 @@ export type PrintOrderScalarWhereWithAggregatesInput = {
   platformFee?: Prisma.IntWithAggregatesFilter<"PrintOrder"> | number
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"PrintOrder"> | Date | string
   rateCardId?: Prisma.IntNullableWithAggregatesFilter<"PrintOrder"> | number | null
+  sheetsRequired?: Prisma.IntWithAggregatesFilter<"PrintOrder"> | number
+  paperDeductedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"PrintOrder"> | Date | string | null
   serialDate?: Prisma.DateTimeNullableWithAggregatesFilter<"PrintOrder"> | Date | string | null
   serialSeq?: Prisma.IntNullableWithAggregatesFilter<"PrintOrder"> | number | null
   serialNo?: Prisma.StringNullableWithAggregatesFilter<"PrintOrder"> | string | null
@@ -390,6 +418,8 @@ export type PrintOrderCreateInput = {
   status?: $Enums.PrintOrderStatus
   platformFee?: number
   createdAt?: Date | string
+  sheetsRequired?: number
+  paperDeductedAt?: Date | string | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -411,6 +441,8 @@ export type PrintOrderUncheckedCreateInput = {
   platformFee?: number
   createdAt?: Date | string
   rateCardId?: number | null
+  sheetsRequired?: number
+  paperDeductedAt?: Date | string | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -425,6 +457,8 @@ export type PrintOrderUpdateInput = {
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -446,6 +480,8 @@ export type PrintOrderUncheckedUpdateInput = {
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   rateCardId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -464,6 +500,8 @@ export type PrintOrderCreateManyInput = {
   platformFee?: number
   createdAt?: Date | string
   rateCardId?: number | null
+  sheetsRequired?: number
+  paperDeductedAt?: Date | string | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -475,6 +513,8 @@ export type PrintOrderUpdateManyMutationInput = {
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -490,6 +530,8 @@ export type PrintOrderUncheckedUpdateManyInput = {
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   rateCardId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -521,6 +563,8 @@ export type PrintOrderCountOrderByAggregateInput = {
   platformFee?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   rateCardId?: Prisma.SortOrder
+  sheetsRequired?: Prisma.SortOrder
+  paperDeductedAt?: Prisma.SortOrder
   serialDate?: Prisma.SortOrder
   serialSeq?: Prisma.SortOrder
   serialNo?: Prisma.SortOrder
@@ -532,6 +576,7 @@ export type PrintOrderAvgOrderByAggregateInput = {
   printerId?: Prisma.SortOrder
   platformFee?: Prisma.SortOrder
   rateCardId?: Prisma.SortOrder
+  sheetsRequired?: Prisma.SortOrder
   serialSeq?: Prisma.SortOrder
 }
 
@@ -545,6 +590,8 @@ export type PrintOrderMaxOrderByAggregateInput = {
   platformFee?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   rateCardId?: Prisma.SortOrder
+  sheetsRequired?: Prisma.SortOrder
+  paperDeductedAt?: Prisma.SortOrder
   serialDate?: Prisma.SortOrder
   serialSeq?: Prisma.SortOrder
   serialNo?: Prisma.SortOrder
@@ -560,6 +607,8 @@ export type PrintOrderMinOrderByAggregateInput = {
   platformFee?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   rateCardId?: Prisma.SortOrder
+  sheetsRequired?: Prisma.SortOrder
+  paperDeductedAt?: Prisma.SortOrder
   serialDate?: Prisma.SortOrder
   serialSeq?: Prisma.SortOrder
   serialNo?: Prisma.SortOrder
@@ -571,6 +620,7 @@ export type PrintOrderSumOrderByAggregateInput = {
   printerId?: Prisma.SortOrder
   platformFee?: Prisma.SortOrder
   rateCardId?: Prisma.SortOrder
+  sheetsRequired?: Prisma.SortOrder
   serialSeq?: Prisma.SortOrder
 }
 
@@ -764,6 +814,8 @@ export type PrintOrderCreateWithoutUserInput = {
   status?: $Enums.PrintOrderStatus
   platformFee?: number
   createdAt?: Date | string
+  sheetsRequired?: number
+  paperDeductedAt?: Date | string | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -783,6 +835,8 @@ export type PrintOrderUncheckedCreateWithoutUserInput = {
   platformFee?: number
   createdAt?: Date | string
   rateCardId?: number | null
+  sheetsRequired?: number
+  paperDeductedAt?: Date | string | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -830,6 +884,8 @@ export type PrintOrderScalarWhereInput = {
   platformFee?: Prisma.IntFilter<"PrintOrder"> | number
   createdAt?: Prisma.DateTimeFilter<"PrintOrder"> | Date | string
   rateCardId?: Prisma.IntNullableFilter<"PrintOrder"> | number | null
+  sheetsRequired?: Prisma.IntFilter<"PrintOrder"> | number
+  paperDeductedAt?: Prisma.DateTimeNullableFilter<"PrintOrder"> | Date | string | null
   serialDate?: Prisma.DateTimeNullableFilter<"PrintOrder"> | Date | string | null
   serialSeq?: Prisma.IntNullableFilter<"PrintOrder"> | number | null
   serialNo?: Prisma.StringNullableFilter<"PrintOrder"> | string | null
@@ -841,6 +897,8 @@ export type PrintOrderCreateWithoutPrinterInput = {
   status?: $Enums.PrintOrderStatus
   platformFee?: number
   createdAt?: Date | string
+  sheetsRequired?: number
+  paperDeductedAt?: Date | string | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -860,6 +918,8 @@ export type PrintOrderUncheckedCreateWithoutPrinterInput = {
   platformFee?: number
   createdAt?: Date | string
   rateCardId?: number | null
+  sheetsRequired?: number
+  paperDeductedAt?: Date | string | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -900,6 +960,8 @@ export type PrintOrderCreateWithoutPrintsInput = {
   status?: $Enums.PrintOrderStatus
   platformFee?: number
   createdAt?: Date | string
+  sheetsRequired?: number
+  paperDeductedAt?: Date | string | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -920,6 +982,8 @@ export type PrintOrderUncheckedCreateWithoutPrintsInput = {
   platformFee?: number
   createdAt?: Date | string
   rateCardId?: number | null
+  sheetsRequired?: number
+  paperDeductedAt?: Date | string | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -949,6 +1013,8 @@ export type PrintOrderUpdateWithoutPrintsInput = {
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -969,6 +1035,8 @@ export type PrintOrderUncheckedUpdateWithoutPrintsInput = {
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   rateCardId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -982,6 +1050,8 @@ export type PrintOrderCreateWithoutPaymentsInput = {
   status?: $Enums.PrintOrderStatus
   platformFee?: number
   createdAt?: Date | string
+  sheetsRequired?: number
+  paperDeductedAt?: Date | string | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1002,6 +1072,8 @@ export type PrintOrderUncheckedCreateWithoutPaymentsInput = {
   platformFee?: number
   createdAt?: Date | string
   rateCardId?: number | null
+  sheetsRequired?: number
+  paperDeductedAt?: Date | string | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1031,6 +1103,8 @@ export type PrintOrderUpdateWithoutPaymentsInput = {
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1051,6 +1125,8 @@ export type PrintOrderUncheckedUpdateWithoutPaymentsInput = {
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   rateCardId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1064,6 +1140,8 @@ export type PrintOrderCreateWithoutProgressInput = {
   status?: $Enums.PrintOrderStatus
   platformFee?: number
   createdAt?: Date | string
+  sheetsRequired?: number
+  paperDeductedAt?: Date | string | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1084,6 +1162,8 @@ export type PrintOrderUncheckedCreateWithoutProgressInput = {
   platformFee?: number
   createdAt?: Date | string
   rateCardId?: number | null
+  sheetsRequired?: number
+  paperDeductedAt?: Date | string | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1113,6 +1193,8 @@ export type PrintOrderUpdateWithoutProgressInput = {
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1133,6 +1215,8 @@ export type PrintOrderUncheckedUpdateWithoutProgressInput = {
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   rateCardId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1146,6 +1230,8 @@ export type PrintOrderCreateWithoutRateCardInput = {
   status?: $Enums.PrintOrderStatus
   platformFee?: number
   createdAt?: Date | string
+  sheetsRequired?: number
+  paperDeductedAt?: Date | string | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1165,6 +1251,8 @@ export type PrintOrderUncheckedCreateWithoutRateCardInput = {
   status?: $Enums.PrintOrderStatus
   platformFee?: number
   createdAt?: Date | string
+  sheetsRequired?: number
+  paperDeductedAt?: Date | string | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1208,6 +1296,8 @@ export type PrintOrderCreateManyUserInput = {
   platformFee?: number
   createdAt?: Date | string
   rateCardId?: number | null
+  sheetsRequired?: number
+  paperDeductedAt?: Date | string | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1219,6 +1309,8 @@ export type PrintOrderUpdateWithoutUserInput = {
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1238,6 +1330,8 @@ export type PrintOrderUncheckedUpdateWithoutUserInput = {
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   rateCardId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1255,6 +1349,8 @@ export type PrintOrderUncheckedUpdateManyWithoutUserInput = {
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   rateCardId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1269,6 +1365,8 @@ export type PrintOrderCreateManyPrinterInput = {
   platformFee?: number
   createdAt?: Date | string
   rateCardId?: number | null
+  sheetsRequired?: number
+  paperDeductedAt?: Date | string | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1280,6 +1378,8 @@ export type PrintOrderUpdateWithoutPrinterInput = {
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1299,6 +1399,8 @@ export type PrintOrderUncheckedUpdateWithoutPrinterInput = {
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   rateCardId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1316,6 +1418,8 @@ export type PrintOrderUncheckedUpdateManyWithoutPrinterInput = {
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   rateCardId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1330,6 +1434,8 @@ export type PrintOrderCreateManyRateCardInput = {
   status?: $Enums.PrintOrderStatus
   platformFee?: number
   createdAt?: Date | string
+  sheetsRequired?: number
+  paperDeductedAt?: Date | string | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1341,6 +1447,8 @@ export type PrintOrderUpdateWithoutRateCardInput = {
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1360,6 +1468,8 @@ export type PrintOrderUncheckedUpdateWithoutRateCardInput = {
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1377,6 +1487,8 @@ export type PrintOrderUncheckedUpdateManyWithoutRateCardInput = {
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1432,6 +1544,8 @@ export type PrintOrderSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   platformFee?: boolean
   createdAt?: boolean
   rateCardId?: boolean
+  sheetsRequired?: boolean
+  paperDeductedAt?: boolean
   serialDate?: boolean
   serialSeq?: boolean
   serialNo?: boolean
@@ -1454,6 +1568,8 @@ export type PrintOrderSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ex
   platformFee?: boolean
   createdAt?: boolean
   rateCardId?: boolean
+  sheetsRequired?: boolean
+  paperDeductedAt?: boolean
   serialDate?: boolean
   serialSeq?: boolean
   serialNo?: boolean
@@ -1472,6 +1588,8 @@ export type PrintOrderSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ex
   platformFee?: boolean
   createdAt?: boolean
   rateCardId?: boolean
+  sheetsRequired?: boolean
+  paperDeductedAt?: boolean
   serialDate?: boolean
   serialSeq?: boolean
   serialNo?: boolean
@@ -1490,12 +1608,14 @@ export type PrintOrderSelectScalar = {
   platformFee?: boolean
   createdAt?: boolean
   rateCardId?: boolean
+  sheetsRequired?: boolean
+  paperDeductedAt?: boolean
   serialDate?: boolean
   serialSeq?: boolean
   serialNo?: boolean
 }
 
-export type PrintOrderOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "anonId" | "printerId" | "name" | "status" | "platformFee" | "createdAt" | "rateCardId" | "serialDate" | "serialSeq" | "serialNo", ExtArgs["result"]["printOrder"]>
+export type PrintOrderOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "anonId" | "printerId" | "name" | "status" | "platformFee" | "createdAt" | "rateCardId" | "sheetsRequired" | "paperDeductedAt" | "serialDate" | "serialSeq" | "serialNo", ExtArgs["result"]["printOrder"]>
 export type PrintOrderInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.PrintOrder$userArgs<ExtArgs>
   printer?: boolean | Prisma.PrinterDefaultArgs<ExtArgs>
@@ -1542,6 +1662,25 @@ export type $PrintOrderPayload<ExtArgs extends runtime.Types.Extensions.Internal
      * pricing became dynamic.
      */
     rateCardId: number | null
+    /**
+     * Physical sheets this order will pull out of the tray, banner included.
+     * 
+     * Computed from the line items at placement and frozen here for the same
+     * reason `platformFee` is: the check that accepted the order and the
+     * deduction that pays for it must be the same number. Recomputing at print
+     * time would let an edit to the line items change what the tray is charged.
+     */
+    sheetsRequired: number
+    /**
+     * When `Printer.storedPages` was decremented for this order. Null means the
+     * order still owes its paper — the placement check counts those sheets as
+     * already committed so two orders cannot be accepted against the same stock.
+     * 
+     * This is also the exactly-once guard: `updateStatuses` is idempotent by
+     * design (a retried batch may re-apply PRINTED), so the deduction is
+     * conditioned on this being null rather than on the status transition.
+     */
+    paperDeductedAt: Date | null
     serialDate: Date | null
     serialSeq: number | null
     serialNo: string | null
@@ -1983,6 +2122,8 @@ export interface PrintOrderFieldRefs {
   readonly platformFee: Prisma.FieldRef<"PrintOrder", 'Int'>
   readonly createdAt: Prisma.FieldRef<"PrintOrder", 'DateTime'>
   readonly rateCardId: Prisma.FieldRef<"PrintOrder", 'Int'>
+  readonly sheetsRequired: Prisma.FieldRef<"PrintOrder", 'Int'>
+  readonly paperDeductedAt: Prisma.FieldRef<"PrintOrder", 'DateTime'>
   readonly serialDate: Prisma.FieldRef<"PrintOrder", 'DateTime'>
   readonly serialSeq: Prisma.FieldRef<"PrintOrder", 'Int'>
   readonly serialNo: Prisma.FieldRef<"PrintOrder", 'String'>

@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { CreatePrinterDto } from './dto/create-printer.dto';
 import { UpdatePrinterDto } from './dto/update-printer.dto';
+import { AddPrinterPaperDto } from './dto/add-printer-paper.dto';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
@@ -110,6 +111,31 @@ export class PrinterService {
         throw new ConflictException(
           `Printer unique constraint violation (printingPointId or connectedUserId)`,
         );
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * Record a paper refill: `storedPages += addPages`.
+   *
+   * The increment is done by the database, not by reading the row and writing
+   * a sum back. An order reaching PRINTED decrements the same column, and the
+   * two must be able to interleave — a read-modify-write here would hand back
+   * the sheets that order just consumed.
+   *
+   * No transaction: this is a single atomic statement, and `update` on a
+   * missing id already raises P2025.
+   */
+  async addPaper(id: number, dto: AddPrinterPaperDto) {
+    try {
+      return await this.prisma.printer.update({
+        where: { id },
+        data: { storedPages: { increment: dto.addPages } },
+      });
+    } catch (e) {
+      if (e.code === 'P2025') {
+        throw new NotFoundException(`Printer with ID ${id} not found`);
       }
       throw e;
     }

@@ -46,11 +46,32 @@ create (draft) ──edit──> draft ──activate──> ACTIVE ──(anoth
 For each print, per printed side:
 
 1. The side's ink coverage (averaged across the pages placed on it under N-up) picks a **tier**: `<= tier0MaxPct` → tier 0, `<= tier1MaxPct` → tier 1, above → tier 2.
-2. The rate for `(printColor, sides, tier)` is charged for that side.
+2. The rate for `(printColor, sides, tier)` is charged for that side — except for the odd last side of a double-sided job, below.
 3. The per-print total is multiplied by `copies`, then rounded to a whole Taka and persisted on the `Print` row.
 4. The order total is the sum of the *persisted* per-print costs, plus `platformFee` **once**.
 
 A page the worker reported no usable coverage for is treated as 100% covered — the most expensive tier. Defaulting the other way would make a corrupt coverage array the cheapest possible input.
+
+### The odd last side of a double-sided job
+
+> A `DOUBLE_SIDED` job with an **odd number of physical sides** charges its **last side from the `SINGLE_SIDED` row** of the same colour.
+
+The last sheet of an odd-length duplex job has a blank back: it went through the machine as a single-sided print, so billing it at the duplex rate charged the customer the duplex rate for a sheet that was never duplexed.
+
+The unit is the **physical side after N-up grouping**, not `totalPages`. Under 2-up, a 6-page document is 3 sides — odd — even though the page count is even. Tier selection is unaffected: the odd side still prices from its own ink coverage, just against a different row.
+
+```
+3 pages, DOUBLE_SIDED, B_W, 1 copy
+  side 1  -> B_W_DOUBLE_SIDED[tier]
+  side 2  -> B_W_DOUBLE_SIDED[tier]
+  side 3  -> B_W_SINGLE_SIDED[tier]   <- blank back
+```
+
+Every copy of the document has the same odd last sheet, so the rule applies once per copy.
+
+**On the seeded card this rule changes no prices.** `prisma/seed.ts` sets the same rate for single- and double-sided (2.0 B_W, 3.0 COLOR), so the two rows are interchangeable and the total is identical either way. For the rule to have any price effect, activate a card whose `SINGLE_SIDED` rates differ from its `DOUBLE_SIDED` ones — which is the normal case, since duplexing is usually the cheaper option.
+
+A card missing the `SINGLE_SIDED` row for the colour being priced is **refused** (`400`) rather than falling back to the duplex rate. `activate` will not publish such a card, so this is unreachable in practice; it is checked because a silent fallback would restore the overcharge with nothing to notice it.
 
 **A price change never touches an existing order.** `Print.cost` and `PrintOrder.platformFee` are written at creation, and `PaymentsService` reprices from those persisted rows, never from the rate card. A card activated between checkout and the payment callback cannot change what that customer is asked to pay.
 

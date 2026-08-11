@@ -170,11 +170,51 @@ server-to-server check. In the same step:
 - The order becomes visible to the shop, and its files become downloadable by
   that shop's operator.
 
+### 4½ · The printer's own switch — `Printer.state`
+
+Orthogonal to everything above: an operator's explicit statement about whether
+the machine is open. It gates entry to this lifecycle, and at its strongest
+setting the fulfilment poll too — but never the status writes.
+
+| `state` | New orders | The machine's poll | `update-status` |
+|---|---|---|---|
+| `ONLINE` | accepted | paid queue | works |
+| `DRAINING` | refused `400` | paid queue | works |
+| `OFFLINE` | refused `400` | **empty** | works |
+
+`DRAINING` is closing time — the door shuts and the queue drains. `OFFLINE` is a
+machine that cannot print at all.
+
+`update-status` is deliberately ungated in every state. An operator must be able
+to mark work done on a closed machine — including work printed by hand — and the
+paper deduction below has to follow it, or a retired printer's stock stays wrong
+forever.
+
+> `OFFLINE` has no undo for the customer. `cancel` refuses any order with a
+> `SUCCESS` payment, so a paid `RECEIVED` order on an `OFFLINE` printer can be
+> neither printed nor cancelled by anyone. Prefer `DRAINING` and let the queue
+> empty. Full rules: [printer contract](printer/api-contract/README.md#printer-state).
+
 ### 5 · Fulfilment — `PRINTED`, then `SENT`
 
 Both are set by the shop through `POST /print-order/update-status`: bulk,
 all-or-nothing, forward-only, and idempotent at equal rank. `SENT` has no path
 back — re-opening a fulfilled job would put it back in the queue.
+
+**Paper leaves the tray here.** Reaching `PRINTED` — or `SENT`, which may be
+reached directly from `RECEIVED` — subtracts the order's `sheetsRequired` from
+`Printer.storedPages`, in the same transaction as the status write.
+
+This is the only axis that touches printer stock, and it is the right one: it is
+the point at which the system knows a job was actually produced. The deduction is
+guarded on `PrintOrder.paperDeductedAt IS NULL` rather than on the transition,
+because the transition is idempotent by design and the print client does retry
+it. An order walked `RECEIVED → PRINTED → SENT` is deducted exactly once.
+
+The sheets were reserved at placement: the availability check at order creation
+counts every order that is past `AWAITING_PAYMENT` and has not yet been deducted
+as already owing its paper, so the queue cannot be over-committed while it waits
+here.
 
 ### 6 · The machine's own view — `PrintOrderProgress.state`
 
@@ -190,8 +230,8 @@ rejecting.
 | `PRINTING` | Submitting page-range chunks to CUPS; `chunksDone`/`chunksTotal`/`sheetsDone` tick. |
 | `BANNER` | Printing the separator sheet that carries the serial number. |
 | `NEEDS_ATTENTION` | Stopped. `attentionReason` carries the CUPS reason: `OUT_OF_PAPER`, `PAPER_JAM`, … |
-| `DONE` | The device is finished. Does **not** by itself move the order to `PRINTED`. |
-| `FAILED` | The device gave up. The order stays `RECEIVED` — still owed to a customer who has paid. |
+| `DONE` | The device is finished. Does **not** by itself move the order to `PRINTED`, and does **not** deduct paper — both wait for `update-status`. |
+| `FAILED` | The device gave up. The order stays `RECEIVED` — still owed to a customer who has paid, and still holding its reserved sheets. |
 
 This axis moves in both directions (`PRINTING → NEEDS_ATTENTION → PRINTING`),
 which is precisely why it is not part of the order enum:

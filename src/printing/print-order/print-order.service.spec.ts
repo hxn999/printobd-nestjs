@@ -89,11 +89,26 @@ describe('PrintOrderService (payment gating)', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         delete: jest.fn().mockResolvedValue({}),
         deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+        // Paper already committed by this printer's paid-but-unprinted orders.
+        // Nothing owed by default, so the placement check sees the whole tray.
+        aggregate: jest
+          .fn()
+          .mockResolvedValue({ _sum: { sheetsRequired: null } }),
       },
       print: { findMany: jest.fn().mockResolvedValue([]) },
       printOrderProgress: { upsert: jest.fn().mockResolvedValue({}) },
       printer: {
-        findUnique: jest.fn().mockResolvedValue({ id: 5, connectedUserId: 9 }),
+        // Loaded with far more paper than any fixture order needs, so the
+        // stock check is not what these cases are about. The paper rules have
+        // their own describe block below.
+        findUnique: jest.fn().mockResolvedValue({
+          id: 5,
+          connectedUserId: 9,
+          state: 'ONLINE',
+          storedPages: 10000,
+          minPageThreshold: 30,
+        }),
+        update: jest.fn().mockResolvedValue({}),
       },
       // #10: the gateway session now carries the signed-in caller's real name
       // and email instead of a hardcoded fake customer.
@@ -490,9 +505,12 @@ describe('PrintOrderService (payment gating)', () => {
       // `connectedUserId: null` is what "inactive" means in this schema: both
       // findPrinterOrders and updateStatuses key off it, so nobody could ever
       // see — let alone fulfil or cancel — an order sent here.
+      // `state: 'ONLINE'` matters here: without it this would trip the printer-
+      // state check instead and pass for the wrong reason.
       prisma.printer.findUnique.mockResolvedValue({
         id: 5,
         connectedUserId: null,
+        state: 'ONLINE',
       });
 
       await expect(service.create(dto, user)).rejects.toThrow(
@@ -508,6 +526,207 @@ describe('PrintOrderService (payment gating)', () => {
       expect(prisma.printer.findUnique.mock.calls[0][0].where).toEqual({
         id: 5,
       });
+    });
+  });
+
+  /**
+   * The operator's own switch — an explicit "this machine is closed", as opposed
+   * to `connectedUserId: null`, which only ever meant "no account is linked".
+   *
+   * `DRAINING` closes the door and lets the queue empty; `OFFLINE` also
+   * withholds the queue from the machine. Neither may take a customer's money.
+   */
+  describe('create — printer state', () => {
+    const inState = (state: string) =>
+      prisma.printer.findUnique.mockResolvedValue({
+        id: 5,
+        connectedUserId: 9,
+        state,
+        storedPages: 10000,
+        minPageThreshold: 30,
+      });
+
+    it.each(['DRAINING', 'OFFLINE'])(
+      'refuses a new order when the printer is %s',
+      async (state) => {
+        inState(state);
+
+        await expect(service.create(dto, user)).rejects.toThrow(
+          BadRequestException,
+        );
+
+        // Above all: no payment session. A closed shop must never take money.
+        expect(prisma.printOrder.create).not.toHaveBeenCalled();
+        expect(payments.createPaymentSession).not.toHaveBeenCalled();
+      },
+    );
+
+    it('accepts orders when ONLINE', async () => {
+      inState('ONLINE');
+
+      await expect(service.create(dto, user)).resolves.toBeDefined();
+    });
+
+    it('distinguishes a shop that has closed from one that is out of service', async () => {
+      // The two states mean different things to a customer — "try later" vs.
+      // "try somewhere else" — and a single generic message would collapse them.
+      inState('DRAINING');
+      await expect(service.create(dto, user)).rejects.toThrow(/try again later/);
+
+      inState('OFFLINE');
+      await expect(service.create(dto, user)).rejects.toThrow(/out of service/);
+    });
+
+    it('reports the state, not the paper, when the printer is both off and empty', async () => {
+      // Both are true; only one is the reason. Refilling a DRAINING printer
+      // would not make the order go through, so saying "out of paper" would
+      // send the shop to fix the wrong thing.
+      prisma.printer.findUnique.mockResolvedValue({
+        id: 5,
+        connectedUserId: 9,
+        state: 'DRAINING',
+        storedPages: 0,
+        minPageThreshold: 30,
+      });
+
+      await expect(service.create(dto, user)).rejects.toThrow(
+        /not accepting new orders/,
+      );
+    });
+
+    it('refuses before doing any of the expensive work', async () => {
+      inState('OFFLINE');
+
+      await expect(service.create(dto, user)).rejects.toThrow(
+        BadRequestException,
+      );
+
+      // The state check sits directly after the printer lookup, so none of the
+      // file, pricing or paper work should have run.
+      expect(prisma.fileProcess.findMany).not.toHaveBeenCalled();
+      expect(pricing.getActiveCard).not.toHaveBeenCalled();
+      expect(prisma.printOrder.aggregate).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * Paper stock. The fixture file is 2 pages, so the default order is
+   * 2 sheets + 1 banner = 3.
+   *
+   * Accepting an order a printer cannot finish takes the customer's money for a
+   * job that will stall at OUT_OF_PAPER, so the check has to run before the
+   * order row exists — not before the payment session, which is too late.
+   */
+  describe('create — paper stock', () => {
+    /** Load the tray with exactly `storedPages`, reserve `minPageThreshold`. */
+    const withTray = (storedPages: number, minPageThreshold = 30) =>
+      prisma.printer.findUnique.mockResolvedValue({
+        id: 5,
+        connectedUserId: 9,
+        state: 'ONLINE',
+        storedPages,
+        minPageThreshold,
+      });
+
+    it('reserves a sheet for the banner on top of the printed pages', async () => {
+      await service.create(dto, user);
+
+      expect(prisma.printOrder.create.mock.calls[0][0].data.sheetsRequired).toBe(
+        3,
+      );
+    });
+
+    it('accepts an order that lands exactly on the reserve', async () => {
+      // The worked example: 35 loaded, 5 needed, floor of 30. 35 - 5 = 30, and
+      // the floor is inclusive — a shop that says "never below 30" means 30 is
+      // acceptable.
+      withTray(35);
+      const fiveSheets = {
+        ...dto,
+        prints: [{ fileProcessId: 1, name: 'doc', copies: 2 }],
+      };
+
+      await expect(service.create(fiveSheets, user)).resolves.toBeDefined();
+      expect(prisma.printOrder.create.mock.calls[0][0].data.sheetsRequired).toBe(
+        5,
+      );
+    });
+
+    it('refuses an order that would break the reserve', async () => {
+      // Same 5-sheet order against 33: 33 - 5 = 28, below the floor of 30.
+      withTray(33);
+
+      await expect(
+        service.create(
+          { ...dto, prints: [{ fileProcessId: 1, name: 'doc', copies: 2 }] },
+          user,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      // Refused outright: no order row, and above all no payment session. An
+      // order that cannot be printed must never reach the gateway.
+      expect(prisma.printOrder.create).not.toHaveBeenCalled();
+      expect(payments.createPaymentSession).not.toHaveBeenCalled();
+    });
+
+    it('counts sheets, not printed sides, for a duplex job', async () => {
+      // 2 pages duplex is one sheet, plus the banner.
+      await service.create(
+        { ...dto, prints: [{ fileProcessId: 1, name: 'doc', sides: 'DOUBLE_SIDED' }] },
+        user,
+      );
+
+      expect(prisma.printOrder.create.mock.calls[0][0].data.sheetsRequired).toBe(
+        2,
+      );
+    });
+
+    it('subtracts paper already owed by orders that have not printed yet', async () => {
+      // The tray holds 40 but 8 sheets are spoken for by paid, unprinted jobs.
+      // 40 - 8 = 32 available, minus this order's 3 = 29, under the floor of 30.
+      // Without the committed-orders term this would be accepted and the queue
+      // would run the shop dry.
+      withTray(40);
+      prisma.printOrder.aggregate.mockResolvedValue({
+        _sum: { sheetsRequired: 8 },
+      });
+
+      await expect(service.create(dto, user)).rejects.toThrow(
+        BadRequestException,
+      );
+
+      const { where } = prisma.printOrder.aggregate.mock.calls[0][0];
+      expect(where.printerId).toBe(5);
+      expect(where.paperDeductedAt).toBeNull();
+      // AWAITING_PAYMENT is deliberately absent: an abandoned checkout must not
+      // hold a shop's paper hostage.
+      expect(where.status.in).not.toContain('AWAITING_PAYMENT');
+    });
+
+    it('treats an empty tray as empty rather than as unknown', async () => {
+      // A printer nobody has entered stock for sits at 0 and takes no orders.
+      withTray(0, 0);
+
+      await expect(service.create(dto, user)).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('says how many sheets are needed and how many are spare', async () => {
+      // 32 - 30 leaves 2 spare against the 3 this order needs.
+      withTray(32);
+
+      await expect(service.create(dto, user)).rejects.toThrow(
+        /needs 3 sheets, 2 available/,
+      );
+    });
+
+    it('never reports a negative spare figure to the customer', async () => {
+      // The tray is already below its own reserve. That is a fact about the
+      // printer, not about this order, and "-25 available" is nonsense.
+      withTray(5);
+
+      await expect(service.create(dto, user)).rejects.toThrow(/0 available/);
     });
   });
 
@@ -793,6 +1012,45 @@ describe('PrintOrderService (payment gating)', () => {
     });
   });
 
+  describe('findPrinterOrders — printer state', () => {
+    const inState = (state: string) =>
+      prisma.printer.findUnique.mockResolvedValue({
+        id: 5,
+        connectedUserId: 9,
+        state,
+        storedPages: 10000,
+        minPageThreshold: 30,
+      });
+
+    it('withholds the queue from an OFFLINE machine', async () => {
+      inState('OFFLINE');
+
+      await expect(service.findPrinterOrders(7)).resolves.toEqual({
+        data: [],
+        meta: { total: 0, page: 1, limit: 10, totalPages: 0 },
+      });
+
+      // An empty page, not a 403 — the client polls this on a loop and a printer
+      // being out of service is a normal thing to poll during. It should also
+      // not have gone looking for orders at all.
+      expect(prisma.printOrder.findMany).not.toHaveBeenCalled();
+    });
+
+    it('still sends the paid queue to a DRAINING machine', async () => {
+      // This is the whole difference between the two states: DRAINING closes the
+      // door but finishes the work people have already paid for.
+      inState('DRAINING');
+
+      await service.findPrinterOrders(7);
+
+      expect(prisma.printOrder.findMany.mock.calls[0][0].where).toEqual({
+        printerId: 5,
+        status: 'RECEIVED',
+        payments: { some: { status: 'SUCCESS' } },
+      });
+    });
+  });
+
   describe('findPrinterOrders', () => {
     it('sends only paid orders that still need printing', async () => {
       await service.findPrinterOrders(7);
@@ -904,14 +1162,19 @@ describe('PrintOrderService (payment gating)', () => {
 
     it('updates a paid order', async () => {
       prisma.printOrder.findMany.mockResolvedValue([
-        { id: 1, printerId: 5, status: 'RECEIVED' },
+        { id: 1, printerId: 5, status: 'RECEIVED', sheetsRequired: 3 },
       ]);
 
       await expect(service.updateStatuses(7, updates)).resolves.toEqual({
         success: true,
         updatedCount: 1,
       });
-      expect(prisma.printOrder.updateMany).toHaveBeenCalledTimes(1);
+      // Two writes now: the guarded status move, then the guarded claim on the
+      // order's paper. The status write is the first.
+      expect(prisma.printOrder.updateMany).toHaveBeenCalledTimes(2);
+      expect(prisma.printOrder.updateMany.mock.calls[0][0].data).toEqual({
+        status: 'PRINTED',
+      });
     });
 
     /**
@@ -1023,6 +1286,170 @@ describe('PrintOrderService (payment gating)', () => {
       ).resolves.toMatchObject({ success: true });
     });
 
+    /**
+     * Paper leaves the tray here — the one point in the system where a job is
+     * known to have actually been produced.
+     *
+     * The status transition above is deliberately idempotent (a retried batch
+     * is a success, not a 400), and the print client does retry: the poll logs
+     * in docs/thingstodo.md show it re-reporting orders it has already marked
+     * printed. So the decrement cannot key off the transition — it keys off
+     * `paperDeductedAt`, and these cases are what pin that.
+     */
+    describe('paper deduction', () => {
+      const received = (sheetsRequired = 6) =>
+        prisma.printOrder.findMany.mockResolvedValue([
+          { id: 1, printerId: 5, status: 'RECEIVED', sheetsRequired },
+        ]);
+
+      /** Status write succeeds; the paper claim resolves to `claimed`. */
+      const claim = (claimed: boolean) =>
+        prisma.printOrder.updateMany
+          .mockResolvedValueOnce({ count: 1 })
+          .mockResolvedValueOnce({ count: claimed ? 1 : 0 });
+
+      it('takes the order’s sheets out of the tray when it prints', async () => {
+        received(6);
+        claim(true);
+
+        await service.updateStatuses(7, {
+          orderStatus: [{ id: 1, status: 'PRINTED' as any }],
+        });
+
+        expect(prisma.printer.update).toHaveBeenCalledWith({
+          where: { id: 5 },
+          // `decrement`, not a computed absolute: a refill landing at the same
+          // moment has to add to whatever this leaves behind.
+          data: { storedPages: { decrement: 6 } },
+        });
+      });
+
+      it('claims the order by its deduction timestamp, not by its status', async () => {
+        received();
+        claim(true);
+
+        await service.updateStatuses(7, {
+          orderStatus: [{ id: 1, status: 'PRINTED' as any }],
+        });
+
+        const { where, data } = prisma.printOrder.updateMany.mock.calls[1][0];
+        expect(where).toEqual({ id: 1, paperDeductedAt: null });
+        expect(data.paperDeductedAt).toBeInstanceOf(Date);
+      });
+
+      it('does not deduct twice when the client re-reports a printed order', async () => {
+        // The second call claims nothing: another run already set the
+        // timestamp. Without this guard every retried poll would empty the
+        // tray a little further for a job printed once.
+        received();
+        claim(false);
+
+        await service.updateStatuses(7, {
+          orderStatus: [{ id: 1, status: 'PRINTED' as any }],
+        });
+
+        expect(prisma.printer.update).not.toHaveBeenCalled();
+      });
+
+      it('deducts for SENT too, since RECEIVED may skip PRINTED entirely', async () => {
+        received(4);
+        claim(true);
+
+        await service.updateStatuses(7, {
+          orderStatus: [{ id: 1, status: 'SENT' as any }],
+        });
+
+        expect(prisma.printer.update).toHaveBeenCalledWith({
+          where: { id: 5 },
+          data: { storedPages: { decrement: 4 } },
+        });
+      });
+
+      it('deducts only once across PRINTED then SENT', async () => {
+        // PRINTED claims the paper; the later SENT finds the timestamp set.
+        received();
+        claim(true);
+
+        await service.updateStatuses(7, {
+          orderStatus: [{ id: 1, status: 'PRINTED' as any }],
+        });
+        expect(prisma.printer.update).toHaveBeenCalledTimes(1);
+
+        prisma.printOrder.findMany.mockResolvedValue([
+          { id: 1, printerId: 5, status: 'PRINTED', sheetsRequired: 6 },
+        ]);
+        claim(false);
+
+        await service.updateStatuses(7, {
+          orderStatus: [{ id: 1, status: 'SENT' as any }],
+        });
+        expect(prisma.printer.update).toHaveBeenCalledTimes(1);
+      });
+
+      it('leaves the tray alone when the status write is rolled back', async () => {
+        // A row that moved underneath the batch fails the whole transaction —
+        // the paper must not move either.
+        received();
+        prisma.printOrder.updateMany.mockResolvedValue({ count: 0 });
+
+        await expect(
+          service.updateStatuses(7, {
+            orderStatus: [{ id: 1, status: 'PRINTED' as any }],
+          }),
+        ).rejects.toThrow(BadRequestException);
+
+        expect(prisma.printer.update).not.toHaveBeenCalled();
+      });
+
+      it('still deducts on an OFFLINE printer', async () => {
+        // update-status is deliberately never gated on printer state. An
+        // operator must be able to close a machine down and still mark work
+        // done — including work printed by hand — and the paper accounting has
+        // to follow, or a retired printer's stock is wrong forever.
+        prisma.printer.findUnique.mockResolvedValue({
+          id: 5,
+          connectedUserId: 9,
+          state: 'OFFLINE',
+          storedPages: 10000,
+          minPageThreshold: 30,
+        });
+        received(6);
+        claim(true);
+
+        await expect(
+          service.updateStatuses(7, {
+            orderStatus: [{ id: 1, status: 'PRINTED' as any }],
+          }),
+        ).resolves.toMatchObject({ success: true });
+
+        expect(prisma.printer.update).toHaveBeenCalledWith({
+          where: { id: 5 },
+          data: { storedPages: { decrement: 6 } },
+        });
+      });
+
+      it('deducts each order in a batch against its own sheet count', async () => {
+        prisma.printOrder.findMany.mockResolvedValue([
+          { id: 1, printerId: 5, status: 'RECEIVED', sheetsRequired: 3 },
+          { id: 2, printerId: 5, status: 'RECEIVED', sheetsRequired: 11 },
+        ]);
+        prisma.printOrder.updateMany.mockResolvedValue({ count: 1 });
+
+        await service.updateStatuses(7, {
+          orderStatus: [
+            { id: 1, status: 'PRINTED' as any },
+            { id: 2, status: 'PRINTED' as any },
+          ],
+        });
+
+        expect(
+          prisma.printer.update.mock.calls.map(
+            (c: any[]) => c[0].data.storedPages.decrement,
+          ),
+        ).toEqual([3, 11]);
+      });
+    });
+
     it('is all-or-nothing when one order in the batch moves backwards', async () => {
       prisma.printOrder.findMany.mockResolvedValue([
         { id: 1, printerId: 5, status: 'RECEIVED' },
@@ -1106,7 +1533,9 @@ describe('PrintOrderService (payment gating)', () => {
       ).resolves.toEqual({ success: true, updatedCount: 2 });
 
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-      expect(prisma.printOrder.updateMany).toHaveBeenCalledTimes(2);
+      // Two writes per order — the status move and the paper claim — all four
+      // inside the single transaction above.
+      expect(prisma.printOrder.updateMany).toHaveBeenCalledTimes(4);
     });
   });
 

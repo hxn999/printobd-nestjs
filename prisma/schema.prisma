@@ -137,6 +137,28 @@ model Printer {
   name            String
   connectedUserId Int?   @unique // OneToOne, nullable
 
+  /// Open for business, or not. See `PrinterState` for what each value gates.
+  ///
+  /// Defaults to ONLINE: unlike `storedPages`, this must not change the
+  /// behaviour of a single existing printer when it deploys.
+  state PrinterState @default(ONLINE)
+
+  /// Sheets of paper currently loaded in the tray.
+  ///
+  /// Decremented exactly once per order, when the order reaches PRINTED or SENT
+  /// (see `PrintOrder.paperDeductedAt`). Refilled through
+  /// `POST /api/printer/:id/paper`.
+  ///
+  /// Allowed to go negative. A machine that printed on paper we did not know
+  /// about is a real state, and clamping at zero would hide it — the placement
+  /// check reads a negative value as "no paper", which is the right answer.
+  storedPages Int @default(0)
+
+  /// Reserve floor, in sheets. An order is refused at placement if fulfilling
+  /// it would leave the tray below this. Keeps a shop from being emptied by
+  /// customer orders with nothing left for walk-ins or a reprint.
+  minPageThreshold Int @default(30)
+
   printingPoint PrintingPoint @relation(fields: [printingPointId], references: [id], onDelete: Cascade)
   connectedUser User?         @relation(fields: [connectedUserId], references: [id], onDelete: SetNull)
 
@@ -165,6 +187,23 @@ model PrintOrder {
   /// pricing became dynamic.
   rateCardId Int?
 
+  /// Physical sheets this order will pull out of the tray, banner included.
+  ///
+  /// Computed from the line items at placement and frozen here for the same
+  /// reason `platformFee` is: the check that accepted the order and the
+  /// deduction that pays for it must be the same number. Recomputing at print
+  /// time would let an edit to the line items change what the tray is charged.
+  sheetsRequired Int @default(0)
+
+  /// When `Printer.storedPages` was decremented for this order. Null means the
+  /// order still owes its paper — the placement check counts those sheets as
+  /// already committed so two orders cannot be accepted against the same stock.
+  ///
+  /// This is also the exactly-once guard: `updateStatuses` is idempotent by
+  /// design (a retried batch may re-apply PRINTED), so the deduction is
+  /// conditioned on this being null rather than on the status transition.
+  paperDeductedAt DateTime?
+
   // Counter-facing order number, minted only once a payment is verified (see
   // PrintOrderSerialCounter). Null for an order nobody ever paid for.
   serialDate DateTime? @db.Date // the local calendar day the serial belongs to
@@ -184,6 +223,10 @@ model PrintOrder {
 
   @@unique([printerId, serialDate, serialSeq])
   @@index([printerId, serialDate])
+  // The paper-availability query at order placement: sheets owed by this
+  // printer's committed-but-undeducted orders. All three columns are in its
+  // WHERE, and it runs on every order created.
+  @@index([printerId, status, paperDeductedAt])
 }
 
 /// One row per printer per day, holding the last serial handed out. The row is
@@ -654,6 +697,31 @@ model RateCardRate {
 // ============================================================
 // ENUMS
 // ============================================================
+
+/// Whether a printer is open for business — a deliberate operator decision,
+/// unlike `connectedUserId` being null, which merely means no account is linked.
+///
+/// Deliberately *not* called a kill switch: `FleetControl.killSwitch` already
+/// owns that name and stops the fleet **updating its software**. Two unrelated
+/// levers with one name is how the wrong one gets pulled during an incident.
+enum PrinterState {
+  /// Takes new orders, and its paid queue is visible to the machine.
+  ONLINE
+
+  /// Closed to new business, still finishing what customers have already paid
+  /// for. The everyday "off" — a shop shutting for the evening.
+  DRAINING
+
+  /// Out of service. New orders refused *and* the paid queue withheld from the
+  /// machine. The emergency stop: broken, stolen, being moved.
+  ///
+  /// Strands paying customers by construction. `PrintOrderService.cancel`
+  /// refuses any order carrying a SUCCESS payment — the money moved and there is
+  /// no refund path here — so a paid RECEIVED order on an OFFLINE printer can be
+  /// neither printed nor cancelled by anyone. Prefer DRAINING and let the queue
+  /// empty first.
+  OFFLINE
+}
 
 enum PrintOrderStatus {
   // Created state. An order is unfulfillable until a *verified* payment moves it

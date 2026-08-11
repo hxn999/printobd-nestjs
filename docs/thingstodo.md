@@ -27,11 +27,6 @@
 [backend]jpeg , jpg printing not working
 
 
-[frontend]add a refresh button in frontend my prints page
-[frontend]show DD-XXX serialNo in my prints page
-[backend]the put the right ratecard
-[frontend]fetch the latest ratecard and show it to price list
-[frontend]implement ratecard admin crud
 
 
 The v1.3.5 release finished successfully — that part is done.
@@ -46,12 +41,53 @@ That points at either a jar-scoping bug (cookie set but not sent) or a backend-s
 Want me to dig into this as its own fix — checking whether it's a cookie-jar/domain-scoping bug in session.go versus a backend-side issue on the dev API? It's unrelated enough to the banner change that I'd treat it as a separate task rather than bundling it into what already shipped.
 [client] tokens are not refreshing in print client
 
-[backend]double sided odd page print page count + 1
-[backend]printer available page count , dont receive orders when printer is out of pages
-[backend]printer/device kill switch turn on and off
+[backend][DONE 2026-08-12] double sided odd page print page count + 1
+   -> shipped as: the last side of an odd-length duplex job is charged at the
+      SINGLE_SIDED rate, not as an extra page. Same intent (stop charging the
+      duplex rate for a sheet with a blank back), fewer surprises than +1.
+      No price change on the seeded card - single and double are both 2.0/3.0
+      there, so a card with differing rates has to be activated for it to bite.
+[backend][DONE 2026-08-12] printer available page count , dont receive orders when printer is out of pages
+   -> Printer.storedPages + minPageThreshold (default 30). Counts SHEETS, so a
+      duplex job is half its pages, +1 for the banner. Paid-but-unprinted orders
+      hold their sheets so a burst cannot over-commit. Deducted once on
+      -> PRINTED / -> SENT. Refill: POST /api/printer/:id/paper {addPages}.
+      NOTE: every existing printer defaults to storedPages 0 and will refuse all
+      orders until its tray count is entered. Do this at deploy, not after.
+   see docs/changelog/2026-08-12-duplex-odd-page-and-paper-stock.md
+[backend][PRINTER HALF DONE 2026-08-13] printer/device kill switch turn on and off
+   -> Printer.state = ONLINE | DRAINING | OFFLINE, flipped with
+      PATCH /api/printer/:id {"state":"DRAINING"}. DRAINING = closing time
+      (refuses new orders, still prints the paid queue). OFFLINE = out of
+      service (also hides the queue from the machine). update-status is never
+      gated, so an operator can still mark work done on a closed machine and the
+      paper accounting stays right.
+      WARNING: OFFLINE strands paid orders — cancel refuses anything with a
+      SUCCESS payment and there is no refund path, so a paid RECEIVED order on
+      an OFFLINE printer can't be printed OR cancelled. Use DRAINING first.
+      Deliberately NOT called killSwitch — FleetControl.killSwitch already owns
+      that name and stops the fleet UPDATING, which is a different lever.
+   -> DEVICE half still open. Note Device.held (quarantine one machine from
+      updates) and FleetControl.killSwitch (stop the whole fleet updating)
+      already exist — decide whether the device half means anything beyond
+      those, or whether this TODO is really finished.
+   see docs/changelog/2026-08-12-duplex-odd-page-and-paper-stock.md
 
 
 [client] i think the possible reason that cilent refreshing not working is i was using both account to use in admin panel and device which made it to race one another
 
 [updater 2026-08-11 01:33:02] WARN  session   refresh failed (refresh HTTP 401) — falling back to a full login
 [client] refresh fails does full login
+
+[backend-frontend] payment cancel fails doesnt redirects to website
+
+
+[frontend]implement the changelog from pagecount+1 , printer available page count field to admin panel
+   -> unblocked: docs/changelog/2026-08-12-duplex-odd-page-and-paper-stock.md
+      has the request/response shapes and a "Re-implementing the changed
+      contracts" section. Admin panel needs: storedPages + minPageThreshold on
+      the printer create/edit form, a refill button hitting
+      POST /api/printer/:id/paper, and handling for the new out-of-paper 400 on
+      checkout. Plus the printer on/off control (PATCH state) and the two new
+      printer-state 400s on checkout — default the toggle to DRAINING, and put
+      the OFFLINE warning in front of anyone who picks it.

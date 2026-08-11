@@ -186,6 +186,13 @@ export type IntNullableFilter<$PrismaModel = never> = {
   not?: Prisma.NestedIntNullableFilter<$PrismaModel> | number | null
 }
 
+export type EnumPrinterStateFilter<$PrismaModel = never> = {
+  equals?: $Enums.PrinterState | Prisma.EnumPrinterStateFieldRefInput<$PrismaModel>
+  in?: $Enums.PrinterState[] | Prisma.ListEnumPrinterStateFieldRefInput<$PrismaModel>
+  notIn?: $Enums.PrinterState[] | Prisma.ListEnumPrinterStateFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumPrinterStateFilter<$PrismaModel> | $Enums.PrinterState
+}
+
 export type IntNullableWithAggregatesFilter<$PrismaModel = never> = {
   equals?: number | Prisma.IntFieldRefInput<$PrismaModel> | null
   in?: number[] | Prisma.ListIntFieldRefInput<$PrismaModel> | null
@@ -200,6 +207,16 @@ export type IntNullableWithAggregatesFilter<$PrismaModel = never> = {
   _sum?: Prisma.NestedIntNullableFilter<$PrismaModel>
   _min?: Prisma.NestedIntNullableFilter<$PrismaModel>
   _max?: Prisma.NestedIntNullableFilter<$PrismaModel>
+}
+
+export type EnumPrinterStateWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.PrinterState | Prisma.EnumPrinterStateFieldRefInput<$PrismaModel>
+  in?: $Enums.PrinterState[] | Prisma.ListEnumPrinterStateFieldRefInput<$PrismaModel>
+  notIn?: $Enums.PrinterState[] | Prisma.ListEnumPrinterStateFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumPrinterStateWithAggregatesFilter<$PrismaModel> | $Enums.PrinterState
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumPrinterStateFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumPrinterStateFilter<$PrismaModel>
 }
 
 export type EnumPrintOrderStatusFilter<$PrismaModel = never> = {
@@ -691,6 +708,13 @@ export type NestedStringNullableWithAggregatesFilter<$PrismaModel = never> = {
   _max?: Prisma.NestedStringNullableFilter<$PrismaModel>
 }
 
+export type NestedEnumPrinterStateFilter<$PrismaModel = never> = {
+  equals?: $Enums.PrinterState | Prisma.EnumPrinterStateFieldRefInput<$PrismaModel>
+  in?: $Enums.PrinterState[] | Prisma.ListEnumPrinterStateFieldRefInput<$PrismaModel>
+  notIn?: $Enums.PrinterState[] | Prisma.ListEnumPrinterStateFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumPrinterStateFilter<$PrismaModel> | $Enums.PrinterState
+}
+
 export type NestedIntNullableWithAggregatesFilter<$PrismaModel = never> = {
   equals?: number | Prisma.IntFieldRefInput<$PrismaModel> | null
   in?: number[] | Prisma.ListIntFieldRefInput<$PrismaModel> | null
@@ -716,6 +740,16 @@ export type NestedFloatNullableFilter<$PrismaModel = never> = {
   gt?: number | Prisma.FloatFieldRefInput<$PrismaModel>
   gte?: number | Prisma.FloatFieldRefInput<$PrismaModel>
   not?: Prisma.NestedFloatNullableFilter<$PrismaModel> | number | null
+}
+
+export type NestedEnumPrinterStateWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.PrinterState | Prisma.EnumPrinterStateFieldRefInput<$PrismaModel>
+  in?: $Enums.PrinterState[] | Prisma.ListEnumPrinterStateFieldRefInput<$PrismaModel>
+  notIn?: $Enums.PrinterState[] | Prisma.ListEnumPrinterStateFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumPrinterStateWithAggregatesFilter<$PrismaModel> | $Enums.PrinterState
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumPrinterStateFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumPrinterStateFilter<$PrismaModel>
 }
 
 export type NestedEnumPrintOrderStatusFilter<$PrismaModel = never> = {

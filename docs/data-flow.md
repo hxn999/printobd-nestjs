@@ -79,13 +79,24 @@ flowchart TD
   S7 -->|"≤ 10%"| T0["tier 0 — light"]:::cost
   S7 -->|"10–50%"| T1["tier 1 — medium"]:::cost
   S7 -->|"> 50%"| T2["tier 2 — heavy"]:::cost
-  T0 --> RC{"lookup RATE_CARD<br/>[printColor_sides][tier]"}:::decision
+  T0 --> RC{"lookup rate card<br/>[printColor_sides][tier]"}:::decision
   T1 --> RC
   T2 --> RC
-  RC --> SUM["sum rate across every<br/>physical side"]:::cost
-  SUM --> MUL["× copies"]:::cost
+  RC --> ODD{"DOUBLE_SIDED and an<br/>odd number of sides?"}:::decision
+  ODD -->|no| SUM
+  ODD -->|yes| LAST["last side only:<br/>use [printColor_SINGLE_SIDED][tier]<br/>— its back is blank"]:::cost
+  LAST --> SUM
+  SUM["sum rate across every<br/>physical side"]:::cost --> MUL["× copies"]:::cost
   MUL --> OUT["line cost (float)<br/>→ rounded for storage,<br/>unrounded float summed into order total"]:::cost
 ```
+
+**The odd last side of a duplex job.** When a `DOUBLE_SIDED` line item works out
+to an odd number of physical sides, the final side is charged from the
+`SINGLE_SIDED` row of the same colour: that sheet has a blank back and went
+through the machine as a single-sided print. Oddness is decided on physical
+sides *after* N-up grouping, not on `totalPages` — 6 pages 2-up is 3 sides. The
+tier is unaffected; only which row is read changes. Full rules:
+[pricing contract](modules/pricing/api-contract/README.md#the-odd-last-side-of-a-double-sided-job).
 
 ### Rate card — Tk per physical printed side, by ink-coverage tier
 

@@ -101,6 +101,15 @@ async function main() {
           // Flat across the three tiers, which is what the hardcoded card in
           // src/lib/cost.ts had collapsed to. Coverage-based pricing is now a
           // matter of editing tier 1 and 2 through the API, not a deploy.
+          //
+          // Flat across `sides` too, which has a second consequence now: an
+          // odd-length double-sided job bills its last side from the
+          // SINGLE_SIDED row, and while these two rates are equal that rule
+          // cannot change any price. Left alone deliberately — this seeds only
+          // when there is no active card, and inventing a duplex discount here
+          // would be a pricing decision, not a default. To give the rule effect,
+          // activate a card through /api/pricing whose SINGLE_SIDED rates are
+          // higher than its DOUBLE_SIDED ones.
           rate: printColor === "COLOR" ? 3.0 : 2.0,
         })),
       ),

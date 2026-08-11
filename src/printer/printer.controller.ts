@@ -12,6 +12,7 @@
 import { PrinterService } from './printer.service';
 import { CreatePrinterDto } from './dto/create-printer.dto';
 import { UpdatePrinterDto } from './dto/update-printer.dto';
+import { AddPrinterPaperDto } from './dto/add-printer-paper.dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { RequirePermissionGuard } from '../auth/require-permission.guard';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
@@ -74,6 +75,24 @@ export class PrinterController {
   @ApiResponse({ status: 404, description: 'Printer not found.' })
   update(@Param('id', ParseIntPipe) id: number, @Body() updatePrinterDto: UpdatePrinterDto) {
     return this.printerService.update(id, updatePrinterDto);
+  }
+
+  @Post(':id/paper')
+  @RequirePermissions('PRINTER_WRITE')
+  @ApiOperation({
+    summary: 'Record a paper refill (adds to the stored sheet count)',
+  })
+  @ApiResponse({
+    status: 201,
+    description: 'Paper added. Returns the printer with its new storedPages.',
+  })
+  @ApiResponse({ status: 400, description: 'Bad Request.' })
+  @ApiResponse({ status: 404, description: 'Printer not found.' })
+  addPaper(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() addPrinterPaperDto: AddPrinterPaperDto,
+  ) {
+    return this.printerService.addPaper(id, addPrinterPaperDto);
   }
 
   @Delete(':id')

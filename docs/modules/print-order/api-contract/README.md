@@ -97,12 +97,38 @@ Create an order from one or more of the caller's own (already-processed) uploads
 
 ### Validation sequence (in order)
 
-1. `printerId` must reference an existing printer with a non-null connected operator (otherwise nothing could ever fulfil or even cancel the order) → `404` / `400`.
-2. Every `fileProcessId` must be unique within the request → `400`.
-3. Every `fileProcessId` must resolve to a `FileProcess` the **caller owns** → `404` (same message whether the row is absent or belongs to someone else — a distinct `403` would confirm the id exists).
-4. Every referenced file must have `status: DONE` (finished background processing) → `400`.
-5. No referenced file may already back a `Print` on another order → `400`, naming the offending ids.
-6. Cost is computed server-side per print (`src/lib/cost.ts`) from the file's persisted `totalPages`/`inkCoveragePct` — client-sent price hints don't exist in this DTO at all.
+1. `printerId` must reference an existing printer → `404`.
+2. That printer's `state` must be `ONLINE` → `400`. `DRAINING` (closed to new business, still finishing its paid queue) and `OFFLINE` (out of service) both refuse, with different messages — see [Printer state](../../printer/api-contract/README.md#printer-state). Checked before everything below it, so a shop that has deliberately closed is reported as closed rather than as having no operator or as low on paper.
+3. The printer must have a non-null connected operator (otherwise nothing could ever fulfil or even cancel the order) → `400`.
+4. Every `fileProcessId` must be unique within the request → `400`.
+5. Every `fileProcessId` must resolve to a `FileProcess` the **caller owns** → `404` (same message whether the row is absent or belongs to someone else — a distinct `403` would confirm the id exists).
+6. Every referenced file must have `status: DONE` (finished background processing) → `400`.
+7. No referenced file may already back a `Print` on another order → `400`, naming the offending ids.
+8. Cost is computed server-side per print (`src/lib/cost.ts`) from the file's persisted `totalPages`/`inkCoveragePct` — client-sent price hints don't exist in this DTO at all.
+9. **The printer must be holding enough paper** to finish the order without dropping below its reserve → `400`. See below.
+
+### Paper availability
+
+The order's sheet count is computed from the same line-item options that priced it, and the printer must be able to cover it:
+
+```
+sheetsRequired = Σ sheetsForPrint(print) + 1        # the +1 is the banner
+available      = printer.storedPages − (sheets owed by committed, undeducted orders)
+
+accepted  ⟺  available − sheetsRequired >= printer.minPageThreshold
+```
+
+**Sheets, not printed sides.** A `DOUBLE_SIDED` print puts two sides on one piece of paper, so `sheetsForPrint` is `ceil(physicalSides / 2)` for duplex and `physicalSides` for simplex, then `× copies`. The rounding is per copy — 4 copies of a 3-side duplex job is 8 sheets, not 6.
+
+**The banner counts once per order**, not once per print: it is the separator sheet carrying `serialNo`, and there is one serial per order however many files it names.
+
+**Committed orders hold their paper.** An order that is paid but not yet printed has claimed its sheets — it just has not taken them out of the tray. Those sheets are subtracted from what a new order may use, so a burst of orders cannot all be accepted against the same stock. `AWAITING_PAYMENT` orders are deliberately **excluded**: they are unfulfillable by construction and mostly abandoned checkouts, and letting one hold paper hostage would take a shop offline for nothing.
+
+The reserve is **inclusive** — landing exactly on `minPageThreshold` is accepted. With a threshold of 30 and a 5-sheet order: 35 stored → accepted (leaves exactly 30); 33 stored → refused (would leave 28).
+
+The check runs **before** the order row is created and therefore before the payment gateway is ever contacted: an order that cannot be printed must never take the customer's money.
+
+> **Known race.** The availability read and the order write are not serialised, so two orders placed in the same instant can both pass against the same last sheets. The window is small and the failure mode is a job that waits for a refill rather than a mischarge; locking the printer row would close it and serialise every order on a shop behind one lock, which is worse.
 
 ### Response — `201 Created`
 
@@ -125,7 +151,7 @@ Create an order from one or more of the caller's own (already-processed) uploads
 
 | Status | Cause |
 |---|---|
-| `400` | Validation failure; duplicate `fileProcessId` within the request; a referenced file not yet `DONE`; a referenced file already used by another order; printer has no connected operator; concurrent claim race on a file |
+| `400` | Validation failure; **printer is `DRAINING` or `OFFLINE`**; duplicate `fileProcessId` within the request; a referenced file not yet `DONE`; a referenced file already used by another order; printer has no connected operator; **printer does not have enough paper** (message names the sheets needed and the sheets available above the reserve); concurrent claim race on a file |
 | `403` | Neither signed in nor carrying a usable guest session |
 | `404` | `printerId` doesn't exist; one or more `fileProcessId`s don't exist or aren't owned by the caller |
 | `503` | Payment gateway session could not be opened (order is preserved; retry payment or cancel) |
@@ -160,6 +186,8 @@ Each order includes `prints` (full rows) and `payments` (narrowed to the summary
       "name": "My print job",
       "status": "AWAITING_PAYMENT",
       "platformFee": 1,
+      "sheetsRequired": 6,
+      "paperDeductedAt": null,
       "createdAt": "2026-08-10T12:00:00.000Z",
       "serialDate": null,
       "serialSeq": null,
@@ -208,6 +236,8 @@ Same paginated shape as `GET /`, but without `payments` in each row (only `print
 The orders for the printer the caller operates that **still need printing** — i.e. orders assigned to their printer in status `RECEIVED` **and** carrying a `SUCCESS` payment (both conditions checked independently; the redundancy is deliberate).
 
 The status filter was previously `{ not: 'AWAITING_PAYMENT' }`, which also matched `PRINTED` and `SENT` — so every poll handed the print client work it had already done. `RECEIVED` is the only status that means "paid for, not yet printed"; the shop moves an order out of it via `POST /update-status`, which is what removes it from this queue.
+
+> **An `OFFLINE` printer polls empty.** If the printer's [`state`](../../printer/api-contract/README.md#printer-state) is `OFFLINE` this returns an empty page — `{ "data": [], "meta": { "total": 0, ... } }` — regardless of what is actually queued. It is a normal `200`, not a `403`: the client polls on a loop, and a machine being out of service is a state to poll during, not an error to retry against. `DRAINING` does **not** affect this route — that state exists precisely so a closed shop can still finish the work people paid for.
 
 **Guard:** `AuthGuard`
 
@@ -286,6 +316,17 @@ Bulk, all-or-nothing status update for orders the caller's printer fulfils.
 4. No order in the batch may currently be `AWAITING_PAYMENT` → `403`, naming the unpaid ids.
 5. No requested transition may move an order backward in rank (`AWAITING_PAYMENT(0) < RECEIVED(1) < PRINTED(2) < SENT(3)`) → `400`; same-status "moves" are allowed (idempotent).
 6. Each write is applied as a conditional `updateMany` (id + printer + current-status-at-or-below-target) inside a transaction — if any row was concurrently changed out from under the batch (count `0`), the whole transaction is rolled back and the request fails with `400` rather than silently applying a partial batch.
+
+### Side effect — printer paper is deducted here
+
+Moving an order to **`PRINTED` or `SENT`** subtracts its `sheetsRequired` from `Printer.storedPages`, in the same transaction as the status write.
+
+- **`SENT` as well as `PRINTED`**, because `RECEIVED → SENT` is a legal move that skips `PRINTED` entirely, and that order consumed paper just the same.
+- **Exactly once, forever.** The deduction is guarded on `PrintOrder.paperDeductedAt IS NULL`, not on the status transition — that transition is deliberately idempotent (re-sending a status you already sent is a success, not a `400`), so keying the decrement off it would subtract the sheets again on every retry. The first call claims the row and stamps the timestamp; every later call matches nothing and changes no stock. An order that goes `PRINTED` then `SENT` is deducted once, at `PRINTED`.
+- **Nothing is deducted if the batch rolls back** — the two writes share the transaction.
+- `storedPages` **may go negative.** A machine that printed on paper the backend did not know about is a real state; clamping at zero would hide it. The placement check reads a negative value as "no paper available", which is the correct response.
+
+Clients do not opt into this and cannot suppress it. Refill through [`POST /api/printer/:id/paper`](../../printer/api-contract/README.md).
 
 ### Response — `200 OK`
 

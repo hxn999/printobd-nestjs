@@ -2492,7 +2492,10 @@ export const PrinterScalarFieldEnum = {
   id: 'id',
   printingPointId: 'printingPointId',
   name: 'name',
-  connectedUserId: 'connectedUserId'
+  connectedUserId: 'connectedUserId',
+  state: 'state',
+  storedPages: 'storedPages',
+  minPageThreshold: 'minPageThreshold'
 } as const
 
 export type PrinterScalarFieldEnum = (typeof PrinterScalarFieldEnum)[keyof typeof PrinterScalarFieldEnum]
@@ -2508,6 +2511,8 @@ export const PrintOrderScalarFieldEnum = {
   platformFee: 'platformFee',
   createdAt: 'createdAt',
   rateCardId: 'rateCardId',
+  sheetsRequired: 'sheetsRequired',
+  paperDeductedAt: 'paperDeductedAt',
   serialDate: 'serialDate',
   serialSeq: 'serialSeq',
   serialNo: 'serialNo'
@@ -2866,6 +2871,20 @@ export type DateTimeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel
  * Reference to a field of type 'DateTime[]'
  */
 export type ListDateTimeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'DateTime[]'>
+    
+
+
+/**
+ * Reference to a field of type 'PrinterState'
+ */
+export type EnumPrinterStateFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'PrinterState'>
+    
+
+
+/**
+ * Reference to a field of type 'PrinterState[]'
+ */
+export type ListEnumPrinterStateFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'PrinterState[]'>
     
 
 

@@ -6,7 +6,12 @@
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
-import { calculateCostWithCoverages, ResolvedRateCard } from 'src/lib/cost';
+import {
+  BANNER_SHEETS,
+  calculateCostWithCoverages,
+  ResolvedRateCard,
+  sheetsForPrint,
+} from 'src/lib/cost';
 import { PricingService } from 'src/printing/pricing/pricing.service';
 import { CreatePrintOrderDto } from './dto/create-print-order.dto';
 import {
@@ -174,11 +179,32 @@ export class PrintOrderService {
     // input, and only *after* the file lookup and pricing had already run.
     const printer = await this.prisma.printer.findUnique({
       where: { id: dto.printerId },
-      select: { id: true, connectedUserId: true },
+      select: {
+        id: true,
+        connectedUserId: true,
+        state: true,
+        storedPages: true,
+        minPageThreshold: true,
+      },
     });
 
     if (!printer) {
       throw new NotFoundException(`Printer ${dto.printerId} not found`);
+    }
+
+    // The operator's own switch, checked before everything below it. A shop that
+    // has deliberately closed should be told so, rather than being reported as
+    // having no operator (incidental) or as low on paper (true, but not the
+    // reason) — and this costs nothing to evaluate.
+    if (printer.state !== 'ONLINE') {
+      throw new BadRequestException(
+        printer.state === 'DRAINING'
+          ? `Printer ${dto.printerId} is not accepting new orders right now. ` +
+            `It is finishing the jobs already in its queue — please try again ` +
+            `later, or choose another printing point.`
+          : `Printer ${dto.printerId} is out of service. Please choose another ` +
+            `printing point.`,
+      );
     }
 
     // No connected operator means nobody can ever see this order
@@ -289,7 +315,16 @@ export class PrintOrderService {
       `Calculated total cost: ${totalWithFee - rateCard.platformFee} Tk + ${rateCard.platformFee} Tk platform fee = ${totalWithFee} Tk for ${dto.prints.length} print(s) (unrounded ${totalCost} Tk, rate card #${rateCard.id})`,
     );
 
-    // ─── 3. Atomically create PrintOrder + all Prints ─────────────────────────
+    // ─── 3. The printer must be holding enough paper to finish this ───────────
+    // After pricing, because both walk the same resolved line-item options and
+    // an unpriceable job should fail as unpriceable, not as out of paper.
+    const sheetsRequired = await this.assertPaperAvailable(
+      printer,
+      dto,
+      new Map([...fpMap].map(([id, fp]) => [id, fp.totalPages])),
+    );
+
+    // ─── 4. Atomically create PrintOrder + all Prints ─────────────────────────
     // The `alreadyPrinted` check above reads and this writes, so two concurrent
     // orders naming the same `fileProcessId` both pass it and one lands on the
     // `@unique` — which escaped as a raw P2002 and a 500, on exactly the case
@@ -300,13 +335,14 @@ export class PrintOrderService {
       dto,
       printsWithCost,
       rateCard,
+      sheetsRequired,
     );
 
     this.logger.log(
       `PrintOrder #${order.id} created with ${order.prints.length} print(s)`,
     );
 
-    // ─── 4. Initiate aamarPay payment session using PaymentsService ───────────────────────────────
+    // ─── 5. Initiate aamarPay payment session using PaymentsService ───────────────────────────────
     let paymentData: any = null;
     try {
       paymentData = await this.paymentsService.createPaymentSession({
@@ -357,6 +393,84 @@ export class PrintOrderService {
   }
 
   /**
+   * Refuse the order unless the printer can finish it and still hold its
+   * reserve, and return the sheets it will consume.
+   *
+   * Availability is not simply `storedPages`. An order that is paid but not yet
+   * printed has already claimed its paper — it just has not taken it out of the
+   * tray. Counting only the stored figure would let ten orders arrive in a
+   * minute, each see a full tray, each be accepted, and nine of them stall at
+   * OUT_OF_PAPER having already taken the customer's money. So the sum below
+   * subtracts what is already committed:
+   *
+   *     available = storedPages - (sheets owed by orders not yet deducted)
+   *
+   * `AWAITING_PAYMENT` is deliberately excluded from that sum. Those orders are
+   * unfulfillable by construction and most of them are abandoned checkouts;
+   * letting one hold paper hostage would take a shop offline for nothing.
+   *
+   * Known and accepted: this reads and `createOrderRows` writes, so two orders
+   * placed in the same instant can both pass against the same last sheets. The
+   * window is small and the failure mode is a job that waits for a refill —
+   * not a mischarge — which is the same trade the `alreadyPrinted` pre-check
+   * above makes. A `SELECT ... FOR UPDATE` on the printer row would close it and
+   * serialise every order on a shop behind one lock, which is a worse outcome
+   * than an occasional over-commit.
+   */
+  private async assertPaperAvailable(
+    printer: { id: number; storedPages: number; minPageThreshold: number },
+    dto: CreatePrintOrderDto,
+    totalPagesById: Map<number, number>,
+  ): Promise<number> {
+    // Same defaults as pricing and as the persisted rows — a line item that
+    // omits `sides` is single-sided everywhere or nowhere.
+    const sheetsRequired =
+      dto.prints.reduce(
+        (sum, p) =>
+          sum +
+          sheetsForPrint({
+            totalPages: totalPagesById.get(p.fileProcessId)!,
+            copies: p.copies ?? 1,
+            sides: p.sides ?? 'SINGLE_SIDED',
+            printPages: p.printPages ?? 'ALL',
+            pagesPerSlide: p.pagesPerSlide ?? 1,
+            pageRange: p.pageRange ?? null,
+          }),
+        0,
+      ) + BANNER_SHEETS;
+
+    const owed = await this.prisma.printOrder.aggregate({
+      where: {
+        printerId: printer.id,
+        status: { in: ['RECEIVED', 'PRINTED', 'SENT'] },
+        paperDeductedAt: null,
+      },
+      _sum: { sheetsRequired: true },
+    });
+
+    const committed = owed._sum.sheetsRequired ?? 0;
+    const available = printer.storedPages - committed;
+    const spare = available - printer.minPageThreshold;
+
+    if (sheetsRequired > spare) {
+      // Names the shortfall rather than saying "out of paper": the customer can
+      // see that a smaller job would go through, and the shop can see how much
+      // to load. `spare` is clamped at 0 in the message because a negative
+      // number here means the tray is already below its reserve, which is a
+      // fact about the printer, not about this order.
+      throw new BadRequestException(
+        `Printer ${printer.id} does not have enough paper for this order ` +
+          `(needs ${sheetsRequired} sheet${sheetsRequired === 1 ? '' : 's'}, ` +
+          `${Math.max(spare, 0)} available above its ` +
+          `${printer.minPageThreshold}-sheet reserve). Please try a smaller ` +
+          `job or another printing point.`,
+      );
+    }
+
+    return sheetsRequired;
+  }
+
+  /**
    * The order + its line items, with the unique-violation race turned back into
    * the 400 the pre-check would have given (#9).
    */
@@ -365,6 +479,7 @@ export class PrintOrderService {
     dto: CreatePrintOrderDto,
     printsWithCost: Array<CreatePrintOrderDto['prints'][number] & { cost: number }>,
     rateCard: ResolvedRateCard,
+    sheetsRequired: number,
   ) {
     try {
       return await this.createOrderTransaction(
@@ -372,6 +487,7 @@ export class PrintOrderService {
         dto,
         printsWithCost,
         rateCard,
+        sheetsRequired,
       );
     } catch (err) {
       if (
@@ -391,6 +507,7 @@ export class PrintOrderService {
     dto: CreatePrintOrderDto,
     printsWithCost: Array<CreatePrintOrderDto['prints'][number] & { cost: number }>,
     rateCard: ResolvedRateCard,
+    sheetsRequired: number,
   ) {
     return this.prisma.$transaction(async (tx) => {
       const createdOrder = await tx.printOrder.create({
@@ -411,6 +528,10 @@ export class PrintOrderService {
           // customer is asked to pay.
           platformFee: rateCard.platformFee,
           rateCardId: rateCard.id,
+          // Frozen for the same reason as the fee above: this is the number
+          // `updateStatuses` will subtract from the tray, and it must be the
+          // number the availability check accepted the order against.
+          sheetsRequired,
           prints: {
             create: printsWithCost.map((p) => ({
               fileProcessId: p.fileProcessId,
@@ -658,6 +779,23 @@ export class PrintOrderService {
     }
 
     const { safePage, safeLimit, skip } = this.clampPaging(page, limit);
+
+    // OFFLINE withholds the queue from the machine — that is the difference
+    // between it and DRAINING, which keeps printing what customers have already
+    // paid for. An empty page rather than a 403: the client polls this on a
+    // loop, and a printer being out of service is a normal state to poll during,
+    // not an error to retry against.
+    //
+    // Returned early rather than folded into `where` below, because that filter
+    // is the contract for "what work exists" and is asserted verbatim in the
+    // specs; a state clause buried in it would make both harder to read.
+    if (printer.state === 'OFFLINE') {
+      return {
+        data: [],
+        meta: { total: 0, page: safePage, limit: safeLimit, totalPages: 0 },
+      };
+    }
+
     // Only orders still awaiting print: paid (SUCCESS) and not yet PRINTED/SENT.
     // Otherwise the shop would be handed jobs it already printed on every poll.
     const where = {
@@ -745,7 +883,13 @@ export class PrintOrderService {
       where: {
         id: { in: orderIds },
       },
-      select: { id: true, printerId: true, status: true },
+      select: {
+        id: true,
+        printerId: true,
+        status: true,
+        // The sheets this order will take out of the tray when it prints.
+        sheetsRequired: true,
+      },
     });
 
     if (orders.length !== orderIds.length) {
@@ -813,6 +957,39 @@ export class PrintOrderService {
             `Order ${u.id} changed while this batch was being applied; ` +
               `nothing was updated. Re-read the order and retry.`,
           );
+        }
+
+        // The paper this order printed on leaves the tray here — the one point
+        // in the system where a job is known to have actually been produced.
+        //
+        // `SENT` and not just `PRINTED`: `reachableFrom('SENT')` lets a shop
+        // move RECEIVED straight to SENT, skipping PRINTED entirely, and that
+        // order consumed paper just the same.
+        //
+        // The guard is `paperDeductedAt: null`, *not* the status transition
+        // above. That transition is deliberately idempotent — equal ranks pass
+        // so a retried batch is not a 400 — so keying the decrement off it
+        // would subtract the sheets again every time the print client re-sends
+        // a status it already sent, and it does re-send (see the poll logs in
+        // docs/thingstodo.md). Conditioning on the timestamp makes the write
+        // exactly-once no matter how many times this runs: the first update
+        // claims the row, every later one matches nothing.
+        if (u.status === 'PRINTED' || u.status === 'SENT') {
+          const claimed = await tx.printOrder.updateMany({
+            where: { id: u.id, paperDeductedAt: null },
+            data: { paperDeductedAt: new Date() },
+          });
+
+          if (claimed.count === 1) {
+            await tx.printer.update({
+              where: { id: printer.id },
+              data: {
+                // `decrement`, not a read-modify-write: a refill landing at the
+                // same moment must add to whatever this leaves behind.
+                storedPages: { decrement: byId.get(u.id)!.sheetsRequired },
+              },
+            });
+          }
         }
       }
     });

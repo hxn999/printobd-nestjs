@@ -2,6 +2,8 @@ import { BadRequestException } from '@nestjs/common';
 import {
   calculateCostWithCoverages,
   parsePageRange,
+  sheetsForPrint,
+  BANNER_SHEETS,
   MAX_PAGES_PER_SLIDE,
   ResolvedRateCard,
 } from './cost';
@@ -47,6 +49,25 @@ const TIERED_CARD: ResolvedRateCard = {
     B_W_DOUBLE_SIDED: [1, 10, 100],
     COLOR_SINGLE_SIDED: [2, 20, 200],
     COLOR_DOUBLE_SIDED: [2, 20, 200],
+  },
+};
+
+/**
+ * Single-sided and double-sided priced differently, so the odd-last-side rule
+ * is visible in the number.
+ *
+ * Every other card here — and the seed card in prisma/seed.ts — charges the
+ * same rate for both, which makes the rule a no-op and would let it regress
+ * without a single test going red.
+ */
+const SIDED_CARD: ResolvedRateCard = {
+  ...FLAT_CARD,
+  id: 3,
+  rates: {
+    B_W_SINGLE_SIDED: [5, 5, 5],
+    B_W_DOUBLE_SIDED: [2, 2, 2],
+    COLOR_SINGLE_SIDED: [9, 9, 9],
+    COLOR_DOUBLE_SIDED: [3, 3, 3],
   },
 };
 
@@ -108,9 +129,13 @@ describe('calculateCostWithCoverages', () => {
   });
 
   describe('sides', () => {
-    // DOUBLE_SIDED charges per side actually printed, at the double-sided rate.
-    // The odd-page-count case is the classic off-by-one: 3 pages is 2 sheets but
-    // still only 3 printed sides, and must never be charged as 4.
+    // DOUBLE_SIDED charges per side actually printed. The odd-page-count case is
+    // the classic off-by-one: 3 pages is 2 sheets but still only 3 printed
+    // sides, and must never be charged as 4.
+    //
+    // *Which* row each side is charged from is the odd-last-side rule, and this
+    // card cannot see it — FLAT_CARD prices single and double alike, so 3 sides
+    // is 6 either way. That rule is pinned separately, against SIDED_CARD.
     it('charges 3 printed sides for a 3-page double-sided job, not 4', () => {
       expect(
         cost({
@@ -149,6 +174,144 @@ describe('calculateCostWithCoverages', () => {
 
     it('is case-sensitive on the rate-card key and refuses lowercase', () => {
       expect(() => cost({ printColor: 'color' })).toThrow(BadRequestException);
+    });
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // The last sheet of an odd-length duplex job has a blank back — it went
+  // through the machine single-sided, so it is billed from the single-sided
+  // row. Every case here uses SIDED_CARD, where the two rows differ (5 vs 2
+  // B_W, 9 vs 3 COLOR); on a card where they match the rule is invisible.
+  // ───────────────────────────────────────────────────────────────────────────
+  describe('odd-length double-sided jobs', () => {
+    const sided = (overrides: Partial<CostInput> = {}) =>
+      cost({ sides: 'DOUBLE_SIDED', rateCard: SIDED_CARD, ...overrides });
+
+    it('bills the odd last side at the single-sided rate', () => {
+      // 3 sides: 2 duplex (2+2) + 1 single (5).
+      expect(sided({ totalPages: 3, coverages: fullCoverage(3) })).toBe(
+        2 + 2 + 5,
+      );
+    });
+
+    it('bills a lone page as a single-sided print', () => {
+      // 1 side, and it is the odd one — a one-page "duplex" job never duplexes.
+      expect(sided({ totalPages: 1, coverages: fullCoverage(1) })).toBe(5);
+    });
+
+    it('leaves an even side count entirely at the double-sided rate', () => {
+      expect(sided({ totalPages: 4, coverages: fullCoverage(4) })).toBe(4 * 2);
+    });
+
+    it('uses the single-sided rate of the same colour', () => {
+      expect(
+        sided({
+          totalPages: 3,
+          printColor: 'COLOR',
+          coverages: fullCoverage(3),
+        }),
+      ).toBe(3 + 3 + 9);
+    });
+
+    it('never touches a SINGLE_SIDED job', () => {
+      expect(
+        cost({
+          totalPages: 3,
+          sides: 'SINGLE_SIDED',
+          rateCard: SIDED_CARD,
+          coverages: fullCoverage(3),
+        }),
+      ).toBe(3 * 5);
+    });
+
+    it('counts physical sides, not pages, when deciding oddness', () => {
+      // 5 pages 2-up = 3 sides (2+2+1) — odd, so the last side is single-sided.
+      // Counting the 5 *pages* instead would call this odd for the wrong reason
+      // and get the right answer by luck; 6 pages 2-up = 3 sides is the case
+      // that separates them.
+      expect(
+        sided({ totalPages: 5, pagesPerSlide: 2, coverages: fullCoverage(5) }),
+      ).toBe(2 + 2 + 5);
+
+      // 6 pages (even) 2-up = 3 sides (odd) -> still an odd last side.
+      expect(
+        sided({ totalPages: 6, pagesPerSlide: 2, coverages: fullCoverage(6) }),
+      ).toBe(2 + 2 + 5);
+
+      // 8 pages 2-up = 4 sides -> even, no single-sided side at all.
+      expect(
+        sided({ totalPages: 8, pagesPerSlide: 2, coverages: fullCoverage(8) }),
+      ).toBe(4 * 2);
+    });
+
+    it('applies the odd side once per copy', () => {
+      const one = sided({ totalPages: 3, coverages: fullCoverage(3) });
+      expect(sided({ totalPages: 3, copies: 7, coverages: fullCoverage(3) })).toBe(
+        one * 7,
+      );
+    });
+
+    it('decides oddness from the selected pages under CUSTOM, not totalPages', () => {
+      // 10-page document, 3 pages selected -> 3 sides -> odd.
+      expect(
+        sided({
+          totalPages: 10,
+          printPages: 'CUSTOM',
+          pageRange: '2-4',
+          coverages: fullCoverage(10),
+        }),
+      ).toBe(2 + 2 + 5);
+    });
+
+    it('prices the odd side from its own coverage tier', () => {
+      // Tier must still be per-side. Last page at 90% coverage lands in tier 2
+      // of the single-sided row, not tier 0.
+      const tieredSides: ResolvedRateCard = {
+        ...FLAT_CARD,
+        rates: {
+          ...FLAT_CARD.rates,
+          B_W_DOUBLE_SIDED: [2, 2, 2],
+          B_W_SINGLE_SIDED: [5, 50, 500],
+        },
+      };
+      expect(
+        cost({
+          totalPages: 3,
+          sides: 'DOUBLE_SIDED',
+          rateCard: tieredSides,
+          coverages: [0.05, 0.05, 0.9],
+        }),
+      ).toBe(2 + 2 + 500);
+    });
+
+    it('refuses a card with no single-sided row rather than billing it as duplex', () => {
+      // Falling back to the duplex rate would silently restore the overcharge
+      // this rule exists to remove, and nothing downstream would notice.
+      const gappy = {
+        ...SIDED_CARD,
+        rates: { ...SIDED_CARD.rates, B_W_SINGLE_SIDED: undefined },
+      } as unknown as ResolvedRateCard;
+
+      expect(() =>
+        cost({
+          totalPages: 3,
+          sides: 'DOUBLE_SIDED',
+          rateCard: gappy,
+          coverages: fullCoverage(3),
+        }),
+      ).toThrow(BadRequestException);
+    });
+
+    it('never charges more than printing the same job single-sided', () => {
+      // The rule can only ever move a side from the duplex row to the
+      // single-sided row, so duplex must stay the cheaper option on any card
+      // where duplex is the cheaper rate.
+      for (let totalPages = 1; totalPages <= 20; totalPages++) {
+        const coverages = fullCoverage(totalPages);
+        expect(sided({ totalPages, coverages })).toBeLessThanOrEqual(
+          cost({ totalPages, sides: 'SINGLE_SIDED', rateCard: SIDED_CARD, coverages }),
+        );
+      }
     });
   });
 
@@ -490,6 +653,124 @@ describe('calculateCostWithCoverages', () => {
       expect(before).toBe(2);
       expect(cost({ rateCard: card })).toBe(99);
     });
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Sheets, not sides. This number is checked against the printer's loaded paper
+// at order placement and decremented from it once the order prints, so it has
+// to describe the tray rather than the bill: a duplex job costs twice as many
+// sides as it does sheets.
+// ─────────────────────────────────────────────────────────────────────────────
+describe('sheetsForPrint', () => {
+  const sheetBase = {
+    totalPages: 1,
+    copies: 1,
+    sides: 'SINGLE_SIDED',
+    printPages: 'ALL',
+    pagesPerSlide: 1,
+  };
+
+  type SheetInput = Parameters<typeof sheetsForPrint>[0];
+
+  const sheets = (overrides: Partial<SheetInput> = {}) =>
+    sheetsForPrint({ ...sheetBase, ...overrides } as SheetInput);
+
+  it('is one sheet per page single-sided', () => {
+    expect(sheets({ totalPages: 5 })).toBe(5);
+  });
+
+  it('halves a duplex job, because two sides share one sheet', () => {
+    expect(sheets({ totalPages: 10, sides: 'DOUBLE_SIDED' })).toBe(5);
+  });
+
+  it('rounds an odd duplex job up — the blank back still costs a sheet', () => {
+    expect(sheets({ totalPages: 3, sides: 'DOUBLE_SIDED' })).toBe(2);
+    expect(sheets({ totalPages: 1, sides: 'DOUBLE_SIDED' })).toBe(1);
+  });
+
+  it('reproduces the worked example: a 5-page order plus its banner is 6', () => {
+    expect(sheets({ totalPages: 5 }) + BANNER_SHEETS).toBe(6);
+  });
+
+  it('counts N-up sides, not pages', () => {
+    // 8 pages 2-up = 4 sides = 4 sheets single-sided, 2 sheets duplex.
+    expect(sheets({ totalPages: 8, pagesPerSlide: 2 })).toBe(4);
+    expect(
+      sheets({ totalPages: 8, pagesPerSlide: 2, sides: 'DOUBLE_SIDED' }),
+    ).toBe(2);
+
+    // 9 pages 4-up = 3 sides -> 2 sheets duplex.
+    expect(
+      sheets({ totalPages: 9, pagesPerSlide: 4, sides: 'DOUBLE_SIDED' }),
+    ).toBe(2);
+  });
+
+  it('multiplies by copies', () => {
+    expect(sheets({ totalPages: 3, copies: 4 })).toBe(12);
+    // Rounds per copy, not once at the end: 4 copies of a 2-sheet duplex job is
+    // 8 sheets, not ceil(4 * 3 / 2) = 6. Each copy gets its own blank back.
+    expect(sheets({ totalPages: 3, copies: 4, sides: 'DOUBLE_SIDED' })).toBe(8);
+  });
+
+  it('counts only the pages CUSTOM selects', () => {
+    expect(
+      sheets({ totalPages: 10, printPages: 'CUSTOM', pageRange: '2-4' }),
+    ).toBe(3);
+  });
+
+  it('agrees with pricing about which pages are printed', () => {
+    // Both go through selectPageIndices, so an out-of-range CUSTOM expression
+    // must be refused by both rather than reserving paper for a job that will
+    // not be priced.
+    const bad = { totalPages: 3, printPages: 'CUSTOM', pageRange: '900-999' };
+    expect(() => sheets(bad)).toThrow(BadRequestException);
+    expect(() => cost({ ...bad, coverages: fullCoverage(3) })).toThrow(
+      BadRequestException,
+    );
+  });
+
+  it.each([0, -1, 1.5, NaN, Infinity])('refuses totalPages = %p', (totalPages) => {
+    expect(() => sheets({ totalPages })).toThrow(BadRequestException);
+  });
+
+  it.each([0, -1, 2.5, NaN, Infinity])('refuses copies = %p', (copies) => {
+    expect(() => sheets({ copies })).toThrow(BadRequestException);
+  });
+
+  it('refuses an unsupported sides value rather than guessing', () => {
+    expect(() => sheets({ sides: 'TRIPLE_SIDED' })).toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('refuses a pagesPerSlide pricing would refuse', () => {
+    expect(() => sheets({ pagesPerSlide: 0 })).toThrow(BadRequestException);
+    expect(() => sheets({ pagesPerSlide: MAX_PAGES_PER_SLIDE + 1 })).toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('is never zero for a job that costs money', () => {
+    // A 0-sheet job would reserve no paper and pass every stock check.
+    for (const sides of ['SINGLE_SIDED', 'DOUBLE_SIDED']) {
+      for (let totalPages = 1; totalPages <= 30; totalPages++) {
+        for (const pagesPerSlide of [1, 2, 4, 6, 16]) {
+          expect(
+            sheets({ totalPages, sides, pagesPerSlide }),
+          ).toBeGreaterThanOrEqual(1);
+        }
+      }
+    }
+  });
+
+  it('never consumes more sheets than sides printed', () => {
+    for (let totalPages = 1; totalPages <= 30; totalPages++) {
+      const single = sheets({ totalPages });
+      const double = sheets({ totalPages, sides: 'DOUBLE_SIDED' });
+      expect(double).toBeLessThanOrEqual(single);
+      expect(double).toBe(Math.ceil(single / 2));
+    }
   });
 });
 
