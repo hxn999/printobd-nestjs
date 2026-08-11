@@ -26,11 +26,12 @@
 [backend]print client can only print pdf
 [backend]jpeg , jpg printing not working
 
-[client]banner needs to be taken from rear tray [ needs fix ]
+
 [frontend]add a refresh button in frontend my prints page
 [frontend]show DD-XXX serialNo in my prints page
 [backend]the put the right ratecard
 [frontend]fetch the latest ratecard and show it to price list
+[frontend]implement ratecard admin crud
 
 
 The v1.3.5 release finished successfully — that part is done.
@@ -48,3 +49,9 @@ Want me to dig into this as its own fix — checking whether it's a cookie-jar/d
 [backend]double sided odd page print page count + 1
 [backend]printer available page count , dont receive orders when printer is out of pages
 [backend]printer/device kill switch turn on and off
+
+
+[client] i think the possible reason that cilent refreshing not working is i was using both account to use in admin panel and device which made it to race one another
+
+[updater 2026-08-11 01:33:02] WARN  session   refresh failed (refresh HTTP 401) — falling back to a full login
+[client] refresh fails does full login
