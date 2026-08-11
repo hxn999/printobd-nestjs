@@ -133,6 +133,12 @@ const ROUTES: RouteSpec[] = [
   // needs the campus list before anyone signs in.
   R('VarsityController',      'findAll',           'get',    '/',                 '/api/varsity',                       'public'),
 
+  // The price list. Open on purpose: a customer is entitled to know what a
+  // print costs before they upload anything. The projection behind it carries
+  // prices only - never `note` (why a price changed) or `createdById` (who
+  // changed it), which is what makes it safe to leave open.
+  R('PricingController',      'getActive',         'get',    'rate-card',         '/api/pricing/rate-card',             'public'),
+
   // --- any signed-in user --------------------------------------------------
   R('AuthController',         'getCurrentUser',    'get',    'me',                '/api/auth/me',                       'auth'),
   R('AuthController',         'changePassword',    'post',   'change-password',   '/api/auth/change-password',          'auth'),
@@ -184,6 +190,18 @@ const ROUTES: RouteSpec[] = [
   R('FileProcessController',  'findAll',           'get',    '/',                 '/api/file-process',                  { permission: 'FILE_PROCESS_READ' }),
   R('PrintController',        'findAll',           'get',    '/',                 '/api/print',                         { permission: 'PRINT_READ' }),
   R('PrintOrderController',   'findAll',           'get',    '/',                 '/api/print-order',                   { permission: 'PRINT_ORDER_READ' }),
+
+  // Reading the *active* card is open: a customer is entitled to know the price
+  // before they upload anything, and the public projection carries prices only.
+  // Everything that can change a price is PRICING_WRITE — activating a card
+  // decides what every subsequent customer pays, so it sits with RELEASE_WRITE
+  // rather than with the CRUD permissions.
+  R('PricingController',      'findAll',           'get',    'rate-cards',        '/api/pricing/rate-cards',            { permission: 'PRICING_READ' }),
+  R('PricingController',      'findOne',           'get',    'rate-cards/:id',    '/api/pricing/rate-cards/1',          { permission: 'PRICING_READ' }),
+  R('PricingController',      'create',            'post',   'rate-cards',        '/api/pricing/rate-cards',            { permission: 'PRICING_WRITE' }, { platformFee: 1, tier0MaxPct: 10, tier1MaxPct: 50 }),
+  R('PricingController',      'update',            'patch',  'rate-cards/:id',    '/api/pricing/rate-cards/1',          { permission: 'PRICING_WRITE' }, { platformFee: 2 }),
+  R('PricingController',      'activate',          'post',   'rate-cards/:id/activate', '/api/pricing/rate-cards/1/activate', { permission: 'PRICING_WRITE' }),
+  R('PricingController',      'remove',            'delete', 'rate-cards/:id',    '/api/pricing/rate-cards/1',          { permission: 'PRICING_WRITE' }),
 
   R('PrintingPointController','create',            'post',   '/',                 '/api/printing-point',                { permission: 'PRINTING_POINT_WRITE' }, { varsityId: 1, name: 'x' }),
   R('PrintingPointController','findAll',           'get',    '/',                 '/api/printing-point',                { permission: 'PRINTING_POINT_READ' }),
@@ -420,6 +438,7 @@ describe('Tier 1 — access control', () => {
         [
           'GET /api',
           'GET /api/csrf-token',
+          'GET /api/pricing/rate-card',
           'GET /api/varsity',
           'GET /health',
           'POST /api/auth/forgot-password',

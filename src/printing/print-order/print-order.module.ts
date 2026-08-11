@@ -9,9 +9,19 @@ import { PaymentsModule } from 'src/payments/payments.module';
 // (authenticated printer, reported device id) resolution the device endpoints
 // use, and duplicating that lookup is how the two would drift apart.
 import { DevicesModule } from 'src/devices/devices.module';
+// Prices are database rows now, not constants in src/lib/cost.ts, and
+// PricingService is the only thing that turns them into a card cost.ts can use.
+import { PricingModule } from 'src/printing/pricing/pricing.module';
 
 @Module({
-  imports: [PrismaModule, AuthModule, ConfigModule, PaymentsModule, DevicesModule],
+  imports: [
+    PrismaModule,
+    AuthModule,
+    ConfigModule,
+    PaymentsModule,
+    DevicesModule,
+    PricingModule,
+  ],
   controllers: [PrintOrderController],
   providers: [PrintOrderService],
 })

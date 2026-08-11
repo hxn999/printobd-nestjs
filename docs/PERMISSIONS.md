@@ -48,6 +48,9 @@ seeding three separate grants.
 | `RELEASE_READ` | Release | Read device releases and fleet inventory |
 | `RELEASE_WRITE` | Release | Promote releases to a channel or rollout percentage |
 | `RELEASE_READ_WRITE` | Release | Read and promote device releases |
+| `PRICING_READ` | Pricing | Read rate cards and pricing history |
+| `PRICING_WRITE` | Pricing | Create, edit and activate rate cards |
+| `PRICING_READ_WRITE` | Pricing | Read and manage rate cards |
 
 `FILE_PROCESS_READ`/`_WRITE`/`_READ_WRITE` grant cross-tenant access to the
 entire corpus of customer files, not just one user's — grant sparingly.
@@ -57,6 +60,14 @@ entire corpus of customer files, not just one user's — grant sparingly.
 shop machine runs next. It is deliberately *not* satisfiable by
 `RELEASE_REGISTRY_TOKEN`, the credential CI uses to register a build — see
 [`modules/devices/README.md`](modules/devices/README.md).
+
+`PRICING_WRITE` sits in the same category. Activating a rate card decides what
+every subsequent customer is charged, so it is closer to `RELEASE_WRITE` than to
+`PRINTER_WRITE` — grant it to about as few people. Reading the *active* card
+needs no permission at all (`GET /api/pricing/rate-card` is public, carrying
+prices only); `PRICING_READ` gates the version history, which additionally shows
+who changed a price and why. See
+[`modules/pricing/api-contract/README.md`](modules/pricing/api-contract/README.md).
 
 **`RELEASE_READ` currently guards nothing.** It is seeded ahead of a fleet read
 API that does not exist yet; there are no `GET` routes in the devices module

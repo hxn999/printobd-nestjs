@@ -5,9 +5,9 @@
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { PrismaService } from 'src/prisma/prisma.service';
-import { calculateCostWithCoverages, PLATFORM_FEE } from 'src/lib/cost';
+import { calculateCostWithCoverages, ResolvedRateCard } from 'src/lib/cost';
+import { PricingService } from 'src/printing/pricing/pricing.service';
 import { CreatePrintOrderDto } from './dto/create-print-order.dto';
 import {
   ABANDONED_AFTER_MS,
@@ -92,9 +92,9 @@ export class PrintOrderService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly configService: ConfigService,
     private readonly paymentsService: PaymentsService,
     private readonly deviceIdentity: DeviceIdentityService,
+    private readonly pricingService: PricingService,
   ) {}
 
   /**
@@ -252,6 +252,12 @@ export class PrintOrderService {
     }
 
     // ─── 2. Calculate cost per print ──────────────────────────────────────────
+    // Read once, outside the map. Prices are editable at runtime now, so
+    // fetching per line item would let a card activated mid-request price half
+    // an order at the old rates and half at the new — and the order would carry
+    // a single `rateCardId` that explained neither.
+    const rateCard = await this.pricingService.getActiveCard();
+
     let totalCost = 0;
     const printsWithCost = dto.prints.map((p) => {
       const fp = fpMap.get(p.fileProcessId)!;
@@ -265,6 +271,7 @@ export class PrintOrderService {
         pagesPerSlide: p.pagesPerSlide ?? 1,
         pageRange: p.pageRange ?? null,
         coverages: fp.inkCoveragePct,
+        rateCard,
       });
 
       totalCost += cost;
@@ -276,10 +283,10 @@ export class PrintOrderService {
     // Summing the unrounded costs instead would drift from the charged amount
     // by a fraction of a Tk per print and trip the cross-check below.
     const totalWithFee =
-      printsWithCost.reduce((sum, p) => sum + p.cost, 0) + PLATFORM_FEE;
+      printsWithCost.reduce((sum, p) => sum + p.cost, 0) + rateCard.platformFee;
 
     this.logger.log(
-      `Calculated total cost: ${totalWithFee - PLATFORM_FEE} Tk + ${PLATFORM_FEE} Tk platform fee = ${totalWithFee} Tk for ${dto.prints.length} print(s) (unrounded ${totalCost} Tk)`,
+      `Calculated total cost: ${totalWithFee - rateCard.platformFee} Tk + ${rateCard.platformFee} Tk platform fee = ${totalWithFee} Tk for ${dto.prints.length} print(s) (unrounded ${totalCost} Tk, rate card #${rateCard.id})`,
     );
 
     // ─── 3. Atomically create PrintOrder + all Prints ─────────────────────────
@@ -288,7 +295,12 @@ export class PrintOrderService {
     // `@unique` — which escaped as a raw P2002 and a 500, on exactly the case
     // that check exists to turn into a readable 400 (#9). The check stays: it
     // names every offending file, which the constraint cannot.
-    const order = await this.createOrderRows(ownership, dto, printsWithCost);
+    const order = await this.createOrderRows(
+      ownership,
+      dto,
+      printsWithCost,
+      rateCard,
+    );
 
     this.logger.log(
       `PrintOrder #${order.id} created with ${order.prints.length} print(s)`,
@@ -352,9 +364,15 @@ export class PrintOrderService {
     ownership: ReturnType<PrintOrderService['ownershipToStamp']>,
     dto: CreatePrintOrderDto,
     printsWithCost: Array<CreatePrintOrderDto['prints'][number] & { cost: number }>,
+    rateCard: ResolvedRateCard,
   ) {
     try {
-      return await this.createOrderTransaction(ownership, dto, printsWithCost);
+      return await this.createOrderTransaction(
+        ownership,
+        dto,
+        printsWithCost,
+        rateCard,
+      );
     } catch (err) {
       if (
         err instanceof Prisma.PrismaClientKnownRequestError &&
@@ -372,6 +390,7 @@ export class PrintOrderService {
     ownership: ReturnType<PrintOrderService['ownershipToStamp']>,
     dto: CreatePrintOrderDto,
     printsWithCost: Array<CreatePrintOrderDto['prints'][number] & { cost: number }>,
+    rateCard: ResolvedRateCard,
   ) {
     return this.prisma.$transaction(async (tx) => {
       const createdOrder = await tx.printOrder.create({
@@ -386,7 +405,12 @@ export class PrintOrderService {
           // reaches — meant a client that ignored `gateway_page_url` below got a
           // fulfillable order for free.
           status: 'AWAITING_PAYMENT',
-          platformFee: PLATFORM_FEE,
+          // Copied onto the order, not read back from the card at charge time:
+          // PaymentsService reprices from these persisted rows, so a rate card
+          // activated between checkout and callback cannot change what this
+          // customer is asked to pay.
+          platformFee: rateCard.platformFee,
+          rateCardId: rateCard.id,
           prints: {
             create: printsWithCost.map((p) => ({
               fileProcessId: p.fileProcessId,
@@ -634,12 +658,11 @@ export class PrintOrderService {
     }
 
     const { safePage, safeLimit, skip } = this.clampPaging(page, limit);
-    // Two independent conditions must *both* fail before an unpaid job reaches a
-    // shop: a verified SUCCESS payment must exist, and the order must have left
-    // AWAITING_PAYMENT. The redundancy is the point.
+    // Only orders still awaiting print: paid (SUCCESS) and not yet PRINTED/SENT.
+    // Otherwise the shop would be handed jobs it already printed on every poll.
     const where = {
       printerId: printer.id,
-      status: { not: 'AWAITING_PAYMENT' as const },
+      status: 'RECEIVED' as const,
       payments: {
         some: {
           status: 'SUCCESS' as const,

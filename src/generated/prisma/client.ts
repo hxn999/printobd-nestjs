@@ -187,3 +187,24 @@ export type FleetControl = Prisma.FleetControlModel
  * would be a status an unpaid order could be walked into.
  */
 export type PrintOrderProgress = Prisma.PrintOrderProgressModel
+/**
+ * Model RateCard
+ * A complete, self-contained set of print prices.
+ * 
+ * Versioned rather than edited in place. A card is born a draft, is mutable
+ * only while it is a draft, and becomes immutable the moment it is activated —
+ * so "which rates priced order #123" has an answer that cannot be rewritten
+ * later. Changing prices means creating the next version, not editing the one
+ * customers were charged against.
+ * 
+ * Exactly one card is active at a time, and that is a database constraint
+ * rather than a service-level check — see `active` below.
+ */
+export type RateCard = Prisma.RateCardModel
+/**
+ * Model RateCardRate
+ * One price, in Tk per printed side, for one (colour, sides, coverage tier)
+ * combination. A complete card holds all 12; `activate` refuses one that does
+ * not, because a missing entry is an order that cannot be priced.
+ */
+export type RateCardRate = Prisma.RateCardRateModel

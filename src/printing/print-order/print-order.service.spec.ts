@@ -5,18 +5,38 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { getMetadataStorage } from 'class-validator';
 import { PrintOrderService } from './print-order.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { PaymentsService } from 'src/payments/payments.service';
 import { DeviceIdentityService } from 'src/devices/device-identity.service';
+import { PricingService } from 'src/printing/pricing/pricing.service';
+import { ResolvedRateCard } from 'src/lib/cost';
 import { PrintOrderStatus } from './dto/update-order-status.dto';
 import {
   CreatePrintOrderDto,
   MAX_PRINTS_PER_ORDER,
 } from './dto/create-print-order.dto';
-import { MAX_PAGES_PER_SLIDE, PLATFORM_FEE } from 'src/lib/cost';
+import { MAX_PAGES_PER_SLIDE } from 'src/lib/cost';
+
+/**
+ * The rates these tests price against. Reproduces the card seeded by
+ * prisma/seed.ts — which is itself the constant that used to live in
+ * src/lib/cost.ts — so the expected totals below still mean what they meant
+ * when the card was compiled in.
+ */
+const RATE_CARD: ResolvedRateCard = {
+  id: 1,
+  platformFee: 1,
+  tier0MaxPct: 10,
+  tier1MaxPct: 50,
+  rates: {
+    B_W_SINGLE_SIDED: [2.0, 2.0, 2.0],
+    B_W_DOUBLE_SIDED: [2.0, 2.0, 2.0],
+    COLOR_SINGLE_SIDED: [3.0, 3.0, 3.0],
+    COLOR_DOUBLE_SIDED: [3.0, 3.0, 3.0],
+  },
+};
 
 /**
  * Guards docs/hardening-plan.md #5 (payment gating) and #7 (ownership from the
@@ -28,6 +48,7 @@ describe('PrintOrderService (payment gating)', () => {
   let prisma: any;
   let payments: { createPaymentSession: jest.Mock };
   let deviceIdentity: { resolve: jest.Mock; resolvePrinterId: jest.Mock };
+  let pricing: { getActiveCard: jest.Mock };
 
   const fileProcess = {
     id: 1,
@@ -97,6 +118,15 @@ describe('PrintOrderService (payment gating)', () => {
       resolvePrinterId: jest.fn().mockResolvedValue(5),
     };
 
+    // Prices come from the database now. A fresh object per test so a case that
+    // mutates the card cannot leak into the next one.
+    pricing = {
+      getActiveCard: jest.fn().mockResolvedValue({
+        ...RATE_CARD,
+        rates: { ...RATE_CARD.rates },
+      }),
+    };
+
     payments = {
       createPaymentSession: jest.fn().mockResolvedValue({
         payment_id: 9,
@@ -110,11 +140,11 @@ describe('PrintOrderService (payment gating)', () => {
         PrintOrderService,
         { provide: PrismaService, useValue: prisma },
         { provide: PaymentsService, useValue: payments },
-        { provide: ConfigService, useValue: { get: jest.fn() } },
         {
           provide: DeviceIdentityService,
           useValue: deviceIdentity,
         },
+        { provide: PricingService, useValue: pricing },
       ],
     }).compile();
 
@@ -175,10 +205,10 @@ describe('PrintOrderService (payment gating)', () => {
       await service.create(dto, user);
 
       const data = prisma.printOrder.create.mock.calls[0][0].data;
-      expect(data.platformFee).toBe(PLATFORM_FEE);
+      expect(data.platformFee).toBe(RATE_CARD.platformFee);
       expect(
         payments.createPaymentSession.mock.calls[0][0].expectedAmount,
-      ).toBe(COST_PER_PRINT + PLATFORM_FEE);
+      ).toBe(COST_PER_PRINT + RATE_CARD.platformFee);
     });
 
     it('adds the platform fee once per order, not once per print', async () => {
@@ -195,10 +225,10 @@ describe('PrintOrderService (payment gating)', () => {
       );
 
       const data = prisma.printOrder.create.mock.calls[0][0].data;
-      expect(data.platformFee).toBe(PLATFORM_FEE);
+      expect(data.platformFee).toBe(RATE_CARD.platformFee);
       expect(
         payments.createPaymentSession.mock.calls[0][0].expectedAmount,
-      ).toBe(3 * COST_PER_PRINT + PLATFORM_FEE);
+      ).toBe(3 * COST_PER_PRINT + RATE_CARD.platformFee);
     });
 
     it('charges the sum of the persisted per-print costs, so the cross-check holds', async () => {
@@ -222,7 +252,7 @@ describe('PrintOrderService (payment gating)', () => {
       expect(persisted.every((c: number) => Number.isInteger(c))).toBe(true);
       expect(
         payments.createPaymentSession.mock.calls[0][0].expectedAmount,
-      ).toBe(18 + PLATFORM_FEE);
+      ).toBe(18 + RATE_CARD.platformFee);
     });
 
     it('refuses the whole order when one print has an unparseable page range', async () => {
@@ -246,6 +276,69 @@ describe('PrintOrderService (payment gating)', () => {
         ),
       ).rejects.toThrow(BadRequestException);
 
+      expect(prisma.printOrder.create).not.toHaveBeenCalled();
+      expect(payments.createPaymentSession).not.toHaveBeenCalled();
+    });
+
+    it('records which rate card priced the order', async () => {
+      // Without this the only record of a price change is the totals
+      // themselves, and "why was this order 40 Tk" stops being answerable the
+      // moment someone activates a new card.
+      await service.create(dto, user);
+
+      const data = prisma.printOrder.create.mock.calls[0][0].data;
+      expect(data.rateCardId).toBe(RATE_CARD.id);
+    });
+
+    it('prices the whole order from one card, read once', async () => {
+      // Reading per line item would let a card activated mid-request price
+      // half an order at the old rates — and the single `rateCardId` stamped on
+      // the row would then explain neither half.
+      await service.create(
+        {
+          ...dto,
+          prints: [
+            { fileProcessId: 1, name: 'a' },
+            { fileProcessId: 2, name: 'b' },
+            { fileProcessId: 3, name: 'c' },
+          ],
+        } as any,
+        user,
+      );
+
+      expect(pricing.getActiveCard).toHaveBeenCalledTimes(1);
+    });
+
+    it('charges the rates on the active card, not a compiled-in default', async () => {
+      pricing.getActiveCard.mockResolvedValue({
+        ...RATE_CARD,
+        id: 77,
+        platformFee: 5,
+        rates: { ...RATE_CARD.rates, B_W_SINGLE_SIDED: [10, 10, 10] },
+      });
+
+      await service.create(dto, user);
+
+      const data = prisma.printOrder.create.mock.calls[0][0].data;
+      // 2 pages x 10 Tk = 20 Tk, plus the card's own 5 Tk fee.
+      expect(data.prints.create[0].cost).toBe(20);
+      expect(data.platformFee).toBe(5);
+      expect(data.rateCardId).toBe(77);
+      expect(
+        payments.createPaymentSession.mock.calls[0][0].expectedAmount,
+      ).toBe(25);
+    });
+
+    it('takes no order at all when pricing is unavailable', async () => {
+      // The alternative — falling back to some built-in card — is how an order
+      // gets charged at prices nobody chose. Refusing is recoverable.
+      pricing.getActiveCard.mockRejectedValue(
+        new ServiceUnavailableException('Pricing is not configured'),
+      );
+
+      await expect(service.create(dto, user)).rejects.toThrow(
+        ServiceUnavailableException,
+      );
       expect(prisma.printOrder.create).not.toHaveBeenCalled();
       expect(payments.createPaymentSession).not.toHaveBeenCalled();
     });
@@ -701,14 +794,29 @@ describe('PrintOrderService (payment gating)', () => {
   });
 
   describe('findPrinterOrders', () => {
-    it('requires both a SUCCESS payment and a non-AWAITING_PAYMENT status', async () => {
+    it('sends only paid orders that still need printing', async () => {
       await service.findPrinterOrders(7);
 
       expect(prisma.printOrder.findMany.mock.calls[0][0].where).toEqual({
         printerId: 5,
-        status: { not: 'AWAITING_PAYMENT' },
+        status: 'RECEIVED',
         payments: { some: { status: 'SUCCESS' } },
       });
+    });
+
+    it('does not re-send an order the shop has already printed', async () => {
+      // `{ not: 'AWAITING_PAYMENT' }` matched PRINTED and SENT too, so every
+      // poll handed the print client work it had already done.
+      const where = (
+        await service
+          .findPrinterOrders(7)
+          .then(() => prisma.printOrder.findMany.mock.calls[0][0].where)
+      ) as any;
+
+      expect(where.status).not.toEqual({ not: 'AWAITING_PAYMENT' });
+      for (const done of ['PRINTED', 'SENT', 'AWAITING_PAYMENT']) {
+        expect(where.status).not.toBe(done);
+      }
     });
 
     /**

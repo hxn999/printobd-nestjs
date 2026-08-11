@@ -407,7 +407,9 @@ export const ModelName = {
   ReleaseArtifact: 'ReleaseArtifact',
   DeviceUpdateResult: 'DeviceUpdateResult',
   FleetControl: 'FleetControl',
-  PrintOrderProgress: 'PrintOrderProgress'
+  PrintOrderProgress: 'PrintOrderProgress',
+  RateCard: 'RateCard',
+  RateCardRate: 'RateCardRate'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -423,7 +425,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "refreshToken" | "passwordResetToken" | "role" | "permission" | "userRole" | "rolePermission" | "varsity" | "printingPoint" | "printer" | "printOrder" | "printOrderSerialCounter" | "print" | "fileProcess" | "paymentTransaction" | "device" | "deviceLogEvent" | "deviceLogGap" | "release" | "releaseSignature" | "releaseArtifact" | "deviceUpdateResult" | "fleetControl" | "printOrderProgress"
+    modelProps: "user" | "refreshToken" | "passwordResetToken" | "role" | "permission" | "userRole" | "rolePermission" | "varsity" | "printingPoint" | "printer" | "printOrder" | "printOrderSerialCounter" | "print" | "fileProcess" | "paymentTransaction" | "device" | "deviceLogEvent" | "deviceLogGap" | "release" | "releaseSignature" | "releaseArtifact" | "deviceUpdateResult" | "fleetControl" | "printOrderProgress" | "rateCard" | "rateCardRate"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -2203,6 +2205,154 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    RateCard: {
+      payload: Prisma.$RateCardPayload<ExtArgs>
+      fields: Prisma.RateCardFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.RateCardFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.RateCardFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardPayload>
+        }
+        findFirst: {
+          args: Prisma.RateCardFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.RateCardFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardPayload>
+        }
+        findMany: {
+          args: Prisma.RateCardFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardPayload>[]
+        }
+        create: {
+          args: Prisma.RateCardCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardPayload>
+        }
+        createMany: {
+          args: Prisma.RateCardCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.RateCardCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardPayload>[]
+        }
+        delete: {
+          args: Prisma.RateCardDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardPayload>
+        }
+        update: {
+          args: Prisma.RateCardUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardPayload>
+        }
+        deleteMany: {
+          args: Prisma.RateCardDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.RateCardUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.RateCardUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardPayload>[]
+        }
+        upsert: {
+          args: Prisma.RateCardUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardPayload>
+        }
+        aggregate: {
+          args: Prisma.RateCardAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateRateCard>
+        }
+        groupBy: {
+          args: Prisma.RateCardGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.RateCardGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.RateCardCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.RateCardCountAggregateOutputType> | number
+        }
+      }
+    }
+    RateCardRate: {
+      payload: Prisma.$RateCardRatePayload<ExtArgs>
+      fields: Prisma.RateCardRateFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.RateCardRateFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardRatePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.RateCardRateFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardRatePayload>
+        }
+        findFirst: {
+          args: Prisma.RateCardRateFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardRatePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.RateCardRateFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardRatePayload>
+        }
+        findMany: {
+          args: Prisma.RateCardRateFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardRatePayload>[]
+        }
+        create: {
+          args: Prisma.RateCardRateCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardRatePayload>
+        }
+        createMany: {
+          args: Prisma.RateCardRateCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.RateCardRateCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardRatePayload>[]
+        }
+        delete: {
+          args: Prisma.RateCardRateDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardRatePayload>
+        }
+        update: {
+          args: Prisma.RateCardRateUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardRatePayload>
+        }
+        deleteMany: {
+          args: Prisma.RateCardRateDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.RateCardRateUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.RateCardRateUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardRatePayload>[]
+        }
+        upsert: {
+          args: Prisma.RateCardRateUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RateCardRatePayload>
+        }
+        aggregate: {
+          args: Prisma.RateCardRateAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateRateCardRate>
+        }
+        groupBy: {
+          args: Prisma.RateCardRateGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.RateCardRateGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.RateCardRateCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.RateCardRateCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -2357,6 +2507,7 @@ export const PrintOrderScalarFieldEnum = {
   status: 'status',
   platformFee: 'platformFee',
   createdAt: 'createdAt',
+  rateCardId: 'rateCardId',
   serialDate: 'serialDate',
   serialSeq: 'serialSeq',
   serialNo: 'serialNo'
@@ -2586,6 +2737,33 @@ export const PrintOrderProgressScalarFieldEnum = {
 } as const
 
 export type PrintOrderProgressScalarFieldEnum = (typeof PrintOrderProgressScalarFieldEnum)[keyof typeof PrintOrderProgressScalarFieldEnum]
+
+
+export const RateCardScalarFieldEnum = {
+  id: 'id',
+  active: 'active',
+  platformFee: 'platformFee',
+  tier0MaxPct: 'tier0MaxPct',
+  tier1MaxPct: 'tier1MaxPct',
+  note: 'note',
+  createdAt: 'createdAt',
+  activatedAt: 'activatedAt',
+  createdById: 'createdById'
+} as const
+
+export type RateCardScalarFieldEnum = (typeof RateCardScalarFieldEnum)[keyof typeof RateCardScalarFieldEnum]
+
+
+export const RateCardRateScalarFieldEnum = {
+  id: 'id',
+  rateCardId: 'rateCardId',
+  printColor: 'printColor',
+  sides: 'sides',
+  tier: 'tier',
+  rate: 'rate'
+} as const
+
+export type RateCardRateScalarFieldEnum = (typeof RateCardRateScalarFieldEnum)[keyof typeof RateCardRateScalarFieldEnum]
 
 
 export const SortOrder = {
@@ -2963,6 +3141,8 @@ export type GlobalOmitConfig = {
   deviceUpdateResult?: Prisma.DeviceUpdateResultOmit
   fleetControl?: Prisma.FleetControlOmit
   printOrderProgress?: Prisma.PrintOrderProgressOmit
+  rateCard?: Prisma.RateCardOmit
+  rateCardRate?: Prisma.RateCardRateOmit
 }
 
 /* Types for Logging */

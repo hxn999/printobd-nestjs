@@ -3,7 +3,7 @@ import {
   calculateCostWithCoverages,
   parsePageRange,
   MAX_PAGES_PER_SLIDE,
-  PLATFORM_FEE,
+  ResolvedRateCard,
 } from './cost';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -14,11 +14,41 @@ import {
 // assertion or a proof that an input it cannot price is *refused* rather than
 // quietly priced at 0.
 //
-// Rate card at the time of writing: B_W 2.0 Tk/side, COLOR 3.0 Tk/side, flat
-// across all three coverage tiers. Tests that would silently pass on a flat
-// card (the tier boundaries) assert the selected tier index instead, so they
-// keep their meaning once the tiers diverge.
+// The rate card is no longer a constant in cost.ts — it is a database row
+// edited through /api/pricing, and arrives here as an argument. FLAT_CARD below
+// reproduces the values that used to be compiled in (B_W 2.0 Tk/side, COLOR 3.0
+// Tk/side, flat across all three coverage tiers, 10%/50% cutoffs), so every
+// price assertion written against the old card still means what it did.
+//
+// Tests that would silently pass on a flat card (the tier boundaries) assert
+// the selected tier index instead, and TIERED_CARD covers the case the flat
+// card cannot: rates that actually differ per tier.
 // ─────────────────────────────────────────────────────────────────────────────
+
+const FLAT_CARD: ResolvedRateCard = {
+  id: 1,
+  platformFee: 1,
+  tier0MaxPct: 10,
+  tier1MaxPct: 50,
+  rates: {
+    B_W_SINGLE_SIDED: [2.0, 2.0, 2.0],
+    B_W_DOUBLE_SIDED: [2.0, 2.0, 2.0],
+    COLOR_SINGLE_SIDED: [3.0, 3.0, 3.0],
+    COLOR_DOUBLE_SIDED: [3.0, 3.0, 3.0],
+  },
+};
+
+/** Distinct rate per tier, so a tier mix-up changes the number. */
+const TIERED_CARD: ResolvedRateCard = {
+  ...FLAT_CARD,
+  id: 2,
+  rates: {
+    B_W_SINGLE_SIDED: [1, 10, 100],
+    B_W_DOUBLE_SIDED: [1, 10, 100],
+    COLOR_SINGLE_SIDED: [2, 20, 200],
+    COLOR_DOUBLE_SIDED: [2, 20, 200],
+  },
+};
 
 /** Minimal valid input; each test overrides only what it is about. */
 const base = {
@@ -28,11 +58,16 @@ const base = {
   printColor: 'B_W',
   printPages: 'ALL',
   pagesPerSlide: 1,
+  rateCard: FLAT_CARD,
 };
 
-const cost = (
-  overrides: Partial<Parameters<typeof calculateCostWithCoverages>[0]> = {},
-) => calculateCostWithCoverages({ ...base, ...overrides });
+type CostInput = Parameters<typeof calculateCostWithCoverages>[0];
+
+// The cast is because `Partial<CostInput>` makes `rateCard` optional, which the
+// spread of `base` always supplies — the alternative is repeating the card in
+// every one of the cases below.
+const cost = (overrides: Partial<CostInput> = {}) =>
+  calculateCostWithCoverages({ ...base, ...overrides } as CostInput);
 
 /** All pages at full coverage — the default for an unknown page. */
 const fullCoverage = (n: number) => Array.from({ length: n }, () => 1);
@@ -297,6 +332,7 @@ describe('calculateCostWithCoverages', () => {
                   printPages: 'ALL',
                   pagesPerSlide,
                   coverages: fullCoverage(totalPages),
+                  rateCard: FLAT_CARD,
                 });
       return out;
     };
@@ -370,7 +406,7 @@ describe('calculateCostWithCoverages', () => {
     });
   });
 
-  describe('PLATFORM_FEE', () => {
+  describe('platform fee', () => {
     it('is not included in a per-print cost', () => {
       // The fee is an order-level column (PrintOrder.platformFee), added once by
       // PrintOrderService and priced from the persisted row by PaymentsService.
@@ -379,10 +415,80 @@ describe('calculateCostWithCoverages', () => {
       expect(cost({ totalPages: 1 }) % 2).toBe(0);
     });
 
-    it('is a positive flat fee, so any order total exceeds the print cost', () => {
-      expect(PLATFORM_FEE).toBeGreaterThan(0);
-      const printCost = cost({ totalPages: 3, coverages: fullCoverage(3) });
-      expect(printCost + PLATFORM_FEE).toBeGreaterThan(printCost);
+    it('is ignored here even when the card carries a large one', () => {
+      const expensiveFee = { ...FLAT_CARD, platformFee: 500 };
+      expect(cost({ totalPages: 1, rateCard: expensiveFee })).toBe(
+        cost({ totalPages: 1 }),
+      );
+    });
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // The rate card is data now. These cases are the ones that could not exist
+  // while it was a constant: what happens when it changes, and what happens
+  // when it is wrong.
+  // ───────────────────────────────────────────────────────────────────────────
+  describe('dynamic rate card', () => {
+    it('charges the rate of the tier a page falls in', () => {
+      // 5% -> tier 0, 30% -> tier 1, 90% -> tier 2, against 10%/50% cutoffs.
+      const at = (coverage: number) =>
+        cost({ coverages: [coverage], rateCard: TIERED_CARD });
+
+      expect(at(0.05)).toBe(1);
+      expect(at(0.3)).toBe(10);
+      expect(at(0.9)).toBe(100);
+    });
+
+    it('moves a page between tiers when the cutoffs move', () => {
+      // Same 30% page, priced at tier 1 by the default cutoffs and at tier 0
+      // once tier 0 is widened past it. This is what editing the boundaries
+      // through the API is for.
+      expect(cost({ coverages: [0.3], rateCard: TIERED_CARD })).toBe(10);
+      expect(
+        cost({
+          coverages: [0.3],
+          rateCard: { ...TIERED_CARD, tier0MaxPct: 40 },
+        }),
+      ).toBe(1);
+    });
+
+    it('prices at the boundary inclusively, on the cheaper side', () => {
+      expect(cost({ coverages: [0.1], rateCard: TIERED_CARD })).toBe(1);
+      expect(cost({ coverages: [0.11], rateCard: TIERED_CARD })).toBe(10);
+      expect(cost({ coverages: [0.5], rateCard: TIERED_CARD })).toBe(10);
+      expect(cost({ coverages: [0.51], rateCard: TIERED_CARD })).toBe(100);
+    });
+
+    it('refuses a card missing the combination being priced', () => {
+      // PricingService.activate will not publish such a card. If one reaches
+      // here anyway, the job is refused rather than priced at 0 — the same rule
+      // that replaced the old `?? 0`.
+      const gappy = {
+        ...FLAT_CARD,
+        rates: { ...FLAT_CARD.rates, COLOR_DOUBLE_SIDED: undefined },
+      } as unknown as ResolvedRateCard;
+
+      expect(() =>
+        cost({
+          printColor: 'COLOR',
+          sides: 'DOUBLE_SIDED',
+          rateCard: gappy,
+        }),
+      ).toThrow(BadRequestException);
+    });
+
+    it('is unaffected by a later edit to the card it was given', () => {
+      // The resolved card is a plain value, not a live handle to the row, so a
+      // price change mid-order cannot rewrite what an earlier line item cost.
+      const card: ResolvedRateCard = {
+        ...FLAT_CARD,
+        rates: { ...FLAT_CARD.rates },
+      };
+      const before = cost({ rateCard: card });
+      card.rates.B_W_SINGLE_SIDED = [99, 99, 99];
+
+      expect(before).toBe(2);
+      expect(cost({ rateCard: card })).toBe(99);
     });
   });
 });

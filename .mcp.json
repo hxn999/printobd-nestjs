@@ -1,0 +1,27 @@
+{
+  "mcpServers": {
+    "ts-lsp": {
+      "type": "stdio",
+      "command": "mcp-language-server",
+      "args": [
+        "--workspace",
+        "D:\\printobd\\printobd-nestjs",
+        "--lsp",
+        "C:\\Users\\hh839\\AppData\\Roaming\\npm\\typescript-language-server.cmd",
+        "--",
+        "--stdio"
+      ],
+      "env": {}
+    },
+    "ts-lsp-mcp": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "C:\\Users\\hh839\\AppData\\Local\\npm-cache\\_npx\\acc323e24a7cbf4b\\node_modules\\ts-lsp-mcp\\dist\\bin\\ts-lsp-mcp.js",
+        "serve",
+        "--stdio"
+      ],
+      "env": {}
+    }
+  }
+}

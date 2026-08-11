@@ -64,7 +64,14 @@ async function main() {
   // with its own bearer token and deliberately cannot hold this.
   { "code": "RELEASE_READ", "description": "Read device releases and fleet inventory", "module": "Release" },
   { "code": "RELEASE_WRITE", "description": "Promote releases to a channel or rollout percentage", "module": "Release" },
-  { "code": "RELEASE_READ_WRITE", "description": "Read and promote device releases", "module": "Release" }
+  { "code": "RELEASE_READ_WRITE", "description": "Read and promote device releases", "module": "Release" },
+
+  // What every customer is charged. PRICING_WRITE is not a data permission —
+  // activating a rate card changes the price of every subsequent order — so it
+  // belongs with RELEASE_WRITE above, granted to about as few people.
+  { "code": "PRICING_READ", "description": "Read rate cards and pricing history", "module": "Pricing" },
+  { "code": "PRICING_WRITE", "description": "Create, edit and activate rate cards", "module": "Pricing" },
+  { "code": "PRICING_READ_WRITE", "description": "Read and manage rate cards", "module": "Pricing" }
 ],
   })
 
@@ -76,6 +83,42 @@ async function main() {
     update: {},
     create: { id: 1 },
   })
+
+  // The prices printing started with, as rate card #1. Guarded on "is there an
+  // active card at all" rather than upserted by id: this seed reruns on every
+  // deploy, and an upsert would quietly reset prices someone set through
+  // /api/pricing back to these defaults. Same reasoning as fleetControl's
+  // `update: {}` above — a redeploy must not undo an operator's decision.
+  const activeRateCard = await prisma.rateCard.findFirst({ where: { active: true } })
+
+  if (!activeRateCard) {
+    const rates = (["B_W", "COLOR"] as const).flatMap((printColor) =>
+      (["SINGLE_SIDED", "DOUBLE_SIDED"] as const).flatMap((sides) =>
+        [0, 1, 2].map((tier) => ({
+          printColor,
+          sides,
+          tier,
+          // Flat across the three tiers, which is what the hardcoded card in
+          // src/lib/cost.ts had collapsed to. Coverage-based pricing is now a
+          // matter of editing tier 1 and 2 through the API, not a deploy.
+          rate: printColor === "COLOR" ? 3.0 : 2.0,
+        })),
+      ),
+    )
+
+    const seeded = await prisma.rateCard.create({
+      data: {
+        active: true,
+        activatedAt: new Date(),
+        platformFee: 1,
+        tier0MaxPct: 10,
+        tier1MaxPct: 50,
+        note: "Initial card, seeded from the constants previously in src/lib/cost.ts",
+        rates: { create: rates },
+      },
+    })
+    console.log(`Seeded rate card #${seeded.id} as the active one`)
+  }
 
   // Super Admin holds every permission that exists, seeded or added later —
   // re-run this seed after adding new permissions to keep it in sync.

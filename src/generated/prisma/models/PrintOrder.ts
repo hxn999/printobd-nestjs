@@ -31,6 +31,7 @@ export type PrintOrderAvgAggregateOutputType = {
   userId: number | null
   printerId: number | null
   platformFee: number | null
+  rateCardId: number | null
   serialSeq: number | null
 }
 
@@ -39,6 +40,7 @@ export type PrintOrderSumAggregateOutputType = {
   userId: number | null
   printerId: number | null
   platformFee: number | null
+  rateCardId: number | null
   serialSeq: number | null
 }
 
@@ -51,6 +53,7 @@ export type PrintOrderMinAggregateOutputType = {
   status: $Enums.PrintOrderStatus | null
   platformFee: number | null
   createdAt: Date | null
+  rateCardId: number | null
   serialDate: Date | null
   serialSeq: number | null
   serialNo: string | null
@@ -65,6 +68,7 @@ export type PrintOrderMaxAggregateOutputType = {
   status: $Enums.PrintOrderStatus | null
   platformFee: number | null
   createdAt: Date | null
+  rateCardId: number | null
   serialDate: Date | null
   serialSeq: number | null
   serialNo: string | null
@@ -79,6 +83,7 @@ export type PrintOrderCountAggregateOutputType = {
   status: number
   platformFee: number
   createdAt: number
+  rateCardId: number
   serialDate: number
   serialSeq: number
   serialNo: number
@@ -91,6 +96,7 @@ export type PrintOrderAvgAggregateInputType = {
   userId?: true
   printerId?: true
   platformFee?: true
+  rateCardId?: true
   serialSeq?: true
 }
 
@@ -99,6 +105,7 @@ export type PrintOrderSumAggregateInputType = {
   userId?: true
   printerId?: true
   platformFee?: true
+  rateCardId?: true
   serialSeq?: true
 }
 
@@ -111,6 +118,7 @@ export type PrintOrderMinAggregateInputType = {
   status?: true
   platformFee?: true
   createdAt?: true
+  rateCardId?: true
   serialDate?: true
   serialSeq?: true
   serialNo?: true
@@ -125,6 +133,7 @@ export type PrintOrderMaxAggregateInputType = {
   status?: true
   platformFee?: true
   createdAt?: true
+  rateCardId?: true
   serialDate?: true
   serialSeq?: true
   serialNo?: true
@@ -139,6 +148,7 @@ export type PrintOrderCountAggregateInputType = {
   status?: true
   platformFee?: true
   createdAt?: true
+  rateCardId?: true
   serialDate?: true
   serialSeq?: true
   serialNo?: true
@@ -240,6 +250,7 @@ export type PrintOrderGroupByOutputType = {
   status: $Enums.PrintOrderStatus
   platformFee: number
   createdAt: Date
+  rateCardId: number | null
   serialDate: Date | null
   serialSeq: number | null
   serialNo: string | null
@@ -277,11 +288,13 @@ export type PrintOrderWhereInput = {
   status?: Prisma.EnumPrintOrderStatusFilter<"PrintOrder"> | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFilter<"PrintOrder"> | number
   createdAt?: Prisma.DateTimeFilter<"PrintOrder"> | Date | string
+  rateCardId?: Prisma.IntNullableFilter<"PrintOrder"> | number | null
   serialDate?: Prisma.DateTimeNullableFilter<"PrintOrder"> | Date | string | null
   serialSeq?: Prisma.IntNullableFilter<"PrintOrder"> | number | null
   serialNo?: Prisma.StringNullableFilter<"PrintOrder"> | string | null
   user?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
   printer?: Prisma.XOR<Prisma.PrinterScalarRelationFilter, Prisma.PrinterWhereInput>
+  rateCard?: Prisma.XOR<Prisma.RateCardNullableScalarRelationFilter, Prisma.RateCardWhereInput> | null
   prints?: Prisma.PrintListRelationFilter
   payments?: Prisma.PaymentTransactionListRelationFilter
   progress?: Prisma.XOR<Prisma.PrintOrderProgressNullableScalarRelationFilter, Prisma.PrintOrderProgressWhereInput> | null
@@ -296,11 +309,13 @@ export type PrintOrderOrderByWithRelationInput = {
   status?: Prisma.SortOrder
   platformFee?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+  rateCardId?: Prisma.SortOrderInput | Prisma.SortOrder
   serialDate?: Prisma.SortOrderInput | Prisma.SortOrder
   serialSeq?: Prisma.SortOrderInput | Prisma.SortOrder
   serialNo?: Prisma.SortOrderInput | Prisma.SortOrder
   user?: Prisma.UserOrderByWithRelationInput
   printer?: Prisma.PrinterOrderByWithRelationInput
+  rateCard?: Prisma.RateCardOrderByWithRelationInput
   prints?: Prisma.PrintOrderByRelationAggregateInput
   payments?: Prisma.PaymentTransactionOrderByRelationAggregateInput
   progress?: Prisma.PrintOrderProgressOrderByWithRelationInput
@@ -319,11 +334,13 @@ export type PrintOrderWhereUniqueInput = Prisma.AtLeast<{
   status?: Prisma.EnumPrintOrderStatusFilter<"PrintOrder"> | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFilter<"PrintOrder"> | number
   createdAt?: Prisma.DateTimeFilter<"PrintOrder"> | Date | string
+  rateCardId?: Prisma.IntNullableFilter<"PrintOrder"> | number | null
   serialDate?: Prisma.DateTimeNullableFilter<"PrintOrder"> | Date | string | null
   serialSeq?: Prisma.IntNullableFilter<"PrintOrder"> | number | null
   serialNo?: Prisma.StringNullableFilter<"PrintOrder"> | string | null
   user?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
   printer?: Prisma.XOR<Prisma.PrinterScalarRelationFilter, Prisma.PrinterWhereInput>
+  rateCard?: Prisma.XOR<Prisma.RateCardNullableScalarRelationFilter, Prisma.RateCardWhereInput> | null
   prints?: Prisma.PrintListRelationFilter
   payments?: Prisma.PaymentTransactionListRelationFilter
   progress?: Prisma.XOR<Prisma.PrintOrderProgressNullableScalarRelationFilter, Prisma.PrintOrderProgressWhereInput> | null
@@ -338,6 +355,7 @@ export type PrintOrderOrderByWithAggregationInput = {
   status?: Prisma.SortOrder
   platformFee?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+  rateCardId?: Prisma.SortOrderInput | Prisma.SortOrder
   serialDate?: Prisma.SortOrderInput | Prisma.SortOrder
   serialSeq?: Prisma.SortOrderInput | Prisma.SortOrder
   serialNo?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -360,6 +378,7 @@ export type PrintOrderScalarWhereWithAggregatesInput = {
   status?: Prisma.EnumPrintOrderStatusWithAggregatesFilter<"PrintOrder"> | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntWithAggregatesFilter<"PrintOrder"> | number
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"PrintOrder"> | Date | string
+  rateCardId?: Prisma.IntNullableWithAggregatesFilter<"PrintOrder"> | number | null
   serialDate?: Prisma.DateTimeNullableWithAggregatesFilter<"PrintOrder"> | Date | string | null
   serialSeq?: Prisma.IntNullableWithAggregatesFilter<"PrintOrder"> | number | null
   serialNo?: Prisma.StringNullableWithAggregatesFilter<"PrintOrder"> | string | null
@@ -376,6 +395,7 @@ export type PrintOrderCreateInput = {
   serialNo?: string | null
   user?: Prisma.UserCreateNestedOneWithoutPrintOrdersInput
   printer: Prisma.PrinterCreateNestedOneWithoutPrintOrdersInput
+  rateCard?: Prisma.RateCardCreateNestedOneWithoutPrintOrdersInput
   prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
@@ -390,6 +410,7 @@ export type PrintOrderUncheckedCreateInput = {
   status?: $Enums.PrintOrderStatus
   platformFee?: number
   createdAt?: Date | string
+  rateCardId?: number | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -409,6 +430,7 @@ export type PrintOrderUpdateInput = {
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   user?: Prisma.UserUpdateOneWithoutPrintOrdersNestedInput
   printer?: Prisma.PrinterUpdateOneRequiredWithoutPrintOrdersNestedInput
+  rateCard?: Prisma.RateCardUpdateOneWithoutPrintOrdersNestedInput
   prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
@@ -423,6 +445,7 @@ export type PrintOrderUncheckedUpdateInput = {
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  rateCardId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -440,6 +463,7 @@ export type PrintOrderCreateManyInput = {
   status?: $Enums.PrintOrderStatus
   platformFee?: number
   createdAt?: Date | string
+  rateCardId?: number | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -465,6 +489,7 @@ export type PrintOrderUncheckedUpdateManyInput = {
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  rateCardId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -495,6 +520,7 @@ export type PrintOrderCountOrderByAggregateInput = {
   status?: Prisma.SortOrder
   platformFee?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+  rateCardId?: Prisma.SortOrder
   serialDate?: Prisma.SortOrder
   serialSeq?: Prisma.SortOrder
   serialNo?: Prisma.SortOrder
@@ -505,6 +531,7 @@ export type PrintOrderAvgOrderByAggregateInput = {
   userId?: Prisma.SortOrder
   printerId?: Prisma.SortOrder
   platformFee?: Prisma.SortOrder
+  rateCardId?: Prisma.SortOrder
   serialSeq?: Prisma.SortOrder
 }
 
@@ -517,6 +544,7 @@ export type PrintOrderMaxOrderByAggregateInput = {
   status?: Prisma.SortOrder
   platformFee?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+  rateCardId?: Prisma.SortOrder
   serialDate?: Prisma.SortOrder
   serialSeq?: Prisma.SortOrder
   serialNo?: Prisma.SortOrder
@@ -531,6 +559,7 @@ export type PrintOrderMinOrderByAggregateInput = {
   status?: Prisma.SortOrder
   platformFee?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+  rateCardId?: Prisma.SortOrder
   serialDate?: Prisma.SortOrder
   serialSeq?: Prisma.SortOrder
   serialNo?: Prisma.SortOrder
@@ -541,6 +570,7 @@ export type PrintOrderSumOrderByAggregateInput = {
   userId?: Prisma.SortOrder
   printerId?: Prisma.SortOrder
   platformFee?: Prisma.SortOrder
+  rateCardId?: Prisma.SortOrder
   serialSeq?: Prisma.SortOrder
 }
 
@@ -686,6 +716,48 @@ export type PrintOrderUpdateOneRequiredWithoutProgressNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.PrintOrderUpdateToOneWithWhereWithoutProgressInput, Prisma.PrintOrderUpdateWithoutProgressInput>, Prisma.PrintOrderUncheckedUpdateWithoutProgressInput>
 }
 
+export type PrintOrderCreateNestedManyWithoutRateCardInput = {
+  create?: Prisma.XOR<Prisma.PrintOrderCreateWithoutRateCardInput, Prisma.PrintOrderUncheckedCreateWithoutRateCardInput> | Prisma.PrintOrderCreateWithoutRateCardInput[] | Prisma.PrintOrderUncheckedCreateWithoutRateCardInput[]
+  connectOrCreate?: Prisma.PrintOrderCreateOrConnectWithoutRateCardInput | Prisma.PrintOrderCreateOrConnectWithoutRateCardInput[]
+  createMany?: Prisma.PrintOrderCreateManyRateCardInputEnvelope
+  connect?: Prisma.PrintOrderWhereUniqueInput | Prisma.PrintOrderWhereUniqueInput[]
+}
+
+export type PrintOrderUncheckedCreateNestedManyWithoutRateCardInput = {
+  create?: Prisma.XOR<Prisma.PrintOrderCreateWithoutRateCardInput, Prisma.PrintOrderUncheckedCreateWithoutRateCardInput> | Prisma.PrintOrderCreateWithoutRateCardInput[] | Prisma.PrintOrderUncheckedCreateWithoutRateCardInput[]
+  connectOrCreate?: Prisma.PrintOrderCreateOrConnectWithoutRateCardInput | Prisma.PrintOrderCreateOrConnectWithoutRateCardInput[]
+  createMany?: Prisma.PrintOrderCreateManyRateCardInputEnvelope
+  connect?: Prisma.PrintOrderWhereUniqueInput | Prisma.PrintOrderWhereUniqueInput[]
+}
+
+export type PrintOrderUpdateManyWithoutRateCardNestedInput = {
+  create?: Prisma.XOR<Prisma.PrintOrderCreateWithoutRateCardInput, Prisma.PrintOrderUncheckedCreateWithoutRateCardInput> | Prisma.PrintOrderCreateWithoutRateCardInput[] | Prisma.PrintOrderUncheckedCreateWithoutRateCardInput[]
+  connectOrCreate?: Prisma.PrintOrderCreateOrConnectWithoutRateCardInput | Prisma.PrintOrderCreateOrConnectWithoutRateCardInput[]
+  upsert?: Prisma.PrintOrderUpsertWithWhereUniqueWithoutRateCardInput | Prisma.PrintOrderUpsertWithWhereUniqueWithoutRateCardInput[]
+  createMany?: Prisma.PrintOrderCreateManyRateCardInputEnvelope
+  set?: Prisma.PrintOrderWhereUniqueInput | Prisma.PrintOrderWhereUniqueInput[]
+  disconnect?: Prisma.PrintOrderWhereUniqueInput | Prisma.PrintOrderWhereUniqueInput[]
+  delete?: Prisma.PrintOrderWhereUniqueInput | Prisma.PrintOrderWhereUniqueInput[]
+  connect?: Prisma.PrintOrderWhereUniqueInput | Prisma.PrintOrderWhereUniqueInput[]
+  update?: Prisma.PrintOrderUpdateWithWhereUniqueWithoutRateCardInput | Prisma.PrintOrderUpdateWithWhereUniqueWithoutRateCardInput[]
+  updateMany?: Prisma.PrintOrderUpdateManyWithWhereWithoutRateCardInput | Prisma.PrintOrderUpdateManyWithWhereWithoutRateCardInput[]
+  deleteMany?: Prisma.PrintOrderScalarWhereInput | Prisma.PrintOrderScalarWhereInput[]
+}
+
+export type PrintOrderUncheckedUpdateManyWithoutRateCardNestedInput = {
+  create?: Prisma.XOR<Prisma.PrintOrderCreateWithoutRateCardInput, Prisma.PrintOrderUncheckedCreateWithoutRateCardInput> | Prisma.PrintOrderCreateWithoutRateCardInput[] | Prisma.PrintOrderUncheckedCreateWithoutRateCardInput[]
+  connectOrCreate?: Prisma.PrintOrderCreateOrConnectWithoutRateCardInput | Prisma.PrintOrderCreateOrConnectWithoutRateCardInput[]
+  upsert?: Prisma.PrintOrderUpsertWithWhereUniqueWithoutRateCardInput | Prisma.PrintOrderUpsertWithWhereUniqueWithoutRateCardInput[]
+  createMany?: Prisma.PrintOrderCreateManyRateCardInputEnvelope
+  set?: Prisma.PrintOrderWhereUniqueInput | Prisma.PrintOrderWhereUniqueInput[]
+  disconnect?: Prisma.PrintOrderWhereUniqueInput | Prisma.PrintOrderWhereUniqueInput[]
+  delete?: Prisma.PrintOrderWhereUniqueInput | Prisma.PrintOrderWhereUniqueInput[]
+  connect?: Prisma.PrintOrderWhereUniqueInput | Prisma.PrintOrderWhereUniqueInput[]
+  update?: Prisma.PrintOrderUpdateWithWhereUniqueWithoutRateCardInput | Prisma.PrintOrderUpdateWithWhereUniqueWithoutRateCardInput[]
+  updateMany?: Prisma.PrintOrderUpdateManyWithWhereWithoutRateCardInput | Prisma.PrintOrderUpdateManyWithWhereWithoutRateCardInput[]
+  deleteMany?: Prisma.PrintOrderScalarWhereInput | Prisma.PrintOrderScalarWhereInput[]
+}
+
 export type PrintOrderCreateWithoutUserInput = {
   anonId?: string | null
   name: string
@@ -696,6 +768,7 @@ export type PrintOrderCreateWithoutUserInput = {
   serialSeq?: number | null
   serialNo?: string | null
   printer: Prisma.PrinterCreateNestedOneWithoutPrintOrdersInput
+  rateCard?: Prisma.RateCardCreateNestedOneWithoutPrintOrdersInput
   prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
@@ -709,6 +782,7 @@ export type PrintOrderUncheckedCreateWithoutUserInput = {
   status?: $Enums.PrintOrderStatus
   platformFee?: number
   createdAt?: Date | string
+  rateCardId?: number | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -755,6 +829,7 @@ export type PrintOrderScalarWhereInput = {
   status?: Prisma.EnumPrintOrderStatusFilter<"PrintOrder"> | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFilter<"PrintOrder"> | number
   createdAt?: Prisma.DateTimeFilter<"PrintOrder"> | Date | string
+  rateCardId?: Prisma.IntNullableFilter<"PrintOrder"> | number | null
   serialDate?: Prisma.DateTimeNullableFilter<"PrintOrder"> | Date | string | null
   serialSeq?: Prisma.IntNullableFilter<"PrintOrder"> | number | null
   serialNo?: Prisma.StringNullableFilter<"PrintOrder"> | string | null
@@ -770,6 +845,7 @@ export type PrintOrderCreateWithoutPrinterInput = {
   serialSeq?: number | null
   serialNo?: string | null
   user?: Prisma.UserCreateNestedOneWithoutPrintOrdersInput
+  rateCard?: Prisma.RateCardCreateNestedOneWithoutPrintOrdersInput
   prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
@@ -783,6 +859,7 @@ export type PrintOrderUncheckedCreateWithoutPrinterInput = {
   status?: $Enums.PrintOrderStatus
   platformFee?: number
   createdAt?: Date | string
+  rateCardId?: number | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -828,6 +905,7 @@ export type PrintOrderCreateWithoutPrintsInput = {
   serialNo?: string | null
   user?: Prisma.UserCreateNestedOneWithoutPrintOrdersInput
   printer: Prisma.PrinterCreateNestedOneWithoutPrintOrdersInput
+  rateCard?: Prisma.RateCardCreateNestedOneWithoutPrintOrdersInput
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
 }
@@ -841,6 +919,7 @@ export type PrintOrderUncheckedCreateWithoutPrintsInput = {
   status?: $Enums.PrintOrderStatus
   platformFee?: number
   createdAt?: Date | string
+  rateCardId?: number | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -875,6 +954,7 @@ export type PrintOrderUpdateWithoutPrintsInput = {
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   user?: Prisma.UserUpdateOneWithoutPrintOrdersNestedInput
   printer?: Prisma.PrinterUpdateOneRequiredWithoutPrintOrdersNestedInput
+  rateCard?: Prisma.RateCardUpdateOneWithoutPrintOrdersNestedInput
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
 }
@@ -888,6 +968,7 @@ export type PrintOrderUncheckedUpdateWithoutPrintsInput = {
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  rateCardId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -906,6 +987,7 @@ export type PrintOrderCreateWithoutPaymentsInput = {
   serialNo?: string | null
   user?: Prisma.UserCreateNestedOneWithoutPrintOrdersInput
   printer: Prisma.PrinterCreateNestedOneWithoutPrintOrdersInput
+  rateCard?: Prisma.RateCardCreateNestedOneWithoutPrintOrdersInput
   prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
 }
@@ -919,6 +1001,7 @@ export type PrintOrderUncheckedCreateWithoutPaymentsInput = {
   status?: $Enums.PrintOrderStatus
   platformFee?: number
   createdAt?: Date | string
+  rateCardId?: number | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -953,6 +1036,7 @@ export type PrintOrderUpdateWithoutPaymentsInput = {
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   user?: Prisma.UserUpdateOneWithoutPrintOrdersNestedInput
   printer?: Prisma.PrinterUpdateOneRequiredWithoutPrintOrdersNestedInput
+  rateCard?: Prisma.RateCardUpdateOneWithoutPrintOrdersNestedInput
   prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
 }
@@ -966,6 +1050,7 @@ export type PrintOrderUncheckedUpdateWithoutPaymentsInput = {
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  rateCardId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -984,6 +1069,7 @@ export type PrintOrderCreateWithoutProgressInput = {
   serialNo?: string | null
   user?: Prisma.UserCreateNestedOneWithoutPrintOrdersInput
   printer: Prisma.PrinterCreateNestedOneWithoutPrintOrdersInput
+  rateCard?: Prisma.RateCardCreateNestedOneWithoutPrintOrdersInput
   prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
 }
@@ -997,6 +1083,7 @@ export type PrintOrderUncheckedCreateWithoutProgressInput = {
   status?: $Enums.PrintOrderStatus
   platformFee?: number
   createdAt?: Date | string
+  rateCardId?: number | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1031,6 +1118,7 @@ export type PrintOrderUpdateWithoutProgressInput = {
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   user?: Prisma.UserUpdateOneWithoutPrintOrdersNestedInput
   printer?: Prisma.PrinterUpdateOneRequiredWithoutPrintOrdersNestedInput
+  rateCard?: Prisma.RateCardUpdateOneWithoutPrintOrdersNestedInput
   prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
 }
@@ -1044,11 +1132,71 @@ export type PrintOrderUncheckedUpdateWithoutProgressInput = {
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  rateCardId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
+}
+
+export type PrintOrderCreateWithoutRateCardInput = {
+  anonId?: string | null
+  name: string
+  status?: $Enums.PrintOrderStatus
+  platformFee?: number
+  createdAt?: Date | string
+  serialDate?: Date | string | null
+  serialSeq?: number | null
+  serialNo?: string | null
+  user?: Prisma.UserCreateNestedOneWithoutPrintOrdersInput
+  printer: Prisma.PrinterCreateNestedOneWithoutPrintOrdersInput
+  prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
+  payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
+  progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
+}
+
+export type PrintOrderUncheckedCreateWithoutRateCardInput = {
+  id?: number
+  userId?: number | null
+  anonId?: string | null
+  printerId: number
+  name: string
+  status?: $Enums.PrintOrderStatus
+  platformFee?: number
+  createdAt?: Date | string
+  serialDate?: Date | string | null
+  serialSeq?: number | null
+  serialNo?: string | null
+  prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
+  payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
+  progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
+}
+
+export type PrintOrderCreateOrConnectWithoutRateCardInput = {
+  where: Prisma.PrintOrderWhereUniqueInput
+  create: Prisma.XOR<Prisma.PrintOrderCreateWithoutRateCardInput, Prisma.PrintOrderUncheckedCreateWithoutRateCardInput>
+}
+
+export type PrintOrderCreateManyRateCardInputEnvelope = {
+  data: Prisma.PrintOrderCreateManyRateCardInput | Prisma.PrintOrderCreateManyRateCardInput[]
+  skipDuplicates?: boolean
+}
+
+export type PrintOrderUpsertWithWhereUniqueWithoutRateCardInput = {
+  where: Prisma.PrintOrderWhereUniqueInput
+  update: Prisma.XOR<Prisma.PrintOrderUpdateWithoutRateCardInput, Prisma.PrintOrderUncheckedUpdateWithoutRateCardInput>
+  create: Prisma.XOR<Prisma.PrintOrderCreateWithoutRateCardInput, Prisma.PrintOrderUncheckedCreateWithoutRateCardInput>
+}
+
+export type PrintOrderUpdateWithWhereUniqueWithoutRateCardInput = {
+  where: Prisma.PrintOrderWhereUniqueInput
+  data: Prisma.XOR<Prisma.PrintOrderUpdateWithoutRateCardInput, Prisma.PrintOrderUncheckedUpdateWithoutRateCardInput>
+}
+
+export type PrintOrderUpdateManyWithWhereWithoutRateCardInput = {
+  where: Prisma.PrintOrderScalarWhereInput
+  data: Prisma.XOR<Prisma.PrintOrderUpdateManyMutationInput, Prisma.PrintOrderUncheckedUpdateManyWithoutRateCardInput>
 }
 
 export type PrintOrderCreateManyUserInput = {
@@ -1059,6 +1207,7 @@ export type PrintOrderCreateManyUserInput = {
   status?: $Enums.PrintOrderStatus
   platformFee?: number
   createdAt?: Date | string
+  rateCardId?: number | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1074,6 +1223,7 @@ export type PrintOrderUpdateWithoutUserInput = {
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   printer?: Prisma.PrinterUpdateOneRequiredWithoutPrintOrdersNestedInput
+  rateCard?: Prisma.RateCardUpdateOneWithoutPrintOrdersNestedInput
   prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
@@ -1087,6 +1237,7 @@ export type PrintOrderUncheckedUpdateWithoutUserInput = {
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  rateCardId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1103,6 +1254,7 @@ export type PrintOrderUncheckedUpdateManyWithoutUserInput = {
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  rateCardId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1116,6 +1268,7 @@ export type PrintOrderCreateManyPrinterInput = {
   status?: $Enums.PrintOrderStatus
   platformFee?: number
   createdAt?: Date | string
+  rateCardId?: number | null
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1131,6 +1284,7 @@ export type PrintOrderUpdateWithoutPrinterInput = {
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   user?: Prisma.UserUpdateOneWithoutPrintOrdersNestedInput
+  rateCard?: Prisma.RateCardUpdateOneWithoutPrintOrdersNestedInput
   prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
@@ -1144,6 +1298,7 @@ export type PrintOrderUncheckedUpdateWithoutPrinterInput = {
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  rateCardId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1156,6 +1311,68 @@ export type PrintOrderUncheckedUpdateManyWithoutPrinterInput = {
   id?: Prisma.IntFieldUpdateOperationsInput | number
   userId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  rateCardId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+}
+
+export type PrintOrderCreateManyRateCardInput = {
+  id?: number
+  userId?: number | null
+  anonId?: string | null
+  printerId: number
+  name: string
+  status?: $Enums.PrintOrderStatus
+  platformFee?: number
+  createdAt?: Date | string
+  serialDate?: Date | string | null
+  serialSeq?: number | null
+  serialNo?: string | null
+}
+
+export type PrintOrderUpdateWithoutRateCardInput = {
+  anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  user?: Prisma.UserUpdateOneWithoutPrintOrdersNestedInput
+  printer?: Prisma.PrinterUpdateOneRequiredWithoutPrintOrdersNestedInput
+  prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
+  payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
+  progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
+}
+
+export type PrintOrderUncheckedUpdateWithoutRateCardInput = {
+  id?: Prisma.IntFieldUpdateOperationsInput | number
+  userId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  printerId?: Prisma.IntFieldUpdateOperationsInput | number
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
+  payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
+  progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
+}
+
+export type PrintOrderUncheckedUpdateManyWithoutRateCardInput = {
+  id?: Prisma.IntFieldUpdateOperationsInput | number
+  userId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  printerId?: Prisma.IntFieldUpdateOperationsInput | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
   platformFee?: Prisma.IntFieldUpdateOperationsInput | number
@@ -1214,11 +1431,13 @@ export type PrintOrderSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   status?: boolean
   platformFee?: boolean
   createdAt?: boolean
+  rateCardId?: boolean
   serialDate?: boolean
   serialSeq?: boolean
   serialNo?: boolean
   user?: boolean | Prisma.PrintOrder$userArgs<ExtArgs>
   printer?: boolean | Prisma.PrinterDefaultArgs<ExtArgs>
+  rateCard?: boolean | Prisma.PrintOrder$rateCardArgs<ExtArgs>
   prints?: boolean | Prisma.PrintOrder$printsArgs<ExtArgs>
   payments?: boolean | Prisma.PrintOrder$paymentsArgs<ExtArgs>
   progress?: boolean | Prisma.PrintOrder$progressArgs<ExtArgs>
@@ -1234,11 +1453,13 @@ export type PrintOrderSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ex
   status?: boolean
   platformFee?: boolean
   createdAt?: boolean
+  rateCardId?: boolean
   serialDate?: boolean
   serialSeq?: boolean
   serialNo?: boolean
   user?: boolean | Prisma.PrintOrder$userArgs<ExtArgs>
   printer?: boolean | Prisma.PrinterDefaultArgs<ExtArgs>
+  rateCard?: boolean | Prisma.PrintOrder$rateCardArgs<ExtArgs>
 }, ExtArgs["result"]["printOrder"]>
 
 export type PrintOrderSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -1250,11 +1471,13 @@ export type PrintOrderSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ex
   status?: boolean
   platformFee?: boolean
   createdAt?: boolean
+  rateCardId?: boolean
   serialDate?: boolean
   serialSeq?: boolean
   serialNo?: boolean
   user?: boolean | Prisma.PrintOrder$userArgs<ExtArgs>
   printer?: boolean | Prisma.PrinterDefaultArgs<ExtArgs>
+  rateCard?: boolean | Prisma.PrintOrder$rateCardArgs<ExtArgs>
 }, ExtArgs["result"]["printOrder"]>
 
 export type PrintOrderSelectScalar = {
@@ -1266,15 +1489,17 @@ export type PrintOrderSelectScalar = {
   status?: boolean
   platformFee?: boolean
   createdAt?: boolean
+  rateCardId?: boolean
   serialDate?: boolean
   serialSeq?: boolean
   serialNo?: boolean
 }
 
-export type PrintOrderOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "anonId" | "printerId" | "name" | "status" | "platformFee" | "createdAt" | "serialDate" | "serialSeq" | "serialNo", ExtArgs["result"]["printOrder"]>
+export type PrintOrderOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "anonId" | "printerId" | "name" | "status" | "platformFee" | "createdAt" | "rateCardId" | "serialDate" | "serialSeq" | "serialNo", ExtArgs["result"]["printOrder"]>
 export type PrintOrderInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.PrintOrder$userArgs<ExtArgs>
   printer?: boolean | Prisma.PrinterDefaultArgs<ExtArgs>
+  rateCard?: boolean | Prisma.PrintOrder$rateCardArgs<ExtArgs>
   prints?: boolean | Prisma.PrintOrder$printsArgs<ExtArgs>
   payments?: boolean | Prisma.PrintOrder$paymentsArgs<ExtArgs>
   progress?: boolean | Prisma.PrintOrder$progressArgs<ExtArgs>
@@ -1283,10 +1508,12 @@ export type PrintOrderInclude<ExtArgs extends runtime.Types.Extensions.InternalA
 export type PrintOrderIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.PrintOrder$userArgs<ExtArgs>
   printer?: boolean | Prisma.PrinterDefaultArgs<ExtArgs>
+  rateCard?: boolean | Prisma.PrintOrder$rateCardArgs<ExtArgs>
 }
 export type PrintOrderIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.PrintOrder$userArgs<ExtArgs>
   printer?: boolean | Prisma.PrinterDefaultArgs<ExtArgs>
+  rateCard?: boolean | Prisma.PrintOrder$rateCardArgs<ExtArgs>
 }
 
 export type $PrintOrderPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1294,6 +1521,7 @@ export type $PrintOrderPayload<ExtArgs extends runtime.Types.Extensions.Internal
   objects: {
     user: Prisma.$UserPayload<ExtArgs> | null
     printer: Prisma.$PrinterPayload<ExtArgs>
+    rateCard: Prisma.$RateCardPayload<ExtArgs> | null
     prints: Prisma.$PrintPayload<ExtArgs>[]
     payments: Prisma.$PaymentTransactionPayload<ExtArgs>[]
     progress: Prisma.$PrintOrderProgressPayload<ExtArgs> | null
@@ -1307,6 +1535,13 @@ export type $PrintOrderPayload<ExtArgs extends runtime.Types.Extensions.Internal
     status: $Enums.PrintOrderStatus
     platformFee: number
     createdAt: Date
+    /**
+     * The rate card that priced this order. `Print.cost` and `platformFee` above
+     * are the money — this only records *which* rates produced them, so a price
+     * change stays answerable after the fact. Nullable for orders created before
+     * pricing became dynamic.
+     */
+    rateCardId: number | null
     serialDate: Date | null
     serialSeq: number | null
     serialNo: string | null
@@ -1706,6 +1941,7 @@ export interface Prisma__PrintOrderClient<T, Null = never, ExtArgs extends runti
   readonly [Symbol.toStringTag]: "PrismaPromise"
   user<T extends Prisma.PrintOrder$userArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PrintOrder$userArgs<ExtArgs>>): Prisma.Prisma__UserClient<runtime.Types.Result.GetResult<Prisma.$UserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   printer<T extends Prisma.PrinterDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PrinterDefaultArgs<ExtArgs>>): Prisma.Prisma__PrinterClient<runtime.Types.Result.GetResult<Prisma.$PrinterPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+  rateCard<T extends Prisma.PrintOrder$rateCardArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PrintOrder$rateCardArgs<ExtArgs>>): Prisma.Prisma__RateCardClient<runtime.Types.Result.GetResult<Prisma.$RateCardPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   prints<T extends Prisma.PrintOrder$printsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PrintOrder$printsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PrintPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   payments<T extends Prisma.PrintOrder$paymentsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PrintOrder$paymentsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PaymentTransactionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   progress<T extends Prisma.PrintOrder$progressArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PrintOrder$progressArgs<ExtArgs>>): Prisma.Prisma__PrintOrderProgressClient<runtime.Types.Result.GetResult<Prisma.$PrintOrderProgressPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
@@ -1746,6 +1982,7 @@ export interface PrintOrderFieldRefs {
   readonly status: Prisma.FieldRef<"PrintOrder", 'PrintOrderStatus'>
   readonly platformFee: Prisma.FieldRef<"PrintOrder", 'Int'>
   readonly createdAt: Prisma.FieldRef<"PrintOrder", 'DateTime'>
+  readonly rateCardId: Prisma.FieldRef<"PrintOrder", 'Int'>
   readonly serialDate: Prisma.FieldRef<"PrintOrder", 'DateTime'>
   readonly serialSeq: Prisma.FieldRef<"PrintOrder", 'Int'>
   readonly serialNo: Prisma.FieldRef<"PrintOrder", 'String'>
@@ -2166,6 +2403,25 @@ export type PrintOrder$userArgs<ExtArgs extends runtime.Types.Extensions.Interna
    */
   include?: Prisma.UserInclude<ExtArgs> | null
   where?: Prisma.UserWhereInput
+}
+
+/**
+ * PrintOrder.rateCard
+ */
+export type PrintOrder$rateCardArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the RateCard
+   */
+  select?: Prisma.RateCardSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the RateCard
+   */
+  omit?: Prisma.RateCardOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.RateCardInclude<ExtArgs> | null
+  where?: Prisma.RateCardWhereInput
 }
 
 /**

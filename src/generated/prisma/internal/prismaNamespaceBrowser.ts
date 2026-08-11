@@ -74,7 +74,9 @@ export const ModelName = {
   ReleaseArtifact: 'ReleaseArtifact',
   DeviceUpdateResult: 'DeviceUpdateResult',
   FleetControl: 'FleetControl',
-  PrintOrderProgress: 'PrintOrderProgress'
+  PrintOrderProgress: 'PrintOrderProgress',
+  RateCard: 'RateCard',
+  RateCardRate: 'RateCardRate'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -208,6 +210,7 @@ export const PrintOrderScalarFieldEnum = {
   status: 'status',
   platformFee: 'platformFee',
   createdAt: 'createdAt',
+  rateCardId: 'rateCardId',
   serialDate: 'serialDate',
   serialSeq: 'serialSeq',
   serialNo: 'serialNo'
@@ -437,6 +440,33 @@ export const PrintOrderProgressScalarFieldEnum = {
 } as const
 
 export type PrintOrderProgressScalarFieldEnum = (typeof PrintOrderProgressScalarFieldEnum)[keyof typeof PrintOrderProgressScalarFieldEnum]
+
+
+export const RateCardScalarFieldEnum = {
+  id: 'id',
+  active: 'active',
+  platformFee: 'platformFee',
+  tier0MaxPct: 'tier0MaxPct',
+  tier1MaxPct: 'tier1MaxPct',
+  note: 'note',
+  createdAt: 'createdAt',
+  activatedAt: 'activatedAt',
+  createdById: 'createdById'
+} as const
+
+export type RateCardScalarFieldEnum = (typeof RateCardScalarFieldEnum)[keyof typeof RateCardScalarFieldEnum]
+
+
+export const RateCardRateScalarFieldEnum = {
+  id: 'id',
+  rateCardId: 'rateCardId',
+  printColor: 'printColor',
+  sides: 'sides',
+  tier: 'tier',
+  rate: 'rate'
+} as const
+
+export type RateCardRateScalarFieldEnum = (typeof RateCardRateScalarFieldEnum)[keyof typeof RateCardRateScalarFieldEnum]
 
 
 export const SortOrder = {

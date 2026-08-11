@@ -42,6 +42,7 @@ model User {
   refreshTokens       RefreshToken[]
   passwordResetTokens PasswordResetToken[]
   fileProcesses       FileProcess[]
+  rateCards           RateCard[]
 }
 
 model RefreshToken {
@@ -158,6 +159,12 @@ model PrintOrder {
   platformFee Int            @default(1)
   createdAt DateTime         @default(now())
 
+  /// The rate card that priced this order. `Print.cost` and `platformFee` above
+  /// are the money — this only records *which* rates produced them, so a price
+  /// change stays answerable after the fact. Nullable for orders created before
+  /// pricing became dynamic.
+  rateCardId Int?
+
   // Counter-facing order number, minted only once a payment is verified (see
   // PrintOrderSerialCounter). Null for an order nobody ever paid for.
   serialDate DateTime? @db.Date // the local calendar day the serial belongs to
@@ -166,6 +173,10 @@ model PrintOrder {
 
   user    User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
   printer Printer @relation(fields: [printerId], references: [id], onDelete: Cascade)
+  // Restrict, not SetNull: a card that priced real money must not be erasable.
+  // Only drafts are deletable and a draft has never priced anything, so this
+  // never fires in practice — it is here so that stays true.
+  rateCard RateCard? @relation(fields: [rateCardId], references: [id], onDelete: Restrict)
 
   prints   Print[]
   payments PaymentTransaction[]
@@ -572,6 +583,72 @@ model PrintOrderProgress {
   device     Device?    @relation(fields: [deviceRowId], references: [id], onDelete: SetNull)
 
   @@index([state])
+}
+
+// ============================================================
+// PRICING
+// ============================================================
+
+/// A complete, self-contained set of print prices.
+///
+/// Versioned rather than edited in place. A card is born a draft, is mutable
+/// only while it is a draft, and becomes immutable the moment it is activated —
+/// so "which rates priced order #123" has an answer that cannot be rewritten
+/// later. Changing prices means creating the next version, not editing the one
+/// customers were charged against.
+///
+/// Exactly one card is active at a time, and that is a database constraint
+/// rather than a service-level check — see `active` below.
+model RateCard {
+  id Int @id @default(autoincrement())
+
+  /// `true` on exactly one row, NULL on every other — never `false`.
+  ///
+  /// The column is `@unique`, and Postgres lets a unique index hold any number
+  /// of NULLs but only one `true`. So "exactly one active card" is enforced by
+  /// the index: two activations racing means one of them gets a P2002 instead
+  /// of both landing. A plain `Boolean @default(false)` would need a partial
+  /// unique index, which the Prisma schema cannot express and which would
+  /// therefore show up as drift on every deploy.
+  active Boolean? @unique
+
+  /// Flat fee (Tk) charged once per order, on top of the print costs.
+  platformFee Int
+
+  /// Ink-coverage tier cutoffs, in percent: `<= tier0MaxPct` is tier 0,
+  /// `<= tier1MaxPct` is tier 1, anything above is tier 2.
+  tier0MaxPct Int
+  tier1MaxPct Int
+
+  /// Free-text note for whoever has to explain a price change later. Internal —
+  /// never returned by the public route.
+  note String?
+
+  createdAt   DateTime  @default(now())
+  activatedAt DateTime?
+  createdById Int?
+
+  createdBy   User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  rates       RateCardRate[]
+  printOrders PrintOrder[]
+}
+
+/// One price, in Tk per printed side, for one (colour, sides, coverage tier)
+/// combination. A complete card holds all 12; `activate` refuses one that does
+/// not, because a missing entry is an order that cannot be priced.
+model RateCardRate {
+  id         Int        @id @default(autoincrement())
+  rateCardId Int
+  printColor PrintColor
+  sides      PrintSides
+  /// 0 | 1 | 2, indexing the cutoffs on the parent card.
+  tier       Int
+
+  rate Decimal @db.Decimal(10, 2)
+
+  rateCard RateCard @relation(fields: [rateCardId], references: [id], onDelete: Cascade)
+
+  @@unique([rateCardId, printColor, sides, tier])
 }
 
 // ============================================================

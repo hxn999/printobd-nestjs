@@ -3,27 +3,43 @@ import { BadRequestException } from '@nestjs/common';
 // ─────────────────────────────────────────────────────────────────────────────
 // Rate Card  (Tk per printed side)
 // Keys: `${printColor}_${sides}`  →  [tier0, tier1, tier2]
-// Tiers: 0 = 0–10%,  1 = 10–50%,  2 = 50–100%  ink coverage
+// Tiers index the coverage cutoffs carried on the card itself.
+//
+// The card used to be a constant here. It now lives in the database and is
+// edited through /api/pricing, so it arrives as an argument — but the pricing
+// itself stays a pure function of (job, card), with no I/O and no ambient
+// state, which is what keeps it exhaustively testable.
 // ─────────────────────────────────────────────────────────────────────────────
-type RateCardKey =
+export type RateCardKey =
   | 'B_W_SINGLE_SIDED'
   | 'B_W_DOUBLE_SIDED'
   | 'COLOR_SINGLE_SIDED'
   | 'COLOR_DOUBLE_SIDED';
 
-const RATE_CARD: Record<RateCardKey, number[]> = {
-  B_W_SINGLE_SIDED: [2.0, 2.0, 2.0],
-  B_W_DOUBLE_SIDED: [2.0, 2.0, 2.0],
-  COLOR_SINGLE_SIDED: [3.0, 3.0, 3.0],
-  COLOR_DOUBLE_SIDED: [3.0, 3.0, 3.0],
+/**
+ * A rate card flattened into the shape pricing needs: plain numbers, no
+ * `Decimal`, no relation rows. `PricingService.getActiveCard` is the only place
+ * that builds one, and it is also where a card that cannot price every job is
+ * refused — everything below may assume the tiers array has three entries.
+ */
+export type ResolvedRateCard = {
+  /** The `RateCard.id` these rates came from, stamped onto the priced order. */
+  id: number;
+  /** Flat fee (Tk) charged once per order, on top of print costs. */
+  platformFee: number;
+  /** `<= tier0MaxPct` is tier 0, `<= tier1MaxPct` is tier 1, above is tier 2. */
+  tier0MaxPct: number;
+  tier1MaxPct: number;
+  rates: Record<RateCardKey, [number, number, number]>;
 };
-
-/** Flat platform fee (Tk) charged once per order, on top of print costs. */
-export const PLATFORM_FEE = 1;
 
 /**
  * Upper bound on N-up layout. Also a cost floor: `pagesPerSlide` divides the
  * per-side charge, so an unbounded value is an unbounded discount.
+ *
+ * Deliberately still a constant while the rates are not: this one is also a
+ * `CreatePrintOrderDto` validation bound, so making it editable would let a
+ * pricing change widen what the API accepts.
  */
 export const MAX_PAGES_PER_SLIDE = 16;
 
@@ -31,9 +47,13 @@ export const MAX_PAGES_PER_SLIDE = 16;
 const UNKNOWN_COVERAGE_PCT = 100;
 
 /** Map ink coverage percentage to rate tier index (0, 1, or 2). */
-function coverageTier(coveragePct: number): 0 | 1 | 2 {
-  if (coveragePct <= 10) return 0;
-  if (coveragePct <= 50) return 1;
+function coverageTier(
+  coveragePct: number,
+  tier0MaxPct: number,
+  tier1MaxPct: number,
+): 0 | 1 | 2 {
+  if (coveragePct <= tier0MaxPct) return 0;
+  if (coveragePct <= tier1MaxPct) return 1;
   return 2;
 }
 
@@ -159,6 +179,7 @@ export function calculateCostWithCoverages({
   pagesPerSlide,
   pageRange = null,
   coverages = [],
+  rateCard,
 }: {
   totalPages: number;
   copies: number;
@@ -168,6 +189,8 @@ export function calculateCostWithCoverages({
   pagesPerSlide: number;
   pageRange?: string | null;
   coverages?: number[];
+  /** Required. There is no default card: an unpriceable job must not be free. */
+  rateCard: ResolvedRateCard;
 }): number {
   // ─── 0. Validate everything that divides or multiplies the price ───────────
   assertPositiveInt(totalPages, 'totalPages');
@@ -183,10 +206,12 @@ export function calculateCostWithCoverages({
   }
 
   const key = `${printColor}_${sides}` as RateCardKey;
-  const rates = RATE_CARD[key];
+  const rates = rateCard.rates[key];
   if (!rates) {
     // The old `?? 0` here meant an unknown colour/sides combination printed
-    // for free rather than being refused.
+    // for free rather than being refused. Now it also covers a card that is
+    // missing the entry — which `activate` refuses to publish, so reaching this
+    // means either a bad request or a card that bypassed that check.
     throw new BadRequestException(
       `Unsupported print options: printColor="${printColor}", sides="${sides}"`,
     );
@@ -223,7 +248,8 @@ export function calculateCostWithCoverages({
   let totalCost = 0;
 
   for (const cov of physicalSidesCoverages) {
-    totalCost += rates[coverageTier(cov)];
+    totalCost +=
+      rates[coverageTier(cov, rateCard.tier0MaxPct, rateCard.tier1MaxPct)];
   }
 
   return totalCost * copies;
