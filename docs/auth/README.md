@@ -52,11 +52,12 @@ in the codebase allowed to decide where an identity comes from.
 Both the access token and the guest session travel as **httpOnly cookies**,
 never in `Authorization` headers and never in the response body:
 
-- `accessToken` — signed JWT, 15-minute expiry, read by `AuthGuard`/`PublicAuthGuard`.
+- `accessToken` — signed JWT, `JWT_EXPIRATION_TIME` expiry (15 minutes by default; the cookie's expiry is read off the token's own `exp`), read by `AuthGuard`/`PublicAuthGuard`.
 - `refresh_token` — opaque token, DB-backed (hashable, revocable), used by `POST /auth/refresh` to mint a new `accessToken`.
+- `sid` — the CSRF session identifier (`common/session-id.ts`). Authenticates nothing; it exists so the CSRF token can be bound to something that lasts the whole session. Minted at sign-in, untouched by refresh, cleared at logout. It replaced `accessToken` in that role, which expired and rotated underneath clients and so ended every session 15 minutes after login — see `docs/api/auth/clients.md`.
 - `anonId` — the guest-session id (see §3). Not a JWT; just 256 bits of random data the server recognizes as its own.
 
-All three share the same hardening logic: `httpOnly: true`, `sameSite: 'lax'`,
+All four share the same hardening logic: `httpOnly: true`, `sameSite: 'lax'`,
 `secure` + `domain` gated on being deployed (`NODE_ENV === 'production'` **or**
 `COOKIE_DOMAIN` being set — see `guest-session.ts` and `AuthService.getCookieOptions`).
 
@@ -223,8 +224,9 @@ the payer's identity*:
 - every earlier guest order was orphaned along with it;
 - and `GuestClaimService` (§3.5) could never recover them, because it looks up
   `{ userId: null, anonId }` with the cookie the browser now holds;
-- as a side effect the `csrfToken` was invalidated too, since it is keyed on
-  `req.cookies.anonId` (`csrf.ts`).
+- as a side effect the `csrfToken` was invalidated too, since for a guest it is
+  keyed on `req.cookies.anonId` (`csrf.ts`; a signed-in caller is keyed on
+  `sid` instead).
 
 `init` is also the only payments route that reads `@Owner()`. The callbacks
 identify their work by `tran_id` and settle it against the gateway's own record

@@ -252,6 +252,25 @@ describe(`API smoke (${BASE_URL})`, () => {
       }
     });
 
+    it('leaves POST /auth/refresh exempt under the global prefix', async () => {
+      // Same prefix-drift trap as the callbacks above, on the route where it
+      // costs a session: refresh is the one request that runs *without* a live
+      // access token, so a 403 here is the "logged out every 15 minutes" bug
+      // whether it comes from a stale CSRF token or from this exemption naming
+      // an unprefixed path that no longer exists.
+      //
+      // 401 is the pass: no refresh_token cookie is presented, so the
+      // controller was reached and rejected it on its own terms.
+      const res = await request(`${API}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+
+      expect(res.text).not.toContain('invalid csrf token');
+      expect(res.status).toBe(401);
+    });
+
     it('does not exempt a route that merely starts like an exempt one', async () => {
       // Exact match, not prefix match: `/api/payments/failsafe` must still be
       // protected. It does not exist, but CSRF runs as middleware ahead of

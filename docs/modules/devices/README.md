@@ -61,12 +61,21 @@ it is exactly the kind of route CSRF exists for. Every non-`GET` call a device
 makes must carry `x-csrf-token` matching the `csrfToken` cookie.
 
 There is a trap here that has already cost one debugging session:
-`getSessionIdentifier` binds the token to `req.cookies.accessToken`
+`getSessionIdentifier` binds the token to the caller's session identity
 (`src/common/csrf.ts`), so **a token minted before login is bound to the empty
-identity and is dead the instant `/api/auth/login` sets the cookie.** A client
-must re-`GET /api/csrf-token` *after* logging in. `updater/session.go` in
+identity and is dead the instant `/api/auth/login` establishes the session.** A
+client must re-`GET /api/csrf-token` *after* logging in. `updater/session.go` in
 print-client is the reference: it sets the header on every unsafe method and
 treats a 403 as "refetch the token and retry once".
+
+That identity is the `sid` cookie, which is minted at login and then **stable
+for the life of the session** — it does not change when the access token
+expires or is refreshed. It used to be `accessToken` itself, and that was a
+bug, not a detail: the access-token cookie expires on its own after 15 minutes,
+so a long-running client's CSRF token died on a timer with no request involved,
+and `POST /api/auth/refresh` — the call that would have fixed it — was itself
+answered 403. A device that idled between jobs lost its session and could not
+get it back. See `docs/api/auth/clients.md` for what a client must do now.
 
 | Route | CSRF | Why |
 |---|---|---|

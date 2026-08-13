@@ -634,6 +634,22 @@ suites, 284 tests pass.
 > own paths structurally cannot make. Separately, the promised `403 invalid csrf token` was actually
 > being returned as a **500**; see the Tier 7 amendment to #28.
 
+> ⚠️ **AMENDED again — the identity cookie was the wrong one, and it cost every session after
+> 15 minutes.** Binding to `accessToken` sounded right and was not: that cookie carries a real
+> browser expiry, so the identity changed *with no request involved* the moment it lapsed, and it
+> changed again on every refresh. The first request after a lapse is `POST /auth/refresh` — the one
+> call that exists to run without a live access token — so it was answered `403 invalid csrf token`
+> by middleware before the controller ran, with a valid refresh token sitting unread in the
+> database. Users were forced back to the login screen every 15 minutes; devices lost their session
+> whenever they idled between jobs. The identifier is now `sid` (`src/common/session-id.ts`): minted
+> at sign-in, untouched by refresh, cleared at logout, and a credential for nothing. `/auth/refresh`
+> is CSRF-exempt as a second lock. **This supersedes the client contract above — re-fetch after
+> login and logout only, never after refresh.** See `docs/api/auth/clients.md`.
+>
+> The lesson generalises past CSRF: *anything* a client must hold across a session must not be keyed
+> on a value that expires or rotates inside that session. The regression test that pins it validates
+> a request whose `accessToken` cookie is simply absent, which is what 15 idle minutes looks like.
+
 ### 17. ✅ FIXED — `ValidationPipe` has no `whitelist`
 Mass assignment: unknown body properties survived into services.
 

@@ -7,12 +7,13 @@ endpoint. Set in `src/auth/auth.service.ts`
 
 | Cookie | Contents | TTL | Notes |
 |---|---|---|---|
-| `accessToken` | Signed JWT, `{ id, roles }` (`UserPayload`, `src/auth/auth.service.ts`) — role NAMEs only, not permission codes. Verified by `AuthGuard` on protected routes, which then resolves the current permission set per-request via `PermissionsCacheService` (`src/rbac/permissions-cache.service.ts`), a 60s-TTL Redis cache in front of `UserService.getUserPermissions`. | 15 minutes | Not readable by JS (`httpOnly`). Re-minted by `POST /auth/refresh`. |
+| `accessToken` | Signed JWT, `{ id, roles }` (`UserPayload`, `src/auth/auth.service.ts`) — role NAMEs only, not permission codes. Verified by `AuthGuard` on protected routes, which then resolves the current permission set per-request via `PermissionsCacheService` (`src/rbac/permissions-cache.service.ts`), a 60s-TTL Redis cache in front of `UserService.getUserPermissions`. | `JWT_EXPIRATION_TIME` (15 minutes by default). The cookie's browser expiry is read off the JWT's own `exp` claim, so the two cannot drift — they were separate numbers once, and raising the env var did nothing. | Not readable by JS (`httpOnly`). Re-minted by `POST /auth/refresh`. Clients must not hardcode the lifetime — see [clients.md](./clients.md) §3. |
 | `refresh_token` | `"<refreshTokenRowId>.<rawSecret>"`. The raw secret is bcrypt-hashed before storage — the DB never holds a usable token. | 30 days from issuance, rotated (extended) on every successful `POST /auth/refresh`. | Single-use rotation: reuse of an already-rotated token is treated as theft and revokes the whole session family (`refreshToken.service.ts`; see `"Possible token reuse detected"` in the error catalog). |
+| `sid` | 32 bytes of CSPRNG entropy, base64url (43 chars). The CSRF session identifier and nothing else (`src/common/session-id.ts`) — it authenticates nothing, no guard reads it, and holding it grants no access. | 30 days, matching the refresh token. | Minted fresh at every sign-in, **left untouched by `POST /auth/refresh`**, cleared at logout. That stability is the point: the CSRF token is HMAC'd against this value, and binding it to `accessToken` instead meant every session died 15 minutes after login with refresh itself answering 403. |
 
 ## Attributes
 
-Both cookies: `httpOnly: true`, `path: '/'`.
+All three cookies: `httpOnly: true`, `path: '/'`.
 
 | | Development (`NODE_ENV != production`) | Production |
 |---|---|---|
@@ -26,6 +27,17 @@ cross-site embedding. A frontend on a different registrable domain than
 `COOKIE_DOMAIN` will not receive these cookies on cross-site requests; it
 must be served from a subdomain the cookie's `domain` covers, or from the
 exact host in dev.
+
+## CSRF
+
+Every non-`GET` request needs an `x-csrf-token` header matching the `csrfToken`
+cookie, from `GET /api/csrf-token`. The token is bound to `sid` (or `anonId` for
+a guest), so it survives an access-token expiry and a refresh, and is
+invalidated only by sign-in and logout. `POST /auth/refresh` is exempt so a
+client that has lost its token can still recover its session.
+
+The full client-side contract — when to re-fetch, when to refresh, why the
+refresh call must be single-flighted — is [clients.md](./clients.md).
 
 ## Permission propagation delay
 

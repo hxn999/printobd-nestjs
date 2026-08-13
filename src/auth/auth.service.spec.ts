@@ -8,6 +8,7 @@ import { UserService } from '../user/user.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { GuestClaimService } from '../common/guest-claim.service';
+import { SESSION_ID_COOKIE } from '../common/session-id';
 import {
   BadRequestException,
   HttpException,
@@ -69,7 +70,14 @@ describe('AuthService', () => {
     findOrCreateByGoogle: jest.fn(),
   };
 
-  const jwtService = { signAsync: jest.fn() };
+  // `decode` feeds accessTokenCookieExpiry: the cookie's browser lifetime is
+  // read off the token that was just signed rather than hardcoded, so the two
+  // can never drift apart (they did, at 15 minutes flat vs JWT_EXPIRATION_TIME).
+  const ACCESS_TOKEN_EXP_SECONDS = Math.floor(Date.now() / 1000) + 900;
+  const jwtService = {
+    signAsync: jest.fn(),
+    decode: jest.fn(() => ({ exp: ACCESS_TOKEN_EXP_SECONDS })),
+  };
 
   const refreshTokenService = {
     createToken: jest.fn(),
@@ -551,7 +559,169 @@ describe('AuthService', () => {
           }),
         );
       }
-      expect(res.clearCookie).toHaveBeenCalledTimes(2);
+      // refresh_token, accessToken, sid.
+      expect(res.clearCookie).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  // The bug this suite exists for: the dashboard died after 15 minutes and
+  // refresh could not recover it, because the CSRF token was bound to the
+  // access-token cookie — a value that expires on its own and is replaced on
+  // every refresh. `sid` is the stable name for the session that replaced it
+  // (common/session-id.ts), and these pin the three moments it may change.
+  describe('the CSRF session identifier (sid)', () => {
+    const cookiesFrom = (res: any): Record<string, any> =>
+      Object.fromEntries(
+        res.cookie.mock.calls.map((call: any[]) => [call[0], call[1]]),
+      );
+
+    it('mints a fresh one at login, alongside the session cookies', async () => {
+      userService.findByEmail.mockResolvedValue(mockUser);
+      bcrypt.compare.mockResolvedValue(true);
+      userService.getUserRoles.mockResolvedValue([]);
+      jwtService.signAsync.mockResolvedValue('access-token');
+      refreshTokenService.createToken.mockResolvedValue({
+        cookieValue: '1.random',
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+
+      const res = makeRes();
+      await service.login(mockUser.email, 'password', res);
+
+      // 43 base64url chars = the 256 bits generateSessionId promises. A short
+      // or guessable identifier would let an attacker mint a CSRF token bound
+      // to a session they do not have.
+      expect(cookiesFrom(res)[SESSION_ID_COOKIE]).toMatch(
+        /^[A-Za-z0-9_-]{43}$/,
+      );
+    });
+
+    it('outlives the access token: two logins never share one', async () => {
+      userService.findByEmail.mockResolvedValue(mockUser);
+      bcrypt.compare.mockResolvedValue(true);
+      userService.getUserRoles.mockResolvedValue([]);
+      jwtService.signAsync.mockResolvedValue('access-token');
+      refreshTokenService.createToken.mockResolvedValue({
+        cookieValue: '1.random',
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+
+      const first = makeRes();
+      await service.login(mockUser.email, 'password', first);
+      const second = makeRes();
+      await service.login(mockUser.email, 'password', second);
+
+      // Signing in must retire the identifier the caller arrived with, or a
+      // CSRF token minted under an attacker-fixed identity survives into the
+      // victim's authenticated session.
+      expect(cookiesFrom(first)[SESSION_ID_COOKIE]).not.toBe(
+        cookiesFrom(second)[SESSION_ID_COOKIE],
+      );
+    });
+
+    it('leaves an existing one untouched on refresh — the whole point', async () => {
+      refreshTokenService.validateAndRotate.mockResolvedValue({
+        cookieValue: '2.rotated',
+        expiresAt: new Date(Date.now() + 60_000),
+        userId: mockUser.id,
+      });
+      userService.findOne.mockResolvedValue(mockUser);
+      userService.getUserRoles.mockResolvedValue(['STAFF']);
+      jwtService.signAsync.mockResolvedValue('new-access');
+
+      const res = makeRes();
+      await service.refreshAccessToken(
+        {
+          cookies: { refresh_token: '1.old', [SESSION_ID_COOKIE]: 'existing' },
+        } as any,
+        res,
+      );
+
+      // Rotating it here would invalidate the caller's CSRF token on every
+      // refresh, which 403s their next mutating request — the second half of
+      // the original bug.
+      expect(cookiesFrom(res)).not.toHaveProperty(SESSION_ID_COOKIE);
+    });
+
+    it('backfills one on refresh for a session that predates the cookie', async () => {
+      refreshTokenService.validateAndRotate.mockResolvedValue({
+        cookieValue: '2.rotated',
+        expiresAt: new Date(Date.now() + 60_000),
+        userId: mockUser.id,
+      });
+      userService.findOne.mockResolvedValue(mockUser);
+      userService.getUserRoles.mockResolvedValue(['STAFF']);
+      jwtService.signAsync.mockResolvedValue('new-access');
+
+      const res = makeRes();
+      await service.refreshAccessToken(
+        { cookies: { refresh_token: '1.old' } } as any,
+        res,
+      );
+
+      // Sessions live for 30 days, so without this a session established
+      // before the deploy runs on the empty-string identifier for a month.
+      expect(cookiesFrom(res)[SESSION_ID_COOKIE]).toMatch(
+        /^[A-Za-z0-9_-]{43}$/,
+      );
+    });
+
+    it('is cleared at logout', async () => {
+      const res = makeRes();
+      await service.logout(
+        { cookies: { refresh_token: '1.secret' } } as any,
+        res,
+      );
+
+      expect(res.clearCookie).toHaveBeenCalledWith(
+        SESSION_ID_COOKIE,
+        expect.objectContaining({ httpOnly: true, path: '/' }),
+      );
+    });
+  });
+
+  describe('access-token cookie lifetime', () => {
+    it('expires exactly when the token it carries does', async () => {
+      userService.findByEmail.mockResolvedValue(mockUser);
+      bcrypt.compare.mockResolvedValue(true);
+      userService.getUserRoles.mockResolvedValue([]);
+      jwtService.signAsync.mockResolvedValue('access-token');
+      refreshTokenService.createToken.mockResolvedValue({
+        cookieValue: '1.random',
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+
+      const res = makeRes();
+      await service.login(mockUser.email, 'password', res);
+
+      const call = res.cookie.mock.calls.find(
+        (c: any[]) => c[0] === 'accessToken',
+      );
+      // Not `Date.now() + 15min`: that was a second, independent number that
+      // ignored JWT_EXPIRATION_TIME entirely.
+      expect(call[2].expires).toEqual(new Date(ACCESS_TOKEN_EXP_SECONDS * 1000));
+    });
+
+    it('falls back to a session cookie when the token carries no exp', async () => {
+      jwtService.decode.mockReturnValueOnce(null as any);
+      userService.findByEmail.mockResolvedValue(mockUser);
+      bcrypt.compare.mockResolvedValue(true);
+      userService.getUserRoles.mockResolvedValue([]);
+      jwtService.signAsync.mockResolvedValue('access-token');
+      refreshTokenService.createToken.mockResolvedValue({
+        cookieValue: '1.random',
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+
+      const res = makeRes();
+      await service.login(mockUser.email, 'password', res);
+
+      const call = res.cookie.mock.calls.find(
+        (c: any[]) => c[0] === 'accessToken',
+      );
+      // Undefined is the safe direction — the guard still rejects the token on
+      // its own merits; a bogus date could kill a live session.
+      expect(call[2].expires).toBeUndefined();
     });
   });
 

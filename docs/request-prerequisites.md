@@ -54,16 +54,25 @@ succeed:
 1. `GET /csrf-token` first, with credentials included. This returns the token
    in the JSON body and sets a matching `csrfToken` httpOnly cookie.
 2. Echo that token back on the mutating request via the `x-csrf-token` header.
-3. Re-fetch a new token after login/logout — the token is bound to the
-   caller's identity cookie (`accessToken` or `anonId`); once that identity
-   changes, the old token stops validating and the request will get a CSRF
-   403. This is why `GET /csrf-token` is self-healing — call it again rather
-   than reusing a stale token.
+3. Re-fetch a new token after login/logout — and at no other scheduled time.
+   The token is bound to the caller's session identity (`sid` once signed in,
+   `anonId` for a guest); once that identity changes, the old token stops
+   validating and the request will get a CSRF 403. This is why
+   `GET /csrf-token` is self-healing — call it again rather than reusing a
+   stale token.
+
+   It is deliberately **not** bound to `accessToken`. It was once, and since
+   that cookie expires on its own after 15 minutes and is replaced on every
+   refresh, every session died on a timer with `POST /auth/refresh` itself
+   answering 403. `sid` survives both events.
 
 **Exempt paths** (no CSRF token needed, verified another way): the aamarPay
 payment callback routes — `/payments/success`, `/payments/fail`,
-`/payments/cancel`, `/payments/ipn` — matched by exact `req.path`, prefix
-included. Everything else needs the header.
+`/payments/cancel`, `/payments/ipn` — plus `POST /auth/refresh` (authenticated
+by the single-use httpOnly refresh token, and the path a client must be able to
+take when it has nothing else left), `POST /devices/releases` and
+`/installer.sh`. Matched by exact `req.path`, prefix included. Everything else
+needs the header.
 
 ## 5. Auth guard — Bearer-less, cookie-based
 

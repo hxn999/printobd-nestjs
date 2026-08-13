@@ -16,6 +16,11 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { GuestClaimService } from '../common/guest-claim.service';
 import { GUEST_SESSION_COOKIE } from '../common/guest-session';
+import {
+  SESSION_ID_COOKIE,
+  SESSION_ID_MAX_AGE_MS,
+  generateSessionId,
+} from '../common/session-id';
 // SMTP disconnected — re-add to restore password reset emails.
 // import { MailService } from '../mail/mail.service';
 import { PasswordChangeDto } from './dto/passwordChangeDto';
@@ -131,12 +136,17 @@ export class AuthService {
 
     res.cookie('refresh_token', cookieValue, this.getCookieOptions(expiresAt));
 
-    const accessTokenExpiry = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
     res.cookie(
       'accessToken',
       accessToken,
-      this.getCookieOptions(accessTokenExpiry),
+      this.getCookieOptions(this.accessTokenCookieExpiry(accessToken)),
     );
+
+    // The CSRF session identifier (session-id.ts). A *fresh* value on every
+    // sign-in is the point: it retires whatever identifier the caller carried
+    // before it authenticated, so a CSRF token minted under a pre-login
+    // identity cannot follow the user into the session.
+    this.setSessionIdCookie(res);
 
     // No `id` in the body — unlike the reference implementation, printobd's
     // documented response contract (docs/api/auth/google-login.md) never
@@ -148,6 +158,34 @@ export class AuthService {
       },
       ...extra,
     });
+  }
+
+  /**
+   * When the browser should drop the access-token cookie.
+   *
+   * Read off the token we just signed rather than hardcoded, because the two
+   * used to be separate numbers: the cookie said 15 minutes flat while the
+   * JWT's own `exp` came from `JWT_EXPIRATION_TIME`. Raising that env var
+   * therefore did nothing (the cookie still vanished at 15 minutes) and
+   * lowering it left the browser holding a cookie whose token was already
+   * dead. `decode`, not `verify` — this is reading a field out of a value we
+   * minted three lines ago, not a trust decision.
+   *
+   * `undefined` (a session cookie) if there is somehow no `exp`, which is the
+   * safe direction: the guard still rejects the token on its own merits.
+   */
+  private accessTokenCookieExpiry(token: string): Date | undefined {
+    const decoded = this.jwtService.decode<{ exp?: number } | null>(token);
+    return decoded?.exp ? new Date(decoded.exp * 1000) : undefined;
+  }
+
+  /** See session-id.ts for what this cookie is and, more importantly, is not. */
+  private setSessionIdCookie(res: Response): void {
+    res.cookie(
+      SESSION_ID_COOKIE,
+      generateSessionId(),
+      this.getCookieOptions(new Date(Date.now() + SESSION_ID_MAX_AGE_MS)),
+    );
   }
 
   private getCookieOptions(expires?: Date) {
@@ -272,6 +310,10 @@ export class AuthService {
     }
 
     res.clearCookie('accessToken', this.getCookieOptions());
+    // The session is over, so the name for it goes too — otherwise the next
+    // sign-in would be handed a fresh one anyway, and any CSRF token still
+    // held would keep validating against a session that no longer exists.
+    res.clearCookie(SESSION_ID_COOKIE, this.getCookieOptions());
     this.logger.log(`Logged out successfully`);
     res.json({ message: 'Logged out successfully' }).send();
   }
@@ -314,12 +356,25 @@ export class AuthService {
         this.getCookieOptions(expiresAt),
       );
 
-      const accessTokenExpiry = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
       res.cookie(
         'accessToken',
         newAccessToken,
-        this.getCookieOptions(accessTokenExpiry),
+        this.getCookieOptions(this.accessTokenCookieExpiry(newAccessToken)),
       );
+
+      // `sid` is deliberately NOT rotated here. The instinct on reading this
+      // method is to refresh everything it touches, and that instinct is what
+      // caused the bug this cookie exists to fix: the CSRF token the caller is
+      // holding is bound to this identifier, so rotating it would invalidate
+      // that token on every single refresh and 403 the caller's next mutating
+      // request. It rotates at sign-in and is cleared at logout — nowhere else.
+      //
+      // The one exception is a session that predates this cookie: it has a
+      // valid refresh token and no `sid` at all, so mint one now rather than
+      // leaving it running on the empty-string identifier until it expires.
+      if (!req.cookies?.[SESSION_ID_COOKIE]) {
+        this.setSessionIdCookie(res);
+      }
 
       this.logger.log(
         `Access token refreshed successfully for user ID: ${userId}`,

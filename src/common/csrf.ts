@@ -3,6 +3,8 @@ import type { CookieOptions, Request } from 'express';
 import { withApiPrefix } from './api-prefix';
 import { INSTALLER_REQUEST_PATH } from '../installer/installer.constants';
 import { PAYMENT_CALLBACK_PATHS } from '../payments/payment-callback.paths';
+import { SESSION_ID_COOKIE } from './session-id';
+import { GUEST_SESSION_COOKIE } from './guest-session';
 
 /**
  * CSRF protection (docs/hardening-plan.md #15).
@@ -86,6 +88,31 @@ export const CSRF_EXEMPT_PATHS = new Set([
     // ship a release to the fleet by accident.
     '/devices/releases',
     '/devices/releases/',
+
+    // Session recovery. This is the route a client calls precisely when its
+    // access token has expired, and it must not be gated on any state a
+    // legitimate client can lose while sitting idle — which is exactly what
+    // happened: the CSRF identifier used to be the `accessToken` cookie, that
+    // cookie expires on its own after 15 minutes, and refresh was answered
+    // with 403 `invalid csrf token` before the controller ran. Binding the
+    // token to `sid` (session-id.ts) fixes that on its own; this exemption is
+    // the second lock, so a client that has somehow lost its CSRF token can
+    // still recover its session instead of being forced back to the login
+    // screen.
+    //
+    // Nothing is given away by it. The route authenticates with `refresh_token`
+    // — httpOnly, 512 bits of CSPRNG, bcrypt-hashed at rest, single-use and
+    // rotated on every call (refreshToken.service.ts). A cross-site page can
+    // cause a victim's browser to rotate its own refresh token; it cannot read
+    // the response, cannot learn either token, and ends up with the victim
+    // still signed in. That is the whole reachable outcome.
+    //
+    // Note what is deliberately NOT here: `/auth/login` and `/auth/logout`.
+    // Login is where a forced cross-site sign-in would plant the attacker's
+    // session on the victim, and logout is a cross-site nuisance; both are
+    // reachable with a CSRF token the client demonstrably has, since neither
+    // depends on a token having survived an idle period.
+    '/auth/refresh',
   ].map(withApiPrefix),
 ]);
 
@@ -97,15 +124,32 @@ function isCsrfExempt(req: Request): boolean {
 
 export const { doubleCsrfProtection, generateCsrfToken } = doubleCsrf({
   getSecret: () => process.env.CSRF_SECRET as string,
-  // Binds the token to whichever identity cookie the caller presents. A
-  // token minted before login (identifier `''`) or under a now-rotated
-  // accessToken stops validating the instant the identity changes — by
-  // design, per the library's session-rotation guidance — which is why
-  // `GET /csrf-token` self-heals: it reissues a fresh token whenever the
-  // current identifier no longer matches the one the cookie was minted
-  // under, rather than requiring the caller to know it needs one.
+  // Binds the token to the caller's *session*, which is a longer-lived thing
+  // than the caller's access token. `sid` is minted at sign-in, survives every
+  // token refresh untouched, and is cleared at logout (session-id.ts); `anonId`
+  // plays the same role for a guest who has not signed in.
+  //
+  // This used to read `req.cookies?.accessToken` first, and that was the bug
+  // behind "the dashboard logs me out every 15 minutes". The access-token
+  // cookie carries a real browser expiry, so it disappears on its own while the
+  // user is idle, and it is replaced on every refresh — so the identifier
+  // changed twice per session cycle with no user action. Both changes
+  // invalidated a CSRF token the client was holding, and the first one landed
+  // on `POST /auth/refresh` itself, turning an expired access token into a
+  // forced re-login. Whatever goes here must not expire or rotate under the
+  // client's feet; an access token does both by definition.
+  //
+  // A token minted before sign-in (identifier `''` or a guest's `anonId`) still
+  // stops validating the instant the user signs in and `sid` appears — that
+  // change IS deliberate, since it is what stops a pre-login token from
+  // carrying into an authenticated session. `GET /csrf-token` self-heals it:
+  // it reissues a fresh token whenever the current identifier no longer
+  // matches the one the cookie was minted under, rather than requiring the
+  // caller to know it needs one.
   getSessionIdentifier: (req) =>
-    req.cookies?.accessToken ?? req.cookies?.anonId ?? '',
+    req.cookies?.[SESSION_ID_COOKIE] ??
+    req.cookies?.[GUEST_SESSION_COOKIE] ??
+    '',
   cookieName: 'csrfToken',
   cookieOptions: csrfCookieOptions(),
   skipCsrfProtection: isCsrfExempt,

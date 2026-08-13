@@ -6,7 +6,8 @@ cached-permissions RBAC architecture (also ported from `misk-bd-backend`)
 that both this endpoint and every other login path now share.
 
 - [`google-login.md`](./google-login.md) — `POST /api/auth/google` request/response/error contract, feature-flag behavior, account-linking rules.
-- [`cookies.md`](./cookies.md) — the `accessToken`/`refresh_token` session cookies every login path sets, including the JWT's `{ id, roles }` shape and how permissions are resolved per-request from a Redis-backed cache.
+- [`cookies.md`](./cookies.md) — the `accessToken`/`refresh_token`/`sid` session cookies every login path sets, including the JWT's `{ id, roles }` shape and how permissions are resolved per-request from a Redis-backed cache.
+- [`clients.md`](./clients.md) — how to **implement** auth in a client (browser dashboard and the print client): the CSRF token's lifecycle, when to refresh, and the single-flight rule. Start here if a session is dying on a timer.
 
 For the rest of `/api/auth/*` (`login`, `logout`, `refresh`, `me`,
 `change-password`, `forgot-password`, `reset-password`) and the full
