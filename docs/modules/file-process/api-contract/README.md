@@ -52,7 +52,7 @@ Upload a document (multipart form, field name `file`) and enqueue it for backgro
 |---|---|
 | Max file size | `MAX_UPLOAD_MB` env var, default **25 MB** |
 | Max files | 1 (`files: 1` in multer limits) |
-| Allowed extensions | `.pdf`, `.jpg`, `.jpeg`, `.png`, `.gif`, `.bmp`, `.tif`, `.tiff`, `.webp`, `.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp`, `.doc`, `.xls`, `.ppt` |
+| Allowed extensions | `.pdf`, `.jpg`, `.jpeg`, `.png`, `.gif`, `.tif`, `.tiff`, `.webp`, `.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp`, `.doc`, `.xls`, `.ppt` |
 | Content check | Magic-byte signature verified against the extension (`assertContentMatchesExtension`) — a renamed `.exe` is rejected even if the extension looks valid |
 | Daily quota | `UPLOAD_QUOTA_PER_DAY` env var, default **50** uploads per owner (account or guest) per rolling 24h |
 

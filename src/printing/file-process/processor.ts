@@ -15,11 +15,22 @@ import { FileProcessStatus, PrismaClient } from 'src/generated/prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import { writeFile, unlink, mkdir, readdir, rmdir } from 'fs/promises';
+import {
+  writeFile,
+  readFile,
+  unlink,
+  mkdir,
+  mkdtemp,
+  readdir,
+  rmdir,
+  access,
+} from 'fs/promises';
 import { tmpdir } from 'os';
 import { join, extname, basename } from 'path';
 import sharp from 'sharp';
-import { getR2ObjectBuffer } from 'src/r2/r2.client';
+import { getR2ObjectBuffer, putR2Object } from 'src/r2/r2.client';
+import { imageToA4Pdf } from './image-to-pdf';
+import { uploadKindForExtension, type UploadKind } from './upload-validation';
 
 const execFileAsync = promisify(execFile);
 
@@ -123,15 +134,18 @@ async function safeRmdir(dir: string) {
   } catch {}
 }
 
-function getFileType(url: string): 'pdf' | 'image' | 'office' | 'unknown' {
-  const clean = url.split('?')[0].toLowerCase();
-  const ext = extname(clean);
-  const imageExts = ['.jpg', '.jpeg', '.png', '.webp', '.tiff', '.tif', '.bmp', '.gif'];
-  const officeExts = ['.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.odt', '.ods', '.odp'];
-  if (ext === '.pdf') return 'pdf';
-  if (imageExts.includes(ext)) return 'image';
-  if (officeExts.includes(ext)) return 'office';
-  return 'unknown';
+/**
+ * The processing branch for an object key.
+ *
+ * Delegates to the upload allowlist rather than restating it. This function
+ * used to carry its own copy of the extension lists, which had already drifted
+ * from the one admission control uses — `.bmp` was accepted at upload and named
+ * here as an image, but sharp cannot decode BMP, so those uploads were admitted
+ * only to fail. One list, one place.
+ */
+function getFileType(url: string): UploadKind | 'unknown' {
+  const ext = extname(url.split('?')[0].toLowerCase());
+  return uploadKindForExtension(ext) ?? 'unknown';
 }
 
 /**
@@ -146,10 +160,11 @@ function getFileType(url: string): 'pdf' | 'image' | 'office' | 'unknown' {
  *   After conversion it goes through the PDF pipeline above.
  *
  * Image:
- *   sharp decode + pixel scan: ~100–300 ms for typical files.
+ *   sharp decode + re-encode into an A4 PDF, then the PDF pipeline above over
+ *   its single page. Dominated by the rasterize, not by the wrapping.
  */
 function estimateProcessingTime(
-  fileType: 'pdf' | 'image' | 'office',
+  fileType: UploadKind,
   fileSizeBytes: number,
 ): string {
   const mb = fileSizeBytes / (1024 * 1024);
@@ -159,7 +174,7 @@ function estimateProcessingTime(
       const estimatedPages = Math.max(1, Math.round(mb * 10));
       return `~${estimatedPages * 2}–${estimatedPages * 4} s (est. ${estimatedPages} pages @ ${RASTER_DPI} DPI)`;
     case 'image':
-      return `~${Math.max(1, Math.round(mb * 0.3 + 0.2)).toFixed(1)}–${(mb * 0.5 + 0.5).toFixed(1)} s`;
+      return `~${(mb * 0.3 + 2).toFixed(1)}–${(mb * 0.5 + 4).toFixed(1)} s (A4 wrap + PDF pipeline)`;
     case 'office':
       return `~${Math.max(8, Math.round(mb * 2 + 8))}–${Math.max(15, Math.round(mb * 4 + 12))} s (LibreOffice + PDF pipeline)`;
   }
@@ -261,58 +276,65 @@ async function processPdf(
   }
 }
 
-// ── Image processing ──────────────────────────────────────────────────────────
+// ── Conversion to a printable PDF ─────────────────────────────────────────────
+//
+// Every upload becomes a PDF before anything else happens to it, because a PDF
+// is the only thing the print client can reliably put on paper. The device runs
+// `lp` on what it downloads and carries no filter chain of its own: an Office
+// document was accepted by CUPS and then died inside the filter, which under
+// the default ErrorPolicy=stop-printer disabled the queue and stalled every
+// order behind it, and a JPEG came out as a blank sheet.
+//
+// The conversion is not new work. LibreOffice already ran here to count pages,
+// and its output was deleted; it is now kept and uploaded. What is new is that
+// the result is measured *and* served, so the pages priced are the pages
+// printed.
 
 /**
- * Computes ink area coverage for a single image.
+ * Convert an Office document to PDF via LibreOffice headless.
  *
- * The image is treated as a single "page".  We flatten any transparency to
- * white (simulating paper), convert to grayscale, then count non-white pixels.
- *
- * Note: unlike PDF, there is no fixed page size to normalise against — the
- * image's own dimensions are the reference area (100% = full image surface).
+ * `workDir` must be unique per job: LibreOffice derives the output name from
+ * the input's basename, so two jobs sharing a directory can collide on it and
+ * one silently reads the other's document.
  */
-async function processImage(
-  imagePath: string,
-): Promise<{ inkCoveragePct: number[]; totalPages: number }> {
-  const { data, info } = await sharp(imagePath)
-    .flatten({ background: '#ffffff' }) // transparency → white
-    .grayscale()
-    .raw()
-    .toBuffer({ resolveWithObject: true });
-
-  const totalPixels = info.width * info.height;
-  const coverage = computeAreaCoverage(data, totalPixels);
-
-  return { inkCoveragePct: [coverage], totalPages: 1 };
-}
-
-// ── Office processing ─────────────────────────────────────────────────────────
-
-/**
- * Converts an Office document to PDF via LibreOffice headless, then runs the
- * standard PDF pipeline (rasterize → pixel count) above.
- */
-async function processOffice(
+async function officeToPdf(
   officePath: string,
-): Promise<{ inkCoveragePct: number[]; totalPages: number }> {
-  const outDir = join(tmpdir(), 'printo-workers');
-  await mkdir(outDir, { recursive: true });
-
+  workDir: string,
+): Promise<string> {
   await execFileAsync(
     'libreoffice',
-    ['--headless', '--convert-to', 'pdf', '--outdir', outDir, officePath],
+    ['--headless', '--convert-to', 'pdf', '--outdir', workDir, officePath],
     { timeout: JOB_TIMEOUT_MS, killSignal: 'SIGKILL' },
   );
 
-  const baseName = basename(officePath, extname(officePath));
-  const convertedPdf = join(outDir, `${baseName}.pdf`);
+  const convertedPdf = join(
+    workDir,
+    `${basename(officePath, extname(officePath))}.pdf`,
+  );
 
+  // LibreOffice exits 0 having produced nothing on some malformed inputs. Left
+  // unchecked that surfaces further down as a Ghostscript error about a file it
+  // cannot open, which sends whoever reads the log looking in the wrong place.
   try {
-    return await processPdf(convertedPdf);
-  } finally {
-    await safeUnlink(convertedPdf);
+    await access(convertedPdf);
+  } catch {
+    throw new Error(
+      `LibreOffice reported success but produced no PDF for ${basename(officePath)}`,
+    );
   }
+
+  return convertedPdf;
+}
+
+/** Wrap an image into a one-page A4 PDF. See image-to-pdf.ts for the reasoning. */
+async function imageToPdf(
+  imagePath: string,
+  ext: string,
+  workDir: string,
+): Promise<string> {
+  const pdfPath = join(workDir, 'page.pdf');
+  await writeFile(pdfPath, await imageToA4Pdf(await readFile(imagePath), ext));
+  return pdfPath;
 }
 
 // ── Main job processor ────────────────────────────────────────────────────────
@@ -341,11 +363,19 @@ const processJob = async (
   }
 
   const cleanName = nameForType.split('?')[0];
+  const ext = extname(cleanName);
   const extMap = {
     pdf: '.pdf',
-    image: extname(cleanName) || '.img',
-    office: extname(cleanName),
+    image: ext || '.img',
+    office: ext,
   };
+
+  // The row's jobId is the UUID both object keys are built from, so the
+  // printable lands beside the original under a name derived the same way.
+  const { jobId } = await prisma.fileProcess.findUniqueOrThrow({
+    where: { id },
+    select: { jobId: true },
+  });
 
   console.log('Downloading file…');
   const buffer = await fetchJobBytes({ fileKey, fileUrl });
@@ -356,17 +386,37 @@ const processJob = async (
   console.log(`Downloaded: ${tmpPath} (${(fileSizeBytes / 1024).toFixed(1)} KB)`);
   console.log(`Time estimate: ${estimateProcessingTime(fileType, fileSizeBytes)}`);
 
+  const workDir = await mkdtemp(join(tmpdir(), 'printo-job-'));
+
   try {
-    let result: { inkCoveragePct: number[]; totalPages: number };
     const processStart = Date.now();
 
-    if (fileType === 'pdf') {
-      result = await processPdf(tmpPath);
-    } else if (fileType === 'image') {
-      result = await processImage(tmpPath);
-    } else {
-      result = await processOffice(tmpPath);
-    }
+    // Everything becomes a PDF first, then exactly one measurement path runs
+    // over it. Images used to be measured against their own pixel area, which
+    // priced a small photo as though it covered the whole sheet; now the thing
+    // measured is the thing that goes on the paper.
+    const pdfPath =
+      fileType === 'pdf'
+        ? tmpPath
+        : fileType === 'office'
+          ? await officeToPdf(tmpPath, workDir)
+          : await imageToPdf(tmpPath, ext, workDir);
+
+    const result = await processPdf(pdfPath);
+
+    // A PDF upload is already printable, so it is served straight from its own
+    // key — no duplicate object, and nothing extra to keep in step on delete.
+    // The column means "the key to serve", not "the key of a converted file".
+    const printableKey =
+      fileType === 'pdf'
+        ? fileKey
+        : // Keyed by the row's UUID, so a retry overwrites this exact object
+          // instead of orphaning the last attempt's.
+          await putR2Object(
+            `prints/${jobId}.pdf`,
+            await readFile(pdfPath),
+            'application/pdf',
+          );
 
     const processDuration = ((Date.now() - processStart) / 1000).toFixed(2);
     const totalDuration = ((Date.now() - jobStart) / 1000).toFixed(2);
@@ -375,13 +425,18 @@ const processJob = async (
       `Coverage result (${result.totalPages} page${result.totalPages !== 1 ? 's' : ''}):`,
       result.inkCoveragePct.map((v, i) => `  page ${i + 1}: ${(v * 100).toFixed(2)}%`).join('\n'),
     );
+    console.log(`Printable: ${printableKey}`);
     console.log(`Processing: ${processDuration}s | Total (incl. download): ${totalDuration}s`);
 
+    // DONE is written only once a printable key exists. It is the signal that
+    // lets a file be added to an order, so a DONE row with nothing printable
+    // behind it is the original bug relocated rather than fixed.
     await prisma.fileProcess.update({
       where: { id },
       data: {
         inkCoveragePct: result.inkCoveragePct,
         totalPages: result.totalPages,
+        printableKey,
         status: FileProcessStatus.DONE,
       },
     });
@@ -402,6 +457,7 @@ const processJob = async (
     throw err;
   } finally {
     await safeUnlink(tmpPath);
+    await safeRmdir(workDir);
   }
 };
 

@@ -47,6 +47,7 @@ export type FileProcessMinAggregateOutputType = {
   jobId: string | null
   fileKey: string | null
   fileUrl: string | null
+  printableKey: string | null
   fileName: string | null
   totalPages: number | null
   status: $Enums.FileProcessStatus | null
@@ -61,6 +62,7 @@ export type FileProcessMaxAggregateOutputType = {
   jobId: string | null
   fileKey: string | null
   fileUrl: string | null
+  printableKey: string | null
   fileName: string | null
   totalPages: number | null
   status: $Enums.FileProcessStatus | null
@@ -75,6 +77,7 @@ export type FileProcessCountAggregateOutputType = {
   jobId: number
   fileKey: number
   fileUrl: number
+  printableKey: number
   fileName: number
   inkCoveragePct: number
   totalPages: number
@@ -106,6 +109,7 @@ export type FileProcessMinAggregateInputType = {
   jobId?: true
   fileKey?: true
   fileUrl?: true
+  printableKey?: true
   fileName?: true
   totalPages?: true
   status?: true
@@ -120,6 +124,7 @@ export type FileProcessMaxAggregateInputType = {
   jobId?: true
   fileKey?: true
   fileUrl?: true
+  printableKey?: true
   fileName?: true
   totalPages?: true
   status?: true
@@ -134,6 +139,7 @@ export type FileProcessCountAggregateInputType = {
   jobId?: true
   fileKey?: true
   fileUrl?: true
+  printableKey?: true
   fileName?: true
   inkCoveragePct?: true
   totalPages?: true
@@ -236,6 +242,7 @@ export type FileProcessGroupByOutputType = {
   jobId: string
   fileKey: string | null
   fileUrl: string | null
+  printableKey: string | null
   fileName: string | null
   inkCoveragePct: number[]
   totalPages: number
@@ -274,6 +281,7 @@ export type FileProcessWhereInput = {
   jobId?: Prisma.StringFilter<"FileProcess"> | string
   fileKey?: Prisma.StringNullableFilter<"FileProcess"> | string | null
   fileUrl?: Prisma.StringNullableFilter<"FileProcess"> | string | null
+  printableKey?: Prisma.StringNullableFilter<"FileProcess"> | string | null
   fileName?: Prisma.StringNullableFilter<"FileProcess"> | string | null
   inkCoveragePct?: Prisma.FloatNullableListFilter<"FileProcess">
   totalPages?: Prisma.IntFilter<"FileProcess"> | number
@@ -291,6 +299,7 @@ export type FileProcessOrderByWithRelationInput = {
   jobId?: Prisma.SortOrder
   fileKey?: Prisma.SortOrderInput | Prisma.SortOrder
   fileUrl?: Prisma.SortOrderInput | Prisma.SortOrder
+  printableKey?: Prisma.SortOrderInput | Prisma.SortOrder
   fileName?: Prisma.SortOrderInput | Prisma.SortOrder
   inkCoveragePct?: Prisma.SortOrder
   totalPages?: Prisma.SortOrder
@@ -311,6 +320,7 @@ export type FileProcessWhereUniqueInput = Prisma.AtLeast<{
   anonId?: Prisma.StringNullableFilter<"FileProcess"> | string | null
   fileKey?: Prisma.StringNullableFilter<"FileProcess"> | string | null
   fileUrl?: Prisma.StringNullableFilter<"FileProcess"> | string | null
+  printableKey?: Prisma.StringNullableFilter<"FileProcess"> | string | null
   fileName?: Prisma.StringNullableFilter<"FileProcess"> | string | null
   inkCoveragePct?: Prisma.FloatNullableListFilter<"FileProcess">
   totalPages?: Prisma.IntFilter<"FileProcess"> | number
@@ -328,6 +338,7 @@ export type FileProcessOrderByWithAggregationInput = {
   jobId?: Prisma.SortOrder
   fileKey?: Prisma.SortOrderInput | Prisma.SortOrder
   fileUrl?: Prisma.SortOrderInput | Prisma.SortOrder
+  printableKey?: Prisma.SortOrderInput | Prisma.SortOrder
   fileName?: Prisma.SortOrderInput | Prisma.SortOrder
   inkCoveragePct?: Prisma.SortOrder
   totalPages?: Prisma.SortOrder
@@ -351,6 +362,7 @@ export type FileProcessScalarWhereWithAggregatesInput = {
   jobId?: Prisma.StringWithAggregatesFilter<"FileProcess"> | string
   fileKey?: Prisma.StringNullableWithAggregatesFilter<"FileProcess"> | string | null
   fileUrl?: Prisma.StringNullableWithAggregatesFilter<"FileProcess"> | string | null
+  printableKey?: Prisma.StringNullableWithAggregatesFilter<"FileProcess"> | string | null
   fileName?: Prisma.StringNullableWithAggregatesFilter<"FileProcess"> | string | null
   inkCoveragePct?: Prisma.FloatNullableListFilter<"FileProcess">
   totalPages?: Prisma.IntWithAggregatesFilter<"FileProcess"> | number
@@ -364,6 +376,7 @@ export type FileProcessCreateInput = {
   jobId: string
   fileKey?: string | null
   fileUrl?: string | null
+  printableKey?: string | null
   fileName?: string | null
   inkCoveragePct?: Prisma.FileProcessCreateinkCoveragePctInput | number[]
   totalPages?: number
@@ -381,6 +394,7 @@ export type FileProcessUncheckedCreateInput = {
   jobId: string
   fileKey?: string | null
   fileUrl?: string | null
+  printableKey?: string | null
   fileName?: string | null
   inkCoveragePct?: Prisma.FileProcessCreateinkCoveragePctInput | number[]
   totalPages?: number
@@ -395,6 +409,7 @@ export type FileProcessUpdateInput = {
   jobId?: Prisma.StringFieldUpdateOperationsInput | string
   fileKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  printableKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fileName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   inkCoveragePct?: Prisma.FileProcessUpdateinkCoveragePctInput | number[]
   totalPages?: Prisma.IntFieldUpdateOperationsInput | number
@@ -412,6 +427,7 @@ export type FileProcessUncheckedUpdateInput = {
   jobId?: Prisma.StringFieldUpdateOperationsInput | string
   fileKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  printableKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fileName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   inkCoveragePct?: Prisma.FileProcessUpdateinkCoveragePctInput | number[]
   totalPages?: Prisma.IntFieldUpdateOperationsInput | number
@@ -428,6 +444,7 @@ export type FileProcessCreateManyInput = {
   jobId: string
   fileKey?: string | null
   fileUrl?: string | null
+  printableKey?: string | null
   fileName?: string | null
   inkCoveragePct?: Prisma.FileProcessCreateinkCoveragePctInput | number[]
   totalPages?: number
@@ -441,6 +458,7 @@ export type FileProcessUpdateManyMutationInput = {
   jobId?: Prisma.StringFieldUpdateOperationsInput | string
   fileKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  printableKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fileName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   inkCoveragePct?: Prisma.FileProcessUpdateinkCoveragePctInput | number[]
   totalPages?: Prisma.IntFieldUpdateOperationsInput | number
@@ -456,6 +474,7 @@ export type FileProcessUncheckedUpdateManyInput = {
   jobId?: Prisma.StringFieldUpdateOperationsInput | string
   fileKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  printableKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fileName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   inkCoveragePct?: Prisma.FileProcessUpdateinkCoveragePctInput | number[]
   totalPages?: Prisma.IntFieldUpdateOperationsInput | number
@@ -494,6 +513,7 @@ export type FileProcessCountOrderByAggregateInput = {
   jobId?: Prisma.SortOrder
   fileKey?: Prisma.SortOrder
   fileUrl?: Prisma.SortOrder
+  printableKey?: Prisma.SortOrder
   fileName?: Prisma.SortOrder
   inkCoveragePct?: Prisma.SortOrder
   totalPages?: Prisma.SortOrder
@@ -516,6 +536,7 @@ export type FileProcessMaxOrderByAggregateInput = {
   jobId?: Prisma.SortOrder
   fileKey?: Prisma.SortOrder
   fileUrl?: Prisma.SortOrder
+  printableKey?: Prisma.SortOrder
   fileName?: Prisma.SortOrder
   totalPages?: Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -530,6 +551,7 @@ export type FileProcessMinOrderByAggregateInput = {
   jobId?: Prisma.SortOrder
   fileKey?: Prisma.SortOrder
   fileUrl?: Prisma.SortOrder
+  printableKey?: Prisma.SortOrder
   fileName?: Prisma.SortOrder
   totalPages?: Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -618,6 +640,7 @@ export type FileProcessCreateWithoutUserInput = {
   jobId: string
   fileKey?: string | null
   fileUrl?: string | null
+  printableKey?: string | null
   fileName?: string | null
   inkCoveragePct?: Prisma.FileProcessCreateinkCoveragePctInput | number[]
   totalPages?: number
@@ -633,6 +656,7 @@ export type FileProcessUncheckedCreateWithoutUserInput = {
   jobId: string
   fileKey?: string | null
   fileUrl?: string | null
+  printableKey?: string | null
   fileName?: string | null
   inkCoveragePct?: Prisma.FileProcessCreateinkCoveragePctInput | number[]
   totalPages?: number
@@ -678,6 +702,7 @@ export type FileProcessScalarWhereInput = {
   jobId?: Prisma.StringFilter<"FileProcess"> | string
   fileKey?: Prisma.StringNullableFilter<"FileProcess"> | string | null
   fileUrl?: Prisma.StringNullableFilter<"FileProcess"> | string | null
+  printableKey?: Prisma.StringNullableFilter<"FileProcess"> | string | null
   fileName?: Prisma.StringNullableFilter<"FileProcess"> | string | null
   inkCoveragePct?: Prisma.FloatNullableListFilter<"FileProcess">
   totalPages?: Prisma.IntFilter<"FileProcess"> | number
@@ -691,6 +716,7 @@ export type FileProcessCreateWithoutPrintInput = {
   jobId: string
   fileKey?: string | null
   fileUrl?: string | null
+  printableKey?: string | null
   fileName?: string | null
   inkCoveragePct?: Prisma.FileProcessCreateinkCoveragePctInput | number[]
   totalPages?: number
@@ -707,6 +733,7 @@ export type FileProcessUncheckedCreateWithoutPrintInput = {
   jobId: string
   fileKey?: string | null
   fileUrl?: string | null
+  printableKey?: string | null
   fileName?: string | null
   inkCoveragePct?: Prisma.FileProcessCreateinkCoveragePctInput | number[]
   totalPages?: number
@@ -736,6 +763,7 @@ export type FileProcessUpdateWithoutPrintInput = {
   jobId?: Prisma.StringFieldUpdateOperationsInput | string
   fileKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  printableKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fileName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   inkCoveragePct?: Prisma.FileProcessUpdateinkCoveragePctInput | number[]
   totalPages?: Prisma.IntFieldUpdateOperationsInput | number
@@ -752,6 +780,7 @@ export type FileProcessUncheckedUpdateWithoutPrintInput = {
   jobId?: Prisma.StringFieldUpdateOperationsInput | string
   fileKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  printableKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fileName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   inkCoveragePct?: Prisma.FileProcessUpdateinkCoveragePctInput | number[]
   totalPages?: Prisma.IntFieldUpdateOperationsInput | number
@@ -766,6 +795,7 @@ export type FileProcessCreateManyUserInput = {
   jobId: string
   fileKey?: string | null
   fileUrl?: string | null
+  printableKey?: string | null
   fileName?: string | null
   inkCoveragePct?: Prisma.FileProcessCreateinkCoveragePctInput | number[]
   totalPages?: number
@@ -779,6 +809,7 @@ export type FileProcessUpdateWithoutUserInput = {
   jobId?: Prisma.StringFieldUpdateOperationsInput | string
   fileKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  printableKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fileName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   inkCoveragePct?: Prisma.FileProcessUpdateinkCoveragePctInput | number[]
   totalPages?: Prisma.IntFieldUpdateOperationsInput | number
@@ -794,6 +825,7 @@ export type FileProcessUncheckedUpdateWithoutUserInput = {
   jobId?: Prisma.StringFieldUpdateOperationsInput | string
   fileKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  printableKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fileName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   inkCoveragePct?: Prisma.FileProcessUpdateinkCoveragePctInput | number[]
   totalPages?: Prisma.IntFieldUpdateOperationsInput | number
@@ -809,6 +841,7 @@ export type FileProcessUncheckedUpdateManyWithoutUserInput = {
   jobId?: Prisma.StringFieldUpdateOperationsInput | string
   fileKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  printableKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   fileName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   inkCoveragePct?: Prisma.FileProcessUpdateinkCoveragePctInput | number[]
   totalPages?: Prisma.IntFieldUpdateOperationsInput | number
@@ -826,6 +859,7 @@ export type FileProcessSelect<ExtArgs extends runtime.Types.Extensions.InternalA
   jobId?: boolean
   fileKey?: boolean
   fileUrl?: boolean
+  printableKey?: boolean
   fileName?: boolean
   inkCoveragePct?: boolean
   totalPages?: boolean
@@ -843,6 +877,7 @@ export type FileProcessSelectCreateManyAndReturn<ExtArgs extends runtime.Types.E
   jobId?: boolean
   fileKey?: boolean
   fileUrl?: boolean
+  printableKey?: boolean
   fileName?: boolean
   inkCoveragePct?: boolean
   totalPages?: boolean
@@ -859,6 +894,7 @@ export type FileProcessSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.E
   jobId?: boolean
   fileKey?: boolean
   fileUrl?: boolean
+  printableKey?: boolean
   fileName?: boolean
   inkCoveragePct?: boolean
   totalPages?: boolean
@@ -875,6 +911,7 @@ export type FileProcessSelectScalar = {
   jobId?: boolean
   fileKey?: boolean
   fileUrl?: boolean
+  printableKey?: boolean
   fileName?: boolean
   inkCoveragePct?: boolean
   totalPages?: boolean
@@ -883,7 +920,7 @@ export type FileProcessSelectScalar = {
   updatedAt?: boolean
 }
 
-export type FileProcessOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "anonId" | "jobId" | "fileKey" | "fileUrl" | "fileName" | "inkCoveragePct" | "totalPages" | "status" | "createdAt" | "updatedAt", ExtArgs["result"]["fileProcess"]>
+export type FileProcessOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "anonId" | "jobId" | "fileKey" | "fileUrl" | "printableKey" | "fileName" | "inkCoveragePct" | "totalPages" | "status" | "createdAt" | "updatedAt", ExtArgs["result"]["fileProcess"]>
 export type FileProcessInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.FileProcess$userArgs<ExtArgs>
   print?: boolean | Prisma.FileProcess$printArgs<ExtArgs>
@@ -908,6 +945,7 @@ export type $FileProcessPayload<ExtArgs extends runtime.Types.Extensions.Interna
     jobId: string
     fileKey: string | null
     fileUrl: string | null
+    printableKey: string | null
     fileName: string | null
     inkCoveragePct: number[]
     totalPages: number
@@ -1345,6 +1383,7 @@ export interface FileProcessFieldRefs {
   readonly jobId: Prisma.FieldRef<"FileProcess", 'String'>
   readonly fileKey: Prisma.FieldRef<"FileProcess", 'String'>
   readonly fileUrl: Prisma.FieldRef<"FileProcess", 'String'>
+  readonly printableKey: Prisma.FieldRef<"FileProcess", 'String'>
   readonly fileName: Prisma.FieldRef<"FileProcess", 'String'>
   readonly inkCoveragePct: Prisma.FieldRef<"FileProcess", 'Float[]'>
   readonly totalPages: Prisma.FieldRef<"FileProcess", 'Int'>

@@ -1,0 +1,33 @@
+-- Printable PDF key: the print client is served a PDF for every upload, not the
+-- original bytes.
+--
+-- The client prints by running `lp` on what it downloads, and the devices have
+-- no filter chain that can render a .docx. CUPS accepted such a job and then
+-- failed inside the filter, which under the default ErrorPolicy=stop-printer
+-- disables the queue -- so the order never finished and every order behind it
+-- stalled too. The worker was already converting Office documents to PDF with
+-- LibreOffice purely to count pages, and deleting the result; it now keeps that
+-- PDF, uploads it to "prints/{jobId}.pdf", and records the key here.
+--
+-- Purely additive and nullable, so the previous release's code keeps running
+-- unchanged against this schema (prisma/MIGRATIONS.md, expand/contract rule):
+-- it simply never reads or writes this column and goes on signing "fileKey".
+-- A rollback is therefore safe -- it just serves originals again.
+--
+-- For a PDF upload "printableKey" is set to the SAME value as "fileKey". There
+-- is no duplicate object: the original is already printable, and the column
+-- means "the key to serve" rather than "the key of a converted file". Non-NULL
+-- is what the download path keys off, so it must be set rather than left empty.
+--
+-- No backfill, deliberately. Deriving a printable for historical rows would
+-- mean re-running LibreOffice across the whole table, and the rows that matter
+-- are overwhelmingly already-printed orders. Legacy non-PDF rows are refused at
+-- download time with a named 409 (UNPRINTABLE_LEGACY_FILE) instead of handing
+-- the client a document that would stall its queue. Legacy .pdf rows keep
+-- working untouched, since for them the original was always the printable.
+--
+-- No index: this column is only ever read from a row already located by id.
+-- Re-running this migration is a no-op.
+
+-- AlterTable
+ALTER TABLE "FileProcess" ADD COLUMN     "printableKey" TEXT;

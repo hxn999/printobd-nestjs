@@ -150,6 +150,48 @@ async function main() {
       permissionId: permission.id,
     })),
   })
+
+  // Seeded super admin account. Password hash is pre-generated bcrypt — never
+  // reset on redeploy, matching the `update: {}` pattern used elsewhere in
+  // this seed so an operator's later changes (e.g. a password reset) survive.
+  const superAdminUser = await prisma.user.upsert({
+    where: { id: 1 },
+    update: {},
+    create: {
+      id: 1,
+      email: "hasibul@admin.com",
+      fullName: "Hasibul",
+      password: "$2b$10$7kfogK8knmSz2RpR6y2wKOq0kshRhEJjHuclZNKYADatqwoNH6NAq",
+    },
+  })
+
+  await prisma.userRole.upsert({
+    where: { userId_roleId: { userId: superAdminUser.id, roleId: superAdminRole.name } },
+    update: {},
+    create: { userId: superAdminUser.id, roleId: superAdminRole.name },
+  })
+
+  const buet = await prisma.varsity.upsert({
+    where: { name: "BUET" },
+    update: {},
+    create: { name: "BUET" },
+  })
+
+  const swadhinotaHall = await prisma.printingPoint.upsert({
+    where: { name: "Swadhinota Hall" },
+    update: {},
+    create: { name: "Swadhinota Hall", varsityId: buet.id },
+  })
+
+  await prisma.printer.upsert({
+    where: { printingPointId: swadhinotaHall.id },
+    update: {},
+    create: {
+      printingPointId: swadhinotaHall.id,
+      name: "Swadhinota Printer",
+      connectedUserId: superAdminUser.id,
+    },
+  })
 }
 
 main()

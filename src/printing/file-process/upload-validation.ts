@@ -17,7 +17,7 @@ import { extname } from 'path';
  * its 4 types would have broken office and webp uploads that work today.
  */
 
-type UploadKind = 'pdf' | 'image' | 'office';
+export type UploadKind = 'pdf' | 'image' | 'office';
 
 /** A byte-signature test at a given offset. */
 type Signature = { offset: number; bytes: number[] };
@@ -66,7 +66,12 @@ const ALLOWED: Record<string, { kind: UploadKind; signatures: Signature[] }> = {
       { offset: 0, bytes: [0x47, 0x49, 0x46, 0x38, 0x39, 0x61] }, // GIF89a
     ],
   },
-  '.bmp': { kind: 'image', signatures: [{ offset: 0, bytes: [0x42, 0x4d] }] },
+  // NOTE: `.bmp` is deliberately absent. It was accepted here, but sharp — the
+  // only image decoder in the pipeline — has no BMP loader, so every BMP upload
+  // has always died in the worker ~30s later and been recorded as FAILED with
+  // no explanation the customer could act on. Rejecting it up front is the same
+  // outcome delivered honestly and immediately. Nothing regresses: no BMP has
+  // ever printed. Re-adding it means adding a decoder, not just this line.
   '.tif': { kind: 'image', signatures: TIFF },
   '.tiff': { kind: 'image', signatures: TIFF },
   '.webp': {
@@ -117,6 +122,19 @@ export function resolveUploadExtension(originalname: string): string {
 /** True when `originalname` ends in an allowed extension. For multer's fileFilter. */
 export function hasAllowedUploadExtension(originalname: string): boolean {
   return extname(originalname ?? '').toLowerCase() in ALLOWED;
+}
+
+/**
+ * Which processing branch an extension belongs to, or null if it is not
+ * accepted at all.
+ *
+ * The single source of truth for that question. The worker used to keep its own
+ * copy of these lists, which is how `.bmp` came to be accepted on this side and
+ * unprocessable on the other — two lists that had to agree, with nothing making
+ * them. Callers that need the kind import it from here.
+ */
+export function uploadKindForExtension(ext: string): UploadKind | null {
+  return ALLOWED[ext.toLowerCase()]?.kind ?? null;
 }
 
 /**

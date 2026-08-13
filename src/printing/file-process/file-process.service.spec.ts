@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
   ServiceUnavailableException,
@@ -187,6 +188,40 @@ describe('FileProcessService (ownership scoping)', () => {
       await service.remove(1, { userId: 42 });
 
       expect(r2.deleteObject).not.toHaveBeenCalled();
+    });
+
+    // An office or image upload leaves two objects behind — the original and
+    // the converted printable — and dropping only the first leaks the second
+    // exactly as the original bug leaked the whole document.
+    it('deletes the converted printable as well as the original', async () => {
+      prisma.fileProcess.findFirst.mockResolvedValue({
+        id: 1,
+        userId: 42,
+        fileKey: 'uploads/uuid-a.docx',
+        printableKey: 'prints/uuid-a.pdf',
+      });
+
+      await service.remove(1, { userId: 42 });
+
+      expect(r2.deleteObject).toHaveBeenCalledWith('uploads/uuid-a.docx');
+      expect(r2.deleteObject).toHaveBeenCalledWith('prints/uuid-a.pdf');
+      expect(r2.deleteObject).toHaveBeenCalledTimes(2);
+    });
+
+    // A PDF upload has one object referenced by both columns, because
+    // `printableKey` is set to `fileKey` for it.
+    it('deletes a PDF upload once, not twice', async () => {
+      prisma.fileProcess.findFirst.mockResolvedValue({
+        id: 1,
+        userId: 42,
+        fileKey: 'uploads/uuid-a.pdf',
+        printableKey: 'uploads/uuid-a.pdf',
+      });
+
+      await service.remove(1, { userId: 42 });
+
+      expect(r2.deleteObject).toHaveBeenCalledTimes(1);
+      expect(r2.deleteObject).toHaveBeenCalledWith('uploads/uuid-a.pdf');
     });
   });
 
@@ -430,10 +465,28 @@ describe('FileProcessService (ownership scoping)', () => {
     it('enqueues the object key and the row id, and nothing else', async () => {
       await service.create(file, { userId: 42 });
 
-      expect(queue.add).toHaveBeenCalledWith('process-file', {
-        fileKey: 'uploads/uuid-a.pdf',
-        id: 1,
-      });
+      expect(queue.add).toHaveBeenCalledWith(
+        'process-file',
+        { fileKey: 'uploads/uuid-a.pdf', id: 1 },
+        expect.anything(),
+      );
+    });
+
+    // The job had no retry policy at all, so one transient Redis or R2 blip
+    // left a paid-for upload permanently FAILED. Retrying is only safe because
+    // the job is idempotent — it writes the printable to a key derived from
+    // this row's UUID — so the policy and that property have to stay together.
+    it('retries the job rather than failing an upload on one transient blip', async () => {
+      await service.create(file, { userId: 42 });
+
+      expect(queue.add).toHaveBeenCalledWith(
+        'process-file',
+        expect.anything(),
+        expect.objectContaining({
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 2000 },
+        }),
+      );
     });
   });
 
@@ -512,10 +565,16 @@ describe('FileProcessService.getDownloadUrl', () => {
     service = module.get(FileProcessService);
   });
 
+  // Defaults to a pre-`printableKey` PDF row: the authorisation cases below are
+  // about who may read a file, not about which object is served, and a legacy
+  // PDF is served straight from `fileKey` exactly as it always was. The
+  // key-selection cases set `printableKey` explicitly.
   const row = (over: Record<string, unknown> = {}) => ({
     id: 7,
     fileKey: 'uploads/uuid-a.pdf',
+    printableKey: null,
     fileUrl: null,
+    fileName: 'report.pdf',
     userId: 42,
     anonId: null,
     ...over,
@@ -624,4 +683,123 @@ describe('FileProcessService.getDownloadUrl', () => {
     );
   });
 
+  /**
+   * Which object gets served.
+   *
+   * The print client runs `lp` on whatever it downloads and cannot render
+   * anything but PDF. Handing it the original `.docx` does not fail politely:
+   * CUPS accepts the job, the filter fails, and under the default
+   * ErrorPolicy=stop-printer the queue is disabled with every later order stuck
+   * behind it. So the rule is that a non-PDF never leaves this method.
+   */
+  describe('serves the printable PDF, never the original', () => {
+    it('prefers printableKey over fileKey', async () => {
+      prisma.fileProcess.findUnique.mockResolvedValue(
+        row({
+          fileKey: 'uploads/uuid-a.docx',
+          printableKey: 'prints/uuid-a.pdf',
+          fileName: 'report.docx',
+        }),
+      );
+
+      const result = await service.getDownloadUrl(7, { userId: 42 });
+
+      expect(r2.getSignedDownloadUrl).toHaveBeenCalledWith(
+        'prints/uuid-a.pdf',
+        300,
+        expect.anything(),
+      );
+      expect(result.url).toBe('https://r2/signed?sig=x');
+    });
+
+    // The signed key is no longer the key the file was uploaded under, so the
+    // response headers have to say what it really is — otherwise the customer
+    // saves PDF bytes under `report.docx` and nothing opens it.
+    it('labels the download as a PDF rather than by the upload name', async () => {
+      prisma.fileProcess.findUnique.mockResolvedValue(
+        row({
+          fileKey: 'uploads/uuid-a.docx',
+          printableKey: 'prints/uuid-a.pdf',
+          fileName: 'Q3 report.docx',
+        }),
+      );
+
+      await service.getDownloadUrl(7, { userId: 42 });
+
+      expect(r2.getSignedDownloadUrl).toHaveBeenCalledWith(
+        'prints/uuid-a.pdf',
+        300,
+        { contentType: 'application/pdf', filename: 'Q3 report.pdf' },
+      );
+    });
+
+    it('still serves a legacy PDF row straight from fileKey', async () => {
+      prisma.fileProcess.findUnique.mockResolvedValue(
+        row({ fileKey: 'uploads/uuid-a.pdf', printableKey: null }),
+      );
+
+      const result = await service.getDownloadUrl(7, { userId: 42 });
+
+      expect(r2.getSignedDownloadUrl).toHaveBeenCalledWith('uploads/uuid-a.pdf');
+      expect(result.expiresInSeconds).toBe(300);
+    });
+
+    // There is deliberately no backfill, so these rows exist and must stop
+    // here. 409 rather than 404 because the request is well-formed and
+    // authorised — it is the row's state that cannot satisfy it — and because
+    // 404 is already the "not yours" mask, which support needs to keep
+    // distinguishable in the field.
+    it.each(['.docx', '.jpg', '.xlsx', '.png'])(
+      'refuses a legacy %s row instead of serving something unprintable',
+      async (ext) => {
+        prisma.fileProcess.findUnique.mockResolvedValue(
+          row({ fileKey: `uploads/uuid-a${ext}`, printableKey: null }),
+        );
+
+        await expect(service.getDownloadUrl(7, { userId: 42 })).rejects.toThrow(
+          ConflictException,
+        );
+        expect(r2.getSignedDownloadUrl).not.toHaveBeenCalled();
+      },
+    );
+
+    it('names the refusal so the client can fail the order rather than retry', async () => {
+      prisma.fileProcess.findUnique.mockResolvedValue(
+        row({ fileKey: 'uploads/uuid-a.docx', printableKey: null }),
+      );
+
+      await expect(
+        service.getDownloadUrl(7, { userId: 42 }),
+      ).rejects.toMatchObject({
+        response: { error: 'UNPRINTABLE_LEGACY_FILE' },
+      });
+    });
+
+    // Would otherwise be the door the 409 was meant to close.
+    it('applies the same rule to the legacy fileUrl path', async () => {
+      prisma.fileProcess.findUnique.mockResolvedValue(
+        row({
+          fileKey: null,
+          printableKey: null,
+          fileUrl: 'https://cdn.old/uploads/x.docx',
+        }),
+      );
+
+      await expect(service.getDownloadUrl(7, { userId: 42 })).rejects.toThrow(
+        ConflictException,
+      );
+    });
+
+    // Authorisation still runs first: an unprintable row must not become an
+    // oracle telling a stranger the file exists.
+    it('refuses a stranger before it ever considers printability', async () => {
+      prisma.fileProcess.findUnique.mockResolvedValue(
+        row({ fileKey: 'uploads/uuid-a.docx', printableKey: null }),
+      );
+
+      await expect(service.getDownloadUrl(7, { userId: 99 })).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
 });

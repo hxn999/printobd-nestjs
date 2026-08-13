@@ -1,5 +1,6 @@
 ﻿import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   HttpException,
   HttpStatus,
@@ -22,6 +23,30 @@ import {
 
 /** Hard ceiling on page size so `?limit=1000000` cannot dump the table. */
 const MAX_PAGE_SIZE = 100;
+
+/**
+ * Whether a stored reference points at a PDF.
+ *
+ * Only used on the pre-`printableKey` paths, where the extension in the key is
+ * the sole surviving record of the format — those rows carry no mime type and
+ * never had a printable derived for them. New rows never reach this: they are
+ * answered by `printableKey`, which is authoritative.
+ */
+function isPdfKey(ref: string | null | undefined): boolean {
+  return !!ref && ref.split('?')[0].toLowerCase().endsWith('.pdf');
+}
+
+/**
+ * The display name to hand back with a printable PDF.
+ *
+ * Everything is served as a PDF now, including uploads that arrived as
+ * `.docx`, so the stored display name would otherwise put PDF bytes behind a
+ * `.docx` filename and nothing would open it.
+ */
+function printableFilename(fileName: string | null | undefined): string {
+  const base = (fileName || 'document').replace(/\.[^./\\]*$/, '');
+  return `${base || 'document'}.pdf`;
+}
 
 /**
  * Per-owner upload cap over a rolling 24h window (docs/hardening-plan.md
@@ -128,10 +153,22 @@ export class FileProcessService {
     // If the enqueue fails (transient Redis blip), don't leave the row orphaned
     // in PROCESSING forever — mark it FAILED and surface a retryable error.
     try {
-      const queueJob = await this.fileProcessQueue.add('process-file', {
-        fileKey,
-        id: saved.id,
-      });
+      const queueJob = await this.fileProcessQueue.add(
+        'process-file',
+        { fileKey, id: saved.id },
+        {
+          // The job had no retry policy, so a single transient blip — a Redis
+          // hiccup, an R2 5xx while storing the printable — left a paid-for
+          // upload permanently FAILED with no way back but re-uploading.
+          //
+          // Retrying is safe because the job is idempotent by construction: it
+          // reads one immutable object and writes the printable to a key
+          // derived from this row's UUID, so an attempt overwrites the previous
+          // attempt's output rather than leaving an orphan behind.
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 2000 },
+        },
+      );
 
       // No file URL in the response: the client asks for one via
       // GET /file-process/:id/download-url when it actually needs to fetch.
@@ -258,8 +295,20 @@ export class FileProcessService {
 
     // After the row, never before: if the delete fails the object must still be
     // reachable through the row that still exists.
-    if (record.fileKey) {
-      await this.r2Service.deleteObject(record.fileKey);
+    //
+    // Both keys, deduplicated. An office or image upload has two objects — the
+    // original and its converted printable — and dropping only the first would
+    // leak the second exactly as the original bug leaked the whole document. A
+    // PDF upload has one object referenced twice, since `printableKey` is set
+    // to `fileKey` for it, so the Set is what stops a pointless second call and
+    // a log line claiming a delete that had already happened.
+    const keys = new Set(
+      [record.fileKey, record.printableKey].filter(
+        (k): k is string => typeof k === 'string' && k.length > 0,
+      ),
+    );
+    for (const key of keys) {
+      await this.r2Service.deleteObject(key);
     }
 
     return deleted;
@@ -279,7 +328,15 @@ export class FileProcessService {
   async getDownloadUrl(id: number, owner: OwnerContext) {
     const record = await this.prisma.fileProcess.findUnique({
       where: { id },
-      select: { id: true, fileKey: true, fileUrl: true, userId: true, anonId: true },
+      select: {
+        id: true,
+        fileKey: true,
+        printableKey: true,
+        fileUrl: true,
+        fileName: true,
+        userId: true,
+        anonId: true,
+      },
     });
 
     if (!record) {
@@ -295,18 +352,70 @@ export class FileProcessService {
       throw new NotFoundException(`FileProcess ${id} not found`);
     }
 
-    if (record.fileKey) {
+    // The printable PDF is what everyone gets, printer and owner alike. One
+    // variant means the print client cannot be handed the wrong bytes, and the
+    // client is the caller that cannot recover from it — an unprintable
+    // document does not merely fail, it stalls the device's whole queue.
+    if (record.printableKey) {
       return {
-        url: await this.r2Service.getSignedDownloadUrl(record.fileKey),
+        url: await this.r2Service.getSignedDownloadUrl(
+          record.printableKey,
+          R2Service.DOWNLOAD_URL_TTL_SECONDS,
+          // The key being signed is no longer the key the file was uploaded
+          // under, so the response headers have to say what it actually is.
+          // Without them an owner who uploaded `report.docx` downloads PDF
+          // bytes saved under the `.docx` name, which nothing will open.
+          {
+            contentType: 'application/pdf',
+            filename: printableFilename(record.fileName),
+          },
+        ),
         expiresInSeconds: R2Service.DOWNLOAD_URL_TTL_SECONDS,
       };
+    }
+
+    // From here down the row predates the printable column. A PDF original is
+    // still perfectly printable — for those the original always *was* the
+    // printable — so they keep working untouched.
+    if (isPdfKey(record.fileKey)) {
+      return {
+        url: await this.r2Service.getSignedDownloadUrl(record.fileKey!),
+        expiresInSeconds: R2Service.DOWNLOAD_URL_TTL_SECONDS,
+      };
+    }
+
+    // Anything else from that era cannot be printed by the client and there is
+    // deliberately no backfill, so this is where it stops. Refusing here is the
+    // point: handing over a .docx does not fail politely downstream, it gets
+    // accepted by CUPS, dies in the filter, disables the queue under the
+    // default ErrorPolicy=stop-printer, and stalls every order behind it.
+    if (record.fileKey) {
+      throw new ConflictException({
+        statusCode: HttpStatus.CONFLICT,
+        // Machine-readable: the print client keys on this to fail the one order
+        // loudly instead of retrying something that can never succeed.
+        error: 'UNPRINTABLE_LEGACY_FILE',
+        message:
+          'This file was uploaded before server-side PDF conversion and cannot be printed. Please upload it again.',
+      });
     }
 
     // Legacy row uploaded before 20260728020000: no key was recorded and the
     // backfill could not derive one. Once bucket public access is disabled these
     // become unreadable, which is the correct end state — they are reported as
     // gone rather than silently handing back a dead link.
+    //
+    // Gated on the same rule as above, or it would be the hole that lets an
+    // unprintable document back out through the older door.
     if (record.fileUrl) {
+      if (!isPdfKey(record.fileUrl)) {
+        throw new ConflictException({
+          statusCode: HttpStatus.CONFLICT,
+          error: 'UNPRINTABLE_LEGACY_FILE',
+          message:
+            'This file was uploaded before server-side PDF conversion and cannot be printed. Please upload it again.',
+        });
+      }
       return { url: record.fileUrl, expiresInSeconds: null, legacy: true };
     }
 

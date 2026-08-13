@@ -4,6 +4,8 @@ import {
   hasAllowedUploadExtension,
   resolveUploadExtension,
   sanitizeUploadFilename,
+  uploadKindForExtension,
+  ALLOWED_UPLOAD_EXTENSIONS,
 } from './upload-validation';
 
 /**
@@ -161,5 +163,77 @@ describe('sanitizeUploadFilename', () => {
     expect(sanitizeUploadFilename('../../')).toBe('upload');
     expect(sanitizeUploadFilename('...')).toBe('upload');
     expect(sanitizeUploadFilename('')).toBe('upload');
+  });
+});
+
+/**
+ * The kind lookup is the single source of truth for which processing branch an
+ * upload takes. The worker used to keep its own copy of these lists, and the
+ * two had already drifted — which is exactly how `.bmp` came to be accepted
+ * here and unprocessable there.
+ */
+describe('uploadKindForExtension', () => {
+  it.each(['.pdf'])('classifies %s as pdf', (ext) => {
+    expect(uploadKindForExtension(ext)).toBe('pdf');
+  });
+
+  it.each(['.jpg', '.jpeg', '.png', '.gif', '.tif', '.tiff', '.webp'])(
+    'classifies %s as image',
+    (ext) => {
+      expect(uploadKindForExtension(ext)).toBe('image');
+    },
+  );
+
+  it.each([
+    '.docx',
+    '.xlsx',
+    '.pptx',
+    '.odt',
+    '.ods',
+    '.odp',
+    '.doc',
+    '.xls',
+    '.ppt',
+  ])('classifies %s as office', (ext) => {
+    expect(uploadKindForExtension(ext)).toBe('office');
+  });
+
+  it('is case-insensitive', () => {
+    expect(uploadKindForExtension('.PDF')).toBe('pdf');
+    expect(uploadKindForExtension('.JPEG')).toBe('image');
+  });
+
+  it('returns null for anything not accepted', () => {
+    expect(uploadKindForExtension('.exe')).toBeNull();
+    expect(uploadKindForExtension('')).toBeNull();
+  });
+
+  // Every accepted extension must have a branch that can process it, or the
+  // upload is admitted only to fail minutes later with nothing the customer
+  // can act on.
+  it('covers every allowed extension', () => {
+    for (const ext of ALLOWED_UPLOAD_EXTENSIONS) {
+      expect(uploadKindForExtension(ext)).not.toBeNull();
+    }
+  });
+});
+
+/**
+ * `.bmp` was accepted here for as long as this allowlist existed, but sharp —
+ * the only image decoder in the pipeline — has no BMP loader, so every BMP
+ * upload was admitted, queued, and recorded FAILED ~30s later with nothing the
+ * customer could act on. Rejecting it at the door is the same outcome told
+ * honestly. Re-adding it means adding a decoder, not just the table entry.
+ */
+describe('.bmp is not accepted', () => {
+  it('is absent from the allowlist', () => {
+    expect(ALLOWED_UPLOAD_EXTENSIONS).not.toContain('.bmp');
+    expect(hasAllowedUploadExtension('photo.bmp')).toBe(false);
+  });
+
+  it('is rejected at upload rather than failing in the worker', () => {
+    expect(() => resolveUploadExtension('photo.bmp')).toThrow(
+      BadRequestException,
+    );
   });
 });

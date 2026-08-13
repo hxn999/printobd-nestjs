@@ -1,4 +1,8 @@
-import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 
 /**
  * Plain, framework-free R2 access shared by the Nest API (via R2Service) and the
@@ -38,6 +42,33 @@ export function getR2Bucket(): string {
   const bucket = process.env.R2_BUCKET;
   if (!bucket) throw new Error('R2_BUCKET is not configured');
   return bucket;
+}
+
+/**
+ * Write one object.
+ *
+ * The only upload primitive, so bucket and credential resolution live in one
+ * place. Both callers need it: `R2Service.uploadFile` for the API's multipart
+ * upload, and the standalone worker for the converted printable PDF — the
+ * worker has no Nest injector and so cannot reach R2Service at all.
+ *
+ * Returns the key, never a URL. The bucket is private and nothing here is
+ * allowed to produce a durable link.
+ */
+export async function putR2Object(
+  key: string,
+  body: Buffer,
+  contentType = 'application/octet-stream',
+): Promise<string> {
+  await getR2Client().send(
+    new PutObjectCommand({
+      Bucket: getR2Bucket(),
+      Key: key,
+      Body: body,
+      ContentType: contentType,
+    }),
+  );
+  return key;
 }
 
 /**

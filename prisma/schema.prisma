@@ -281,6 +281,25 @@ model FileProcess {
   // 20260728020000 stay downloadable.
   fileKey        String?
   fileUrl        String?
+
+  // The R2 key of the PDF the print client is actually served.
+  //
+  // The client prints by running `lp` on whatever bytes it downloads, and the
+  // devices carry no filter chain that can turn a .docx into pages — an Office
+  // job was accepted by CUPS and then died in the filter, which under the
+  // default ErrorPolicy=stop-printer disabled the queue and stalled every order
+  // behind it. So conversion happens here instead: the worker already ran
+  // LibreOffice to count pages and threw the PDF away, and now keeps it.
+  //
+  // For a PDF upload this holds the SAME key as `fileKey` — there is no second
+  // object, because the original is already printable. For office and image
+  // uploads it is the converted `prints/{jobId}.pdf`.
+  //
+  // NULL means no printable exists: a row from before this column, or one that
+  // never reached DONE. Those are refused at download time rather than handing
+  // the client something it cannot print; there is deliberately no backfill.
+  printableKey   String?
+
   fileName       String? // display name; never used to build the R2 object key
   inkCoveragePct Float[]           @default([11])
   totalPages     Int               @default(1)

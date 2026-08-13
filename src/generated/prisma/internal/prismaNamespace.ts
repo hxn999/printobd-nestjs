@@ -2554,6 +2554,7 @@ export const FileProcessScalarFieldEnum = {
   jobId: 'jobId',
   fileKey: 'fileKey',
   fileUrl: 'fileUrl',
+  printableKey: 'printableKey',
   fileName: 'fileName',
   inkCoveragePct: 'inkCoveragePct',
   totalPages: 'totalPages',
