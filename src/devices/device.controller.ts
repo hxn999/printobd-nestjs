@@ -1,9 +1,11 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Post,
+  Query,
   Req,
   UseGuards,
   UsePipes,
@@ -12,7 +14,11 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import { Request } from 'express';
 import { AuthGuard } from 'src/auth/auth.guard';
+import { RequirePermissionGuard } from 'src/auth/require-permission.guard';
+import { RequirePermissions } from 'src/auth/decorators/require-permissions.decorator';
+import { PaginationQueryDto } from 'src/common/dto/pagination-query.dto';
 import { CheckInService, Manifest } from './check-in.service';
+import { DeviceInventoryService } from './device-inventory.service';
 import { DeviceLogService, LogDirective } from './device-log.service';
 import { UpdateResultService } from './update-result.service';
 import { CheckInDto } from './dto/check-in.dto';
@@ -48,9 +54,31 @@ import { UpdateResultDto } from './dto/update-result.dto';
 export class DeviceController {
   constructor(
     private readonly checkInService: CheckInService,
+    private readonly deviceInventoryService: DeviceInventoryService,
     private readonly deviceLogService: DeviceLogService,
     private readonly updateResultService: UpdateResultService,
   ) {}
+
+  /**
+   * The fleet, for a person rather than for a machine — and the one route here
+   * that is not called by the print client.
+   *
+   * Note the guard: `RequirePermissionGuard` is applied to THIS METHOD, not to
+   * the class. The three device routes below are authenticated as the printer
+   * account the machine logs in as, and that account holds no RBAC permissions
+   * — putting this decorator at class level would 403 every check-in in the
+   * fleet, which is the kind of change that stops shops printing.
+   *
+   * `RELEASE_READ` because the caller is a release manager picking machines for
+   * a device allowlist (see DeviceInventoryService), and this deliberately
+   * returns the whole fleet rather than one account's machines.
+   */
+  @Get()
+  @UseGuards(RequirePermissionGuard)
+  @RequirePermissions('RELEASE_READ')
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.deviceInventoryService.findAll(query);
+  }
 
   /**
    * The only endpoint devices poll, and the fleet heartbeat: a device that has

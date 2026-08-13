@@ -302,10 +302,12 @@ have to change without a deploy.
 
 ## What this module does *not* buy
 
-- **No fleet read API.** There is not a single `GET` route here. The inventory
-  every check-in painstakingly records is reachable only by direct SQL, and
-  `RELEASE_READ` is seeded but guards nothing today. This is the largest open
-  gap in the module.
+- **The fleet read API is minimal.** `GET /api/devices/releases` and
+  `GET /api/devices` exist now, both on `RELEASE_READ`, and they are what the
+  dashboard's release table and device-allowlist picker are built on. They are
+  flat paginated lists and nothing more: no filtering, no search, no
+  aggregate "how is this rollout going" view, and no per-device history —
+  `DeviceUpdateResult` and `DeviceLogEvent` are still SQL-only.
 - **No per-device credentials.** `Authorization: Device <token>` is designed for
   but not built; `Device` is where it would hang, and the composite key is
   already the right shape. Note what the account password currently buys someone
@@ -338,7 +340,8 @@ confirmed version, so `rollback` is the only backwards path and it is explicit.
 | Suite | Covers |
 |---|---|
 | `check-in.service.spec.ts` | Decision order, rollout bucketing, circuit breaker, presigning, the unseeded-`FleetControl` fallback. |
-| `release.service.spec.ts` | Immutability and the 409, arch-pair completeness, storage-key scoping, promotion. |
+| `release.service.spec.ts` | Immutability and the 409, arch-pair completeness, storage-key scoping, promotion, and the release list (BigInt artifact size, `releasedAt desc` ordering). |
+| `device-inventory.service.spec.ts` | The fleet list: BigInt disk conversion, null disk staying null, `deviceId` being the field an allowlist is made of, and the absence of any tenant `where`. |
 | `update-result.service.spec.ts` | Idempotency on `attempt_id`, truncation, the alarming/declined split. |
 | `device-log.service.spec.ts` | Dedupe, gap recording, replayed-batch-still-200. |
 | `device-identity.service.spec.ts` | Trust-on-first-use creation, composite scoping, empty `device_id`. |

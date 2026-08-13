@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { PaginationQueryDto } from 'src/common/dto/pagination-query.dto';
 import { RegisterReleaseDto } from './dto/register-release.dto';
 import { PromoteReleaseDto } from './dto/promote-release.dto';
 import {
@@ -107,6 +108,68 @@ export class ReleaseService {
       version: created.version,
       channel: created.channel,
       created: true,
+    };
+  }
+
+  /**
+   * List registered releases, newest first.
+   *
+   * The read side this module went without for its whole life: every promotion
+   * decision was made against a version string somebody had to already know,
+   * because nothing here could answer "what is registered, and what is each one
+   * set to". Ordered by `releasedAt desc` deliberately — that is the same order
+   * `CheckInService.pickCandidate` uses to decide which release in a channel is
+   * the one devices actually get, so the top row of a channel in this list is
+   * the row that is live.
+   */
+  async findAll(query: PaginationQueryDto) {
+    const { page = 1, limit = 10 } = query;
+    const skip = (page - 1) * limit;
+
+    const [data, total] = await Promise.all([
+      this.prisma.release.findMany({
+        skip,
+        take: limit,
+        orderBy: { releasedAt: 'desc' },
+        include: {
+          artifacts: {
+            select: {
+              component: true,
+              arch: true,
+              sha256: true,
+              size: true,
+            },
+          },
+          signatures: { select: { arch: true } },
+        },
+      }),
+      this.prisma.release.count(),
+    ]);
+
+    return {
+      data: data.map((release) => ({
+        version: release.version,
+        gitSha: release.gitSha,
+        channel: release.channel,
+        rolloutPercent: release.rolloutPercent,
+        deviceAllowlist: release.deviceAllowlist,
+        releasedAt: release.releasedAt,
+        artifacts: release.artifacts.map((artifact) => ({
+          ...artifact,
+          // `size` is a BigInt column, and JSON.stringify throws outright on
+          // one — a serializer error, not a wrong number, so the whole response
+          // would 500. Same conversion CheckInService does when it builds a
+          // manifest.
+          size: Number(artifact.size),
+        })),
+        signedArches: release.signatures.map((signature) => signature.arch),
+      })),
+      meta: {
+        total,
+        page,
+        limit,
+        lastPage: Math.ceil(total / limit),
+      },
     };
   }
 

@@ -69,9 +69,19 @@ prices only); `PRICING_READ` gates the version history, which additionally shows
 who changed a price and why. See
 [`modules/pricing/api-contract/README.md`](modules/pricing/api-contract/README.md).
 
-**`RELEASE_READ` currently guards nothing.** It is seeded ahead of a fleet read
-API that does not exist yet; there are no `GET` routes in the devices module
-today. Granting it has no effect.
+**`RELEASE_READ` gates the fleet read side**, which is two routes:
+`GET /api/devices/releases` (what is registered, and what each build is set to)
+and `GET /api/devices` (which machines exist and what they are running). It was
+seeded ahead of those routes and guarded nothing for a long time; it does now.
+
+Two things about it are deliberate. It is split from `RELEASE_WRITE` because
+seeing which build is on which channel is not the same authority as deciding it
+— the dashboard's release table should be readable by people who cannot ship.
+And `GET /api/devices` returns the **whole fleet**, not the caller's own
+printers: it exists to populate the device allowlist on a release, and a
+machine a release manager cannot see is a machine they cannot canary. That
+makes `RELEASE_READ` a fleet-wide inventory grant, not a tenant-scoped one, so
+grant it accordingly.
 
 ## Super Admin role
 

@@ -5,6 +5,7 @@ import { AuthModule } from 'src/auth/auth.module';
 import { DeviceController } from './device.controller';
 import { ReleaseController } from './release.controller';
 import { DeviceIdentityService } from './device-identity.service';
+import { DeviceInventoryService } from './device-inventory.service';
 import { DeviceLogService } from './device-log.service';
 import { CheckInService } from './check-in.service';
 import { UpdateResultService } from './update-result.service';
@@ -25,6 +26,7 @@ import { ReleaseRegistryTokenGuard } from './release-registry-token.guard';
   controllers: [DeviceController, ReleaseController],
   providers: [
     DeviceIdentityService,
+    DeviceInventoryService,
     DeviceLogService,
     CheckInService,
     UpdateResultService,

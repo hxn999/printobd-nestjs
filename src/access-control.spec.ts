@@ -187,6 +187,15 @@ const ROUTES: RouteSpec[] = [
   // --- permission-gated ----------------------------------------------------
   R('ReleaseController',      'promote',           'patch',  ':version',          '/api/devices/releases/v1.0.0',       { permission: 'RELEASE_WRITE' }),
 
+  // The fleet read side. Split READ from WRITE on purpose: seeing which build
+  // is on which channel, and which machines are running what, is not the same
+  // authority as deciding it. `DeviceController.findAll` is also the one route
+  // on that controller whose permission guard is per-method — the other three
+  // authenticate as the printer account, which holds no RBAC permissions at
+  // all, so a class-level decorator would 403 every check-in in the fleet.
+  R('ReleaseController',      'findAll',           'get',    '/',                 '/api/devices/releases',              { permission: 'RELEASE_READ' }),
+  R('DeviceController',       'findAll',           'get',    '/',                 '/api/devices',                       { permission: 'RELEASE_READ' }),
+
   R('FileProcessController',  'findAll',           'get',    '/',                 '/api/file-process',                  { permission: 'FILE_PROCESS_READ' }),
   R('PrintController',        'findAll',           'get',    '/',                 '/api/print',                         { permission: 'PRINT_READ' }),
   R('PrintOrderController',   'findAll',           'get',    '/',                 '/api/print-order',                   { permission: 'PRINT_ORDER_READ' }),

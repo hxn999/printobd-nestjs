@@ -15,6 +15,8 @@ This module serves the fleet of unattended print-client machines (two Go binarie
 | `POST /devices/update-result` | `AuthGuard` | The print client's `updater`, reporting an update outcome |
 | `POST /devices/releases` | `ReleaseRegistryTokenGuard` (bearer token) | CI, on every build |
 | `PATCH /devices/releases/:version` | `AuthGuard` + `RequirePermissionGuard` (`RELEASE_WRITE`) | A human, deciding what ships |
+| `GET /devices/releases` | `AuthGuard` + `RequirePermissionGuard` (`RELEASE_READ`) | The dashboard's release table |
+| `GET /devices` | `AuthGuard` + `RequirePermissionGuard` (`RELEASE_READ`) | The dashboard's device-allowlist picker |
 
 The three `/devices/*` device routes authenticate with the **same session cookie + CSRF as every browser route** — the machine logs in with the printer account's credentials and holds a normal session; no separate device credential exists today. `deviceId` in every request body is a **reported attribute, never a credential**: it's derived on the device from `/etc/machine-id`, arrives in plaintext, and anyone who can reach these routes (i.e. anyone holding that printer account's session) can send any string. It only ever narrows *within* the already-authenticated printer — the DB unique is `(printerId, deviceId)`, not global, specifically so a cloned SD-card image colliding with another device stays inside one account.
 
@@ -347,6 +349,81 @@ Every field is independently optional — send only what you're changing; omitte
 
 ---
 
+## `GET /api/devices/releases`
+
+Everything registered, and what each build is currently set to. `RELEASE_READ`.
+
+Query: `?page=1&limit=10` (`PaginationQueryDto`). Response is the standard
+`{ data, meta: { total, page, limit, lastPage } }` envelope every other list
+endpoint uses.
+
+```json
+{
+  "version": "v2.0.0",
+  "gitSha": "abc123",
+  "channel": "stable",
+  "rolloutPercent": 10,
+  "deviceAllowlist": ["machine-abc123"],
+  "releasedAt": "2026-01-02T03:04:05.000Z",
+  "artifacts": [
+    { "component": "client", "arch": "linux-arm64", "sha256": "…", "size": 8419328 }
+  ],
+  "signedArches": ["linux-arm64", "linux-amd64"]
+}
+```
+
+Ordered **`releasedAt` desc, and that ordering is load-bearing**: `pickCandidate`
+takes the newest release in a channel and ignores every older one, so the top
+row of a channel is the row devices actually get. A UI that orders this list any
+other way will present older rows as configurable when changing them can have no
+effect.
+
+`artifacts[].size` is a `BigInt` column converted to a number at the boundary —
+`JSON.stringify` throws on a `BigInt` rather than rounding it.
+
+## `GET /api/devices`
+
+The fleet inventory, most recently seen first. `RELEASE_READ`. Same pagination
+and envelope.
+
+```json
+{
+  "id": 1,
+  "deviceId": "machine-abc123",
+  "printerId": 7,
+  "printerName": "Gulshan branch",
+  "arch": "linux-arm64",
+  "channel": "stable",
+  "clientVersion": "v2.0.0",
+  "updaterVersion": "v2.0.0",
+  "clientState": "idle",
+  "installedVersions": ["v1.9.0", "v2.0.0"],
+  "pendingConfirm": false,
+  "pinnedVersion": null,
+  "pinReason": null,
+  "held": false,
+  "uptimeS": 3600,
+  "diskFreeBytes": 8589934592,
+  "lastCheckInAt": "2026-01-02T03:04:05.000Z",
+  "firstSeenAt": "2025-12-01T00:00:00.000Z"
+}
+```
+
+**`deviceId` is the field an allowlist is made of** — the reported
+`/etc/machine-id`, which is what `Release.deviceAllowlist` stores and what
+`pickCandidate` compares against. `id` is the database key and must not be sent
+to the promote endpoint; an allowlist built from it matches nothing, silently.
+
+This route returns the **whole fleet**, with no tenant filter, unlike every
+other device route. That is deliberate: it exists to populate the allowlist
+picker, and a release manager cannot canary a machine they cannot see. It makes
+`RELEASE_READ` a fleet-wide inventory grant — see `docs/PERMISSIONS.md`.
+
+`diskFreeBytes` is `BigInt` and converted the same way as artifact size; a
+device that has never reported one stays `null` rather than becoming `0`.
+
+---
+
 ## Summary table
 
 | Method | Path | Guard | Body | Success |
@@ -354,5 +431,7 @@ Every field is independently optional — send only what you're changing; omitte
 | POST | `/api/devices/checkin` | `AuthGuard` | `CheckInDto` | `200` |
 | POST | `/api/devices/logs` | `AuthGuard` | `DeviceLogBatchDto` | `200` |
 | POST | `/api/devices/update-result` | `AuthGuard` | `UpdateResultDto` | `204` |
+| GET | `/api/devices` | `AuthGuard` + `RELEASE_READ` | `?page&limit` | `200` |
 | POST | `/api/devices/releases` | `ReleaseRegistryTokenGuard` | `RegisterReleaseDto` | `201` |
+| GET | `/api/devices/releases` | `AuthGuard` + `RELEASE_READ` | `?page&limit` | `200` |
 | PATCH | `/api/devices/releases/:version` | `AuthGuard` + `RELEASE_WRITE` | `PromoteReleaseDto` | `200` |

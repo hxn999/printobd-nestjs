@@ -467,4 +467,81 @@ describe('ReleaseService', () => {
       expect(prisma.release.update).not.toHaveBeenCalled();
     });
   });
+
+  describe('listing', () => {
+    const row = (over: any = {}) => ({
+      version: 'v2.0.0',
+      gitSha: 'abc123',
+      channel: 'stable',
+      rolloutPercent: 10,
+      deviceAllowlist: ['machine-a'],
+      releasedAt: new Date('2026-01-02T03:04:05Z'),
+      artifacts: [
+        {
+          component: 'client',
+          arch: 'linux-arm64',
+          sha256: 'a'.repeat(64),
+          size: BigInt(1024),
+        },
+      ],
+      signatures: [{ arch: 'linux-arm64' }],
+      ...over,
+    });
+
+    beforeEach(() => {
+      prisma.release.findMany = jest.fn(async () => [row()]);
+      prisma.release.count = jest.fn(async () => 1);
+    });
+
+    it('converts the BigInt artifact size, which JSON cannot serialise', async () => {
+      // Not cosmetic: JSON.stringify throws on a BigInt rather than rounding
+      // it, so leaving this raw turns the whole list into a 500.
+      const result = await service.findAll({ page: 1, limit: 10 });
+
+      expect(result.data[0].artifacts[0].size).toBe(1024);
+      expect(typeof result.data[0].artifacts[0].size).toBe('number');
+      expect(() => JSON.stringify(result)).not.toThrow();
+    });
+
+    it('orders by releasedAt desc, the same order check-in picks candidates in', async () => {
+      // CheckInService.pickCandidate takes the newest release in a channel and
+      // ignores every older one, so a list in any other order would show a row
+      // as configurable that can never take effect.
+      await service.findAll({ page: 1, limit: 10 });
+
+      expect(prisma.release.findMany.mock.calls[0][0].orderBy).toEqual({
+        releasedAt: 'desc',
+      });
+    });
+
+    it('reports what each release is currently set to', async () => {
+      const result = await service.findAll({ page: 1, limit: 10 });
+
+      expect(result.data[0]).toEqual(
+        expect.objectContaining({
+          version: 'v2.0.0',
+          channel: 'stable',
+          rolloutPercent: 10,
+          deviceAllowlist: ['machine-a'],
+          signedArches: ['linux-arm64'],
+        }),
+      );
+    });
+
+    it('paginates with the same meta shape as every other list endpoint', async () => {
+      prisma.release.count.mockResolvedValue(25);
+
+      const result = await service.findAll({ page: 2, limit: 10 });
+
+      expect(prisma.release.findMany.mock.calls[0][0]).toEqual(
+        expect.objectContaining({ skip: 10, take: 10 }),
+      );
+      expect(result.meta).toEqual({
+        total: 25,
+        page: 2,
+        limit: 10,
+        lastPage: 3,
+      });
+    });
+  });
 });
