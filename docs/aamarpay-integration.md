@@ -100,6 +100,16 @@ IPN listener URL (set up with aamarPay support) for successful payments:
 
 **This payload is never trusted on its own** — see below.
 
+> **Only the success leg is reliably a POST.** A customer who cancels on the
+> checkout page, or whose payment is declined, is returned to `cancel_url` /
+> `fail_url` by an ordinary browser **redirect** — a GET, with whatever fields
+> there are in the query string and often none at all. All three return routes
+> are therefore registered for both methods, and
+> `PaymentsController.mergeCallbackFields` reads the query and the body
+> together. POST-only routes make a cancelled payment a 404 in the customer's
+> browser: they never reach `/your-prints`, while paying works fine — a
+> failure that only ever shows up on the unhappy path.
+
 > **`mer_txnid`, not `tran_id`.** `tran_id` is the field name on the *initiate*
 > request only (the table above); aamarPay renames it to `mer_txnid` in every
 > response and every callback, and there is no `tran_id` key in any body it
@@ -136,9 +146,9 @@ while amount fields disagree if tampered with in transit.
 | Route                | Method | Guard              | Purpose                                                                 |
 | --------------------- | ------ | ------------------- | ------------------------------------------------------------------------ |
 | `/payments/init`      | POST   | `PublicAuthGuard`   | Creates a `PaymentTransaction` + aamarPay session, returns `gateway_page_url` |
-| `/payments/success`   | POST   | none (called by aamarPay) | Verifies via Search Transaction, finalizes, redirects browser to `FRONTEND_URL` |
-| `/payments/fail`      | POST   | none                | **Identical verification path.** The route name decides nothing; it only picks the `status=` the browser is redirected with |
-| `/payments/cancel`    | POST   | none                | Identical verification path; redirects with `status=cancelled`            |
+| `/payments/success`   | POST + GET | none (called by aamarPay) | Verifies via Search Transaction, finalizes, redirects browser to `FRONTEND_URL` |
+| `/payments/fail`      | POST + GET | none                | **Identical verification path.** The route name decides nothing; it only picks the `status=` the browser is redirected with |
+| `/payments/cancel`    | POST + GET | none                | Identical verification path; redirects with `status=cancelled`            |
 | `/payments/ipn`       | POST   | none (called by aamarPay) | Same verification path as `/success`, returns `{ detail }` JSON       |
 
 ### Verification flow (`PaymentsService.validateAndFinalize`)

@@ -74,6 +74,31 @@ describe('AppThrottlerGuard', () => {
     ).resolves.toBe('1.2.3.4');
   });
 
+  it('keys the GET return leg on the transaction in its query string', async () => {
+    // aamarPay returns a cancelled or declined customer with a browser redirect,
+    // so `/payments/cancel` and `/payments/fail` are reached as a GET with the
+    // fields in the query and no body at all. Keying those on the IP would put
+    // every cancel from behind one NAT — or every gateway host — in one bucket.
+    await expect(
+      track({
+        path: withApiPrefix('/payments/cancel'),
+        ip: '1.2.3.4',
+        query: { mer_txnid: 'TRAN1' },
+      }),
+    ).resolves.toBe('tran:TRAN1');
+  });
+
+  it('lets the body win over the query when a callback carries both', async () => {
+    await expect(
+      track({
+        path: callback,
+        ip: '1.2.3.4',
+        query: { mer_txnid: 'QUERY' },
+        body: { mer_txnid: 'BODY' },
+      }),
+    ).resolves.toBe('tran:BODY');
+  });
+
   it('leaves every other route on the IP, transaction id or not', async () => {
     // A `mer_txnid` in the body of an unrelated route must not become a way to
     // pick your own throttle bucket.

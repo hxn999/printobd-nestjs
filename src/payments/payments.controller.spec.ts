@@ -244,6 +244,75 @@ describe('PaymentsController', () => {
   });
 
   /**
+   * The bug the customer saw: paying worked, cancelling stranded them.
+   *
+   * aamarPay only POSTs a form to `success_url`. A customer who cancels on the
+   * checkout page — or whose payment is declined — is returned by an ordinary
+   * browser redirect, i.e. a **GET** to `cancel_url` / `fail_url` with whatever
+   * fields there are in the query string. With POST-only routes Nest answered
+   * that with a 404, so the customer was left on an API URL and never reached
+   * `/your-prints`, while the identical success flow worked perfectly.
+   *
+   * These assert the GET leg behaves exactly like the POST one — including
+   * landing the browser on `/your-prints` when the redirect carries no fields at
+   * all, which is the common shape of a cancel.
+   */
+  describe('the GET return legs aamarPay uses for cancel and fail', () => {
+    it.each([
+      ['cancel', (q: any, c: any) => c.canceledPaymentRedirect(q, res as any), 'cancelled'],
+      ['fail', (q: any, c: any) => c.failedPaymentRedirect(q, res as any), 'failed'],
+      ['success', (q: any, c: any) => c.paymentSuccessRedirect(q, res as any), 'failed'],
+    ])(
+      'GET /%s verifies from the query string and redirects',
+      async (_route, call, fallback) => {
+        await call({ mer_txnid: 'TRAN1', pay_status: 'Not-Available' }, controller);
+
+        expect(payments.validateAndFinalize).toHaveBeenCalledWith(
+          'TRAN1',
+          expect.objectContaining({ mer_txnid: 'TRAN1' }),
+        );
+        expect(res.redirect.mock.calls[0][0]).toContain(`status=${fallback}`);
+      },
+    );
+
+    it.each([
+      ['cancel', (c: any) => c.canceledPaymentRedirect({}, res as any)],
+      ['fail', (c: any) => c.failedPaymentRedirect({}, res as any)],
+    ])(
+      'GET /%s still lands the browser on /your-prints with no fields at all',
+      async (_route, call) => {
+        await call(controller);
+
+        expect(payments.validateAndFinalize).not.toHaveBeenCalled();
+        expect(res.redirect.mock.calls[0][0]).toContain(
+          'https://app.test/your-prints?status=',
+        );
+      },
+    );
+
+    it('reads a query field on the POST leg too, for a mixed callback', async () => {
+      // aamarPay has been observed appending the id to the return URL while
+      // posting the rest; neither half alone is guaranteed.
+      await controller.paymentSuccess({ pay_status: 'Successful' }, res as any, {
+        mer_txnid: 'TRAN1',
+      });
+
+      expect(payments.validateAndFinalize).toHaveBeenCalledWith('TRAN1', {
+        mer_txnid: 'TRAN1',
+        pay_status: 'Successful',
+      });
+    });
+
+    it('lets the posted body win a collision with the query string', async () => {
+      await controller.paymentSuccess({ mer_txnid: 'BODY' }, res as any, {
+        mer_txnid: 'QUERY',
+      });
+
+      expect(payments.validateAndFinalize.mock.calls[0][0]).toBe('BODY');
+    });
+  });
+
+  /**
    * The IPN is the server-to-server half of the same callback, and it is just as
    * unauthenticated. It takes the identical verify-then-decide path; the only
    * difference is that it answers with JSON instead of a redirect.

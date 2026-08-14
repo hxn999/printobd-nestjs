@@ -1,7 +1,9 @@
 import {
   Body,
   Controller,
+  Get,
   Post,
+  Query,
   UseGuards,
   HttpCode,
   HttpStatus,
@@ -32,6 +34,27 @@ export class PaymentsController {
       flattened[k] = Array.isArray(v) && v.length === 1 ? v[0] : v;
     }
     return flattened;
+  }
+
+  /**
+   * The callback fields, wherever this particular return leg happened to put
+   * them.
+   *
+   * aamarPay does not treat the three return URLs alike. A completed payment is
+   * POSTed to `success_url` as a form, which is what §2 of
+   * docs/aamarpay-integration.md describes — but a customer who cancels on the
+   * checkout page, or whose payment is declined, is sent back to `cancel_url` /
+   * `fail_url` by an ordinary browser **redirect**, i.e. a GET with the fields
+   * (when there are any) in the query string. There is no POST body on that leg,
+   * and there was no GET route to receive it, so the browser got a 404 from Nest
+   * and the customer was stranded on an API URL instead of `/your-prints`.
+   *
+   * Query first, body second: on the POST leg the query is empty, and on the GET
+   * leg the body is. A body value wins a collision because a form field is the
+   * shape aamarPay documents.
+   */
+  private mergeCallbackFields(body: any, query: any): any {
+    return this.flattenPayload({ ...(query ?? {}), ...(body ?? {}) });
   }
 
   /**
@@ -102,11 +125,10 @@ export class PaymentsController {
    * succeed — it is never written anywhere.
    */
   private async settleAndRedirect(
-    body: any,
+    payload: any,
     res: Response,
     fallbackStatus: 'failed' | 'cancelled',
   ) {
-    const payload = this.flattenPayload(body);
     const tranId = this.extractTranId(payload);
     const frontendUrl =
       this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3000';
@@ -155,25 +177,80 @@ export class PaymentsController {
    * about *different* transactions are unaffected, which is the point — the
    * gateway is one host and must not be rate-limited as one caller.
    */
+  /**
+   * Each return leg is registered twice, for POST *and* GET, because aamarPay
+   * uses both and a missing method is a dead end for the customer rather than an
+   * error anyone sees. See `mergeCallbackFields`: only the completed-payment leg
+   * is reliably a form POST; a cancelled or declined payment comes back as a
+   * plain browser redirect, which is a GET.
+   *
+   * A GET route is no weaker than the POST it mirrors. Nothing in the request
+   * decides anything — `validateAndFinalize` asks aamarPay directly (#8) — so
+   * the method, like the route name, is a hint about the redirect and nothing
+   * more. It is also why these need no CSRF token (csrf.ts) and why the
+   * throttler keys them on the transaction (AppThrottlerGuard).
+   */
   @Post('success')
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 6, ttl: 60_000 } })
-  async paymentSuccess(@Body() body: any, @Res() res: Response) {
-    return this.settleAndRedirect(body, res, 'failed');
+  async paymentSuccess(
+    @Body() body: any,
+    @Res() res: Response,
+    @Query() query?: any,
+  ) {
+    return this.settleAndRedirect(
+      this.mergeCallbackFields(body, query),
+      res,
+      'failed',
+    );
+  }
+
+  @Get('success')
+  @Throttle({ default: { limit: 6, ttl: 60_000 } })
+  async paymentSuccessRedirect(@Query() query: any, @Res() res: Response) {
+    return this.paymentSuccess(null, res, query);
   }
 
   @Post('fail')
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 6, ttl: 60_000 } })
-  async failedPayment(@Body() body: any, @Res() res: Response) {
-    return this.settleAndRedirect(body, res, 'failed');
+  async failedPayment(
+    @Body() body: any,
+    @Res() res: Response,
+    @Query() query?: any,
+  ) {
+    return this.settleAndRedirect(
+      this.mergeCallbackFields(body, query),
+      res,
+      'failed',
+    );
+  }
+
+  @Get('fail')
+  @Throttle({ default: { limit: 6, ttl: 60_000 } })
+  async failedPaymentRedirect(@Query() query: any, @Res() res: Response) {
+    return this.failedPayment(null, res, query);
   }
 
   @Post('cancel')
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 6, ttl: 60_000 } })
-  async canceledPayment(@Body() body: any, @Res() res: Response) {
-    return this.settleAndRedirect(body, res, 'cancelled');
+  async canceledPayment(
+    @Body() body: any,
+    @Res() res: Response,
+    @Query() query?: any,
+  ) {
+    return this.settleAndRedirect(
+      this.mergeCallbackFields(body, query),
+      res,
+      'cancelled',
+    );
+  }
+
+  @Get('cancel')
+  @Throttle({ default: { limit: 6, ttl: 60_000 } })
+  async canceledPaymentRedirect(@Query() query: any, @Res() res: Response) {
+    return this.canceledPayment(null, res, query);
   }
 
   @Post('ipn')

@@ -37,12 +37,19 @@ export class AppThrottlerGuard extends ThrottlerGuard {
       return super.getTracker(req);
     }
 
-    // Same two field names, same coercion, as PaymentsController#extractTranId:
-    // aamarPay calls it `mer_txnid` everywhere except the initiate request, and
-    // form fields can arrive as a one-element array.
-    const body = (req.body ?? {}) as Record<string, unknown>;
+    // Same two field names, same coercion, and the same query-or-body merge as
+    // PaymentsController#extractTranId / #mergeCallbackFields: aamarPay calls it
+    // `mer_txnid` everywhere except the initiate request, form fields can arrive
+    // as a one-element array, and the cancel/fail legs come back as a GET whose
+    // fields are in the query string rather than a body. Reading only the body
+    // would key every one of those on the IP — i.e. on the small set of gateway
+    // hosts — which is the shared-bucket problem described above.
+    const fields = {
+      ...((req.query ?? {}) as Record<string, unknown>),
+      ...((req.body ?? {}) as Record<string, unknown>),
+    };
 
-    for (const raw of [body.mer_txnid, body.tran_id]) {
+    for (const raw of [fields.mer_txnid, fields.tran_id]) {
       const value = Array.isArray(raw) && raw.length === 1 ? raw[0] : raw;
 
       if (typeof value === 'string' && value.trim() !== '') {
