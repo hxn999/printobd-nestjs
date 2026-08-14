@@ -17,6 +17,7 @@ import { PrinterModule } from './printer/printer.module';
 import { PrintModule } from './printing/print/print.module';
 import { PrintOrderModule } from './printing/print-order/print-order.module';
 import { PricingModule } from './printing/pricing/pricing.module';
+import { FeedbackModule } from './printing/feedback/feedback.module';
 import { RoleModule } from './rbac/role/role.module';
 import { PermissionModule } from './rbac/permission/permission.module';
 import { PermissionsCacheModule } from './rbac/permissions-cache.module';
@@ -49,6 +50,7 @@ import { GUEST_SESSION_ROUTES } from './common/guest-session';
     PrintModule,
     PrintOrderModule,
     PricingModule,
+    FeedbackModule,
     PermissionsCacheModule,
     RoleModule,
     PermissionModule,

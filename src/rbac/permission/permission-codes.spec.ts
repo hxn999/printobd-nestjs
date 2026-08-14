@@ -5,6 +5,7 @@ import { PrinterController } from '../../printer/printer.controller';
 import { FileProcessController } from '../../printing/file-process/file-process.controller';
 import { PrintController } from '../../printing/print/print.controller';
 import { PrintOrderController } from '../../printing/print-order/print-order.controller';
+import { FeedbackController } from '../../printing/feedback/feedback.controller';
 import { PermissionController } from './permission.controller';
 import { RoleController } from '../role/role.controller';
 import { UserController } from '../../user/user.controller';
@@ -25,6 +26,7 @@ describe('permission codes are unique across controllers', () => {
     FileProcessController,
     PrintController,
     PrintOrderController,
+    FeedbackController,
     PermissionController,
     RoleController,
     UserController,

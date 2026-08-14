@@ -43,6 +43,7 @@ import { FileProcessController } from '../printing/file-process/file-process.con
 import { PrintController } from '../printing/print/print.controller';
 import { PrintOrderController } from '../printing/print-order/print-order.controller';
 import { PricingController } from '../printing/pricing/pricing.controller';
+import { FeedbackController } from '../printing/feedback/feedback.controller';
 import { PermissionController } from '../rbac/permission/permission.controller';
 import { RoleController } from '../rbac/role/role.controller';
 import { UserController } from '../user/user.controller';
@@ -101,6 +102,7 @@ export const ALL_CONTROLLERS = [
   PrintController,
   PrintOrderController,
   PricingController,
+  FeedbackController,
   PermissionController,
   RoleController,
   UserController,

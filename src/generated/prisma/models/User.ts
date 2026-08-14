@@ -276,6 +276,7 @@ export type UserWhereInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenListRelationFilter
   fileProcesses?: Prisma.FileProcessListRelationFilter
   rateCards?: Prisma.RateCardListRelationFilter
+  feedback?: Prisma.FeedbackListRelationFilter
 }
 
 export type UserOrderByWithRelationInput = {
@@ -298,6 +299,7 @@ export type UserOrderByWithRelationInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenOrderByRelationAggregateInput
   fileProcesses?: Prisma.FileProcessOrderByRelationAggregateInput
   rateCards?: Prisma.RateCardOrderByRelationAggregateInput
+  feedback?: Prisma.FeedbackOrderByRelationAggregateInput
 }
 
 export type UserWhereUniqueInput = Prisma.AtLeast<{
@@ -323,6 +325,7 @@ export type UserWhereUniqueInput = Prisma.AtLeast<{
   passwordResetTokens?: Prisma.PasswordResetTokenListRelationFilter
   fileProcesses?: Prisma.FileProcessListRelationFilter
   rateCards?: Prisma.RateCardListRelationFilter
+  feedback?: Prisma.FeedbackListRelationFilter
 }, "id" | "email" | "googleId">
 
 export type UserOrderByWithAggregationInput = {
@@ -380,6 +383,7 @@ export type UserCreateInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenCreateNestedManyWithoutUserInput
   fileProcesses?: Prisma.FileProcessCreateNestedManyWithoutUserInput
   rateCards?: Prisma.RateCardCreateNestedManyWithoutCreatedByInput
+  feedback?: Prisma.FeedbackCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateInput = {
@@ -402,6 +406,7 @@ export type UserUncheckedCreateInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenUncheckedCreateNestedManyWithoutUserInput
   fileProcesses?: Prisma.FileProcessUncheckedCreateNestedManyWithoutUserInput
   rateCards?: Prisma.RateCardUncheckedCreateNestedManyWithoutCreatedByInput
+  feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserUpdateInput = {
@@ -423,6 +428,7 @@ export type UserUpdateInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenUpdateManyWithoutUserNestedInput
   fileProcesses?: Prisma.FileProcessUpdateManyWithoutUserNestedInput
   rateCards?: Prisma.RateCardUpdateManyWithoutCreatedByNestedInput
+  feedback?: Prisma.FeedbackUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateInput = {
@@ -445,6 +451,7 @@ export type UserUncheckedUpdateInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenUncheckedUpdateManyWithoutUserNestedInput
   fileProcesses?: Prisma.FileProcessUncheckedUpdateManyWithoutUserNestedInput
   rateCards?: Prisma.RateCardUncheckedUpdateManyWithoutCreatedByNestedInput
+  feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateManyInput = {
@@ -684,6 +691,22 @@ export type UserUpdateOneWithoutPaymentTransactionsNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutPaymentTransactionsInput, Prisma.UserUpdateWithoutPaymentTransactionsInput>, Prisma.UserUncheckedUpdateWithoutPaymentTransactionsInput>
 }
 
+export type UserCreateNestedOneWithoutFeedbackInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutFeedbackInput, Prisma.UserUncheckedCreateWithoutFeedbackInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutFeedbackInput
+  connect?: Prisma.UserWhereUniqueInput
+}
+
+export type UserUpdateOneWithoutFeedbackNestedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutFeedbackInput, Prisma.UserUncheckedCreateWithoutFeedbackInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutFeedbackInput
+  upsert?: Prisma.UserUpsertWithoutFeedbackInput
+  disconnect?: Prisma.UserWhereInput | boolean
+  delete?: Prisma.UserWhereInput | boolean
+  connect?: Prisma.UserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutFeedbackInput, Prisma.UserUpdateWithoutFeedbackInput>, Prisma.UserUncheckedUpdateWithoutFeedbackInput>
+}
+
 export type UserCreateNestedOneWithoutRateCardsInput = {
   create?: Prisma.XOR<Prisma.UserCreateWithoutRateCardsInput, Prisma.UserUncheckedCreateWithoutRateCardsInput>
   connectOrCreate?: Prisma.UserCreateOrConnectWithoutRateCardsInput
@@ -718,6 +741,7 @@ export type UserCreateWithoutRefreshTokensInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenCreateNestedManyWithoutUserInput
   fileProcesses?: Prisma.FileProcessCreateNestedManyWithoutUserInput
   rateCards?: Prisma.RateCardCreateNestedManyWithoutCreatedByInput
+  feedback?: Prisma.FeedbackCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutRefreshTokensInput = {
@@ -739,6 +763,7 @@ export type UserUncheckedCreateWithoutRefreshTokensInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenUncheckedCreateNestedManyWithoutUserInput
   fileProcesses?: Prisma.FileProcessUncheckedCreateNestedManyWithoutUserInput
   rateCards?: Prisma.RateCardUncheckedCreateNestedManyWithoutCreatedByInput
+  feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutRefreshTokensInput = {
@@ -775,6 +800,7 @@ export type UserUpdateWithoutRefreshTokensInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenUpdateManyWithoutUserNestedInput
   fileProcesses?: Prisma.FileProcessUpdateManyWithoutUserNestedInput
   rateCards?: Prisma.RateCardUpdateManyWithoutCreatedByNestedInput
+  feedback?: Prisma.FeedbackUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutRefreshTokensInput = {
@@ -796,6 +822,7 @@ export type UserUncheckedUpdateWithoutRefreshTokensInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenUncheckedUpdateManyWithoutUserNestedInput
   fileProcesses?: Prisma.FileProcessUncheckedUpdateManyWithoutUserNestedInput
   rateCards?: Prisma.RateCardUncheckedUpdateManyWithoutCreatedByNestedInput
+  feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutPasswordResetTokensInput = {
@@ -816,6 +843,7 @@ export type UserCreateWithoutPasswordResetTokensInput = {
   refreshTokens?: Prisma.RefreshTokenCreateNestedManyWithoutUserInput
   fileProcesses?: Prisma.FileProcessCreateNestedManyWithoutUserInput
   rateCards?: Prisma.RateCardCreateNestedManyWithoutCreatedByInput
+  feedback?: Prisma.FeedbackCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutPasswordResetTokensInput = {
@@ -837,6 +865,7 @@ export type UserUncheckedCreateWithoutPasswordResetTokensInput = {
   refreshTokens?: Prisma.RefreshTokenUncheckedCreateNestedManyWithoutUserInput
   fileProcesses?: Prisma.FileProcessUncheckedCreateNestedManyWithoutUserInput
   rateCards?: Prisma.RateCardUncheckedCreateNestedManyWithoutCreatedByInput
+  feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutPasswordResetTokensInput = {
@@ -873,6 +902,7 @@ export type UserUpdateWithoutPasswordResetTokensInput = {
   refreshTokens?: Prisma.RefreshTokenUpdateManyWithoutUserNestedInput
   fileProcesses?: Prisma.FileProcessUpdateManyWithoutUserNestedInput
   rateCards?: Prisma.RateCardUpdateManyWithoutCreatedByNestedInput
+  feedback?: Prisma.FeedbackUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutPasswordResetTokensInput = {
@@ -894,6 +924,7 @@ export type UserUncheckedUpdateWithoutPasswordResetTokensInput = {
   refreshTokens?: Prisma.RefreshTokenUncheckedUpdateManyWithoutUserNestedInput
   fileProcesses?: Prisma.FileProcessUncheckedUpdateManyWithoutUserNestedInput
   rateCards?: Prisma.RateCardUncheckedUpdateManyWithoutCreatedByNestedInput
+  feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutRolesInput = {
@@ -914,6 +945,7 @@ export type UserCreateWithoutRolesInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenCreateNestedManyWithoutUserInput
   fileProcesses?: Prisma.FileProcessCreateNestedManyWithoutUserInput
   rateCards?: Prisma.RateCardCreateNestedManyWithoutCreatedByInput
+  feedback?: Prisma.FeedbackCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutRolesInput = {
@@ -935,6 +967,7 @@ export type UserUncheckedCreateWithoutRolesInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenUncheckedCreateNestedManyWithoutUserInput
   fileProcesses?: Prisma.FileProcessUncheckedCreateNestedManyWithoutUserInput
   rateCards?: Prisma.RateCardUncheckedCreateNestedManyWithoutCreatedByInput
+  feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutRolesInput = {
@@ -971,6 +1004,7 @@ export type UserUpdateWithoutRolesInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenUpdateManyWithoutUserNestedInput
   fileProcesses?: Prisma.FileProcessUpdateManyWithoutUserNestedInput
   rateCards?: Prisma.RateCardUpdateManyWithoutCreatedByNestedInput
+  feedback?: Prisma.FeedbackUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutRolesInput = {
@@ -992,6 +1026,7 @@ export type UserUncheckedUpdateWithoutRolesInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenUncheckedUpdateManyWithoutUserNestedInput
   fileProcesses?: Prisma.FileProcessUncheckedUpdateManyWithoutUserNestedInput
   rateCards?: Prisma.RateCardUncheckedUpdateManyWithoutCreatedByNestedInput
+  feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutConnectedPrinterInput = {
@@ -1012,6 +1047,7 @@ export type UserCreateWithoutConnectedPrinterInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenCreateNestedManyWithoutUserInput
   fileProcesses?: Prisma.FileProcessCreateNestedManyWithoutUserInput
   rateCards?: Prisma.RateCardCreateNestedManyWithoutCreatedByInput
+  feedback?: Prisma.FeedbackCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutConnectedPrinterInput = {
@@ -1033,6 +1069,7 @@ export type UserUncheckedCreateWithoutConnectedPrinterInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenUncheckedCreateNestedManyWithoutUserInput
   fileProcesses?: Prisma.FileProcessUncheckedCreateNestedManyWithoutUserInput
   rateCards?: Prisma.RateCardUncheckedCreateNestedManyWithoutCreatedByInput
+  feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutConnectedPrinterInput = {
@@ -1069,6 +1106,7 @@ export type UserUpdateWithoutConnectedPrinterInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenUpdateManyWithoutUserNestedInput
   fileProcesses?: Prisma.FileProcessUpdateManyWithoutUserNestedInput
   rateCards?: Prisma.RateCardUpdateManyWithoutCreatedByNestedInput
+  feedback?: Prisma.FeedbackUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutConnectedPrinterInput = {
@@ -1090,6 +1128,7 @@ export type UserUncheckedUpdateWithoutConnectedPrinterInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenUncheckedUpdateManyWithoutUserNestedInput
   fileProcesses?: Prisma.FileProcessUncheckedUpdateManyWithoutUserNestedInput
   rateCards?: Prisma.RateCardUncheckedUpdateManyWithoutCreatedByNestedInput
+  feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutPrintOrdersInput = {
@@ -1110,6 +1149,7 @@ export type UserCreateWithoutPrintOrdersInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenCreateNestedManyWithoutUserInput
   fileProcesses?: Prisma.FileProcessCreateNestedManyWithoutUserInput
   rateCards?: Prisma.RateCardCreateNestedManyWithoutCreatedByInput
+  feedback?: Prisma.FeedbackCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutPrintOrdersInput = {
@@ -1131,6 +1171,7 @@ export type UserUncheckedCreateWithoutPrintOrdersInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenUncheckedCreateNestedManyWithoutUserInput
   fileProcesses?: Prisma.FileProcessUncheckedCreateNestedManyWithoutUserInput
   rateCards?: Prisma.RateCardUncheckedCreateNestedManyWithoutCreatedByInput
+  feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutPrintOrdersInput = {
@@ -1167,6 +1208,7 @@ export type UserUpdateWithoutPrintOrdersInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenUpdateManyWithoutUserNestedInput
   fileProcesses?: Prisma.FileProcessUpdateManyWithoutUserNestedInput
   rateCards?: Prisma.RateCardUpdateManyWithoutCreatedByNestedInput
+  feedback?: Prisma.FeedbackUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutPrintOrdersInput = {
@@ -1188,6 +1230,7 @@ export type UserUncheckedUpdateWithoutPrintOrdersInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenUncheckedUpdateManyWithoutUserNestedInput
   fileProcesses?: Prisma.FileProcessUncheckedUpdateManyWithoutUserNestedInput
   rateCards?: Prisma.RateCardUncheckedUpdateManyWithoutCreatedByNestedInput
+  feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutFileProcessesInput = {
@@ -1208,6 +1251,7 @@ export type UserCreateWithoutFileProcessesInput = {
   refreshTokens?: Prisma.RefreshTokenCreateNestedManyWithoutUserInput
   passwordResetTokens?: Prisma.PasswordResetTokenCreateNestedManyWithoutUserInput
   rateCards?: Prisma.RateCardCreateNestedManyWithoutCreatedByInput
+  feedback?: Prisma.FeedbackCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutFileProcessesInput = {
@@ -1229,6 +1273,7 @@ export type UserUncheckedCreateWithoutFileProcessesInput = {
   refreshTokens?: Prisma.RefreshTokenUncheckedCreateNestedManyWithoutUserInput
   passwordResetTokens?: Prisma.PasswordResetTokenUncheckedCreateNestedManyWithoutUserInput
   rateCards?: Prisma.RateCardUncheckedCreateNestedManyWithoutCreatedByInput
+  feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutFileProcessesInput = {
@@ -1265,6 +1310,7 @@ export type UserUpdateWithoutFileProcessesInput = {
   refreshTokens?: Prisma.RefreshTokenUpdateManyWithoutUserNestedInput
   passwordResetTokens?: Prisma.PasswordResetTokenUpdateManyWithoutUserNestedInput
   rateCards?: Prisma.RateCardUpdateManyWithoutCreatedByNestedInput
+  feedback?: Prisma.FeedbackUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutFileProcessesInput = {
@@ -1286,6 +1332,7 @@ export type UserUncheckedUpdateWithoutFileProcessesInput = {
   refreshTokens?: Prisma.RefreshTokenUncheckedUpdateManyWithoutUserNestedInput
   passwordResetTokens?: Prisma.PasswordResetTokenUncheckedUpdateManyWithoutUserNestedInput
   rateCards?: Prisma.RateCardUncheckedUpdateManyWithoutCreatedByNestedInput
+  feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutPaymentTransactionsInput = {
@@ -1306,6 +1353,7 @@ export type UserCreateWithoutPaymentTransactionsInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenCreateNestedManyWithoutUserInput
   fileProcesses?: Prisma.FileProcessCreateNestedManyWithoutUserInput
   rateCards?: Prisma.RateCardCreateNestedManyWithoutCreatedByInput
+  feedback?: Prisma.FeedbackCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutPaymentTransactionsInput = {
@@ -1327,6 +1375,7 @@ export type UserUncheckedCreateWithoutPaymentTransactionsInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenUncheckedCreateNestedManyWithoutUserInput
   fileProcesses?: Prisma.FileProcessUncheckedCreateNestedManyWithoutUserInput
   rateCards?: Prisma.RateCardUncheckedCreateNestedManyWithoutCreatedByInput
+  feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutPaymentTransactionsInput = {
@@ -1363,6 +1412,7 @@ export type UserUpdateWithoutPaymentTransactionsInput = {
   passwordResetTokens?: Prisma.PasswordResetTokenUpdateManyWithoutUserNestedInput
   fileProcesses?: Prisma.FileProcessUpdateManyWithoutUserNestedInput
   rateCards?: Prisma.RateCardUpdateManyWithoutCreatedByNestedInput
+  feedback?: Prisma.FeedbackUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutPaymentTransactionsInput = {
@@ -1380,6 +1430,109 @@ export type UserUncheckedUpdateWithoutPaymentTransactionsInput = {
   roles?: Prisma.UserRoleUncheckedUpdateManyWithoutUserNestedInput
   connectedPrinter?: Prisma.PrinterUncheckedUpdateOneWithoutConnectedUserNestedInput
   printOrders?: Prisma.PrintOrderUncheckedUpdateManyWithoutUserNestedInput
+  refreshTokens?: Prisma.RefreshTokenUncheckedUpdateManyWithoutUserNestedInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUncheckedUpdateManyWithoutUserNestedInput
+  fileProcesses?: Prisma.FileProcessUncheckedUpdateManyWithoutUserNestedInput
+  rateCards?: Prisma.RateCardUncheckedUpdateManyWithoutCreatedByNestedInput
+  feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutUserNestedInput
+}
+
+export type UserCreateWithoutFeedbackInput = {
+  email: string
+  fullName: string
+  password: string
+  isActive?: boolean
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  failedLoginAttempts?: number
+  lockedUntil?: Date | string | null
+  googleId?: string | null
+  avatarUrl?: string | null
+  roles?: Prisma.UserRoleCreateNestedManyWithoutUserInput
+  connectedPrinter?: Prisma.PrinterCreateNestedOneWithoutConnectedUserInput
+  printOrders?: Prisma.PrintOrderCreateNestedManyWithoutUserInput
+  paymentTransactions?: Prisma.PaymentTransactionCreateNestedManyWithoutUserInput
+  refreshTokens?: Prisma.RefreshTokenCreateNestedManyWithoutUserInput
+  passwordResetTokens?: Prisma.PasswordResetTokenCreateNestedManyWithoutUserInput
+  fileProcesses?: Prisma.FileProcessCreateNestedManyWithoutUserInput
+  rateCards?: Prisma.RateCardCreateNestedManyWithoutCreatedByInput
+}
+
+export type UserUncheckedCreateWithoutFeedbackInput = {
+  id?: number
+  email: string
+  fullName: string
+  password: string
+  isActive?: boolean
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  failedLoginAttempts?: number
+  lockedUntil?: Date | string | null
+  googleId?: string | null
+  avatarUrl?: string | null
+  roles?: Prisma.UserRoleUncheckedCreateNestedManyWithoutUserInput
+  connectedPrinter?: Prisma.PrinterUncheckedCreateNestedOneWithoutConnectedUserInput
+  printOrders?: Prisma.PrintOrderUncheckedCreateNestedManyWithoutUserInput
+  paymentTransactions?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutUserInput
+  refreshTokens?: Prisma.RefreshTokenUncheckedCreateNestedManyWithoutUserInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUncheckedCreateNestedManyWithoutUserInput
+  fileProcesses?: Prisma.FileProcessUncheckedCreateNestedManyWithoutUserInput
+  rateCards?: Prisma.RateCardUncheckedCreateNestedManyWithoutCreatedByInput
+}
+
+export type UserCreateOrConnectWithoutFeedbackInput = {
+  where: Prisma.UserWhereUniqueInput
+  create: Prisma.XOR<Prisma.UserCreateWithoutFeedbackInput, Prisma.UserUncheckedCreateWithoutFeedbackInput>
+}
+
+export type UserUpsertWithoutFeedbackInput = {
+  update: Prisma.XOR<Prisma.UserUpdateWithoutFeedbackInput, Prisma.UserUncheckedUpdateWithoutFeedbackInput>
+  create: Prisma.XOR<Prisma.UserCreateWithoutFeedbackInput, Prisma.UserUncheckedCreateWithoutFeedbackInput>
+  where?: Prisma.UserWhereInput
+}
+
+export type UserUpdateToOneWithWhereWithoutFeedbackInput = {
+  where?: Prisma.UserWhereInput
+  data: Prisma.XOR<Prisma.UserUpdateWithoutFeedbackInput, Prisma.UserUncheckedUpdateWithoutFeedbackInput>
+}
+
+export type UserUpdateWithoutFeedbackInput = {
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  fullName?: Prisma.StringFieldUpdateOperationsInput | string
+  password?: Prisma.StringFieldUpdateOperationsInput | string
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  googleId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatarUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  roles?: Prisma.UserRoleUpdateManyWithoutUserNestedInput
+  connectedPrinter?: Prisma.PrinterUpdateOneWithoutConnectedUserNestedInput
+  printOrders?: Prisma.PrintOrderUpdateManyWithoutUserNestedInput
+  paymentTransactions?: Prisma.PaymentTransactionUpdateManyWithoutUserNestedInput
+  refreshTokens?: Prisma.RefreshTokenUpdateManyWithoutUserNestedInput
+  passwordResetTokens?: Prisma.PasswordResetTokenUpdateManyWithoutUserNestedInput
+  fileProcesses?: Prisma.FileProcessUpdateManyWithoutUserNestedInput
+  rateCards?: Prisma.RateCardUpdateManyWithoutCreatedByNestedInput
+}
+
+export type UserUncheckedUpdateWithoutFeedbackInput = {
+  id?: Prisma.IntFieldUpdateOperationsInput | number
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  fullName?: Prisma.StringFieldUpdateOperationsInput | string
+  password?: Prisma.StringFieldUpdateOperationsInput | string
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  failedLoginAttempts?: Prisma.IntFieldUpdateOperationsInput | number
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  googleId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatarUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  roles?: Prisma.UserRoleUncheckedUpdateManyWithoutUserNestedInput
+  connectedPrinter?: Prisma.PrinterUncheckedUpdateOneWithoutConnectedUserNestedInput
+  printOrders?: Prisma.PrintOrderUncheckedUpdateManyWithoutUserNestedInput
+  paymentTransactions?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutUserNestedInput
   refreshTokens?: Prisma.RefreshTokenUncheckedUpdateManyWithoutUserNestedInput
   passwordResetTokens?: Prisma.PasswordResetTokenUncheckedUpdateManyWithoutUserNestedInput
   fileProcesses?: Prisma.FileProcessUncheckedUpdateManyWithoutUserNestedInput
@@ -1404,6 +1557,7 @@ export type UserCreateWithoutRateCardsInput = {
   refreshTokens?: Prisma.RefreshTokenCreateNestedManyWithoutUserInput
   passwordResetTokens?: Prisma.PasswordResetTokenCreateNestedManyWithoutUserInput
   fileProcesses?: Prisma.FileProcessCreateNestedManyWithoutUserInput
+  feedback?: Prisma.FeedbackCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutRateCardsInput = {
@@ -1425,6 +1579,7 @@ export type UserUncheckedCreateWithoutRateCardsInput = {
   refreshTokens?: Prisma.RefreshTokenUncheckedCreateNestedManyWithoutUserInput
   passwordResetTokens?: Prisma.PasswordResetTokenUncheckedCreateNestedManyWithoutUserInput
   fileProcesses?: Prisma.FileProcessUncheckedCreateNestedManyWithoutUserInput
+  feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutRateCardsInput = {
@@ -1461,6 +1616,7 @@ export type UserUpdateWithoutRateCardsInput = {
   refreshTokens?: Prisma.RefreshTokenUpdateManyWithoutUserNestedInput
   passwordResetTokens?: Prisma.PasswordResetTokenUpdateManyWithoutUserNestedInput
   fileProcesses?: Prisma.FileProcessUpdateManyWithoutUserNestedInput
+  feedback?: Prisma.FeedbackUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutRateCardsInput = {
@@ -1482,6 +1638,7 @@ export type UserUncheckedUpdateWithoutRateCardsInput = {
   refreshTokens?: Prisma.RefreshTokenUncheckedUpdateManyWithoutUserNestedInput
   passwordResetTokens?: Prisma.PasswordResetTokenUncheckedUpdateManyWithoutUserNestedInput
   fileProcesses?: Prisma.FileProcessUncheckedUpdateManyWithoutUserNestedInput
+  feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutUserNestedInput
 }
 
 
@@ -1497,6 +1654,7 @@ export type UserCountOutputType = {
   passwordResetTokens: number
   fileProcesses: number
   rateCards: number
+  feedback: number
 }
 
 export type UserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1507,6 +1665,7 @@ export type UserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.I
   passwordResetTokens?: boolean | UserCountOutputTypeCountPasswordResetTokensArgs
   fileProcesses?: boolean | UserCountOutputTypeCountFileProcessesArgs
   rateCards?: boolean | UserCountOutputTypeCountRateCardsArgs
+  feedback?: boolean | UserCountOutputTypeCountFeedbackArgs
 }
 
 /**
@@ -1568,6 +1727,13 @@ export type UserCountOutputTypeCountRateCardsArgs<ExtArgs extends runtime.Types.
   where?: Prisma.RateCardWhereInput
 }
 
+/**
+ * UserCountOutputType without action
+ */
+export type UserCountOutputTypeCountFeedbackArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.FeedbackWhereInput
+}
+
 
 export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -1589,6 +1755,7 @@ export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   passwordResetTokens?: boolean | Prisma.User$passwordResetTokensArgs<ExtArgs>
   fileProcesses?: boolean | Prisma.User$fileProcessesArgs<ExtArgs>
   rateCards?: boolean | Prisma.User$rateCardsArgs<ExtArgs>
+  feedback?: boolean | Prisma.User$feedbackArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["user"]>
 
@@ -1644,6 +1811,7 @@ export type UserInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = 
   passwordResetTokens?: boolean | Prisma.User$passwordResetTokensArgs<ExtArgs>
   fileProcesses?: boolean | Prisma.User$fileProcessesArgs<ExtArgs>
   rateCards?: boolean | Prisma.User$rateCardsArgs<ExtArgs>
+  feedback?: boolean | Prisma.User$feedbackArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type UserIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
@@ -1660,6 +1828,7 @@ export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
     passwordResetTokens: Prisma.$PasswordResetTokenPayload<ExtArgs>[]
     fileProcesses: Prisma.$FileProcessPayload<ExtArgs>[]
     rateCards: Prisma.$RateCardPayload<ExtArgs>[]
+    feedback: Prisma.$FeedbackPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: number
@@ -2075,6 +2244,7 @@ export interface Prisma__UserClient<T, Null = never, ExtArgs extends runtime.Typ
   passwordResetTokens<T extends Prisma.User$passwordResetTokensArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$passwordResetTokensArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PasswordResetTokenPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   fileProcesses<T extends Prisma.User$fileProcessesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$fileProcessesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$FileProcessPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   rateCards<T extends Prisma.User$rateCardsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$rateCardsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$RateCardPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  feedback<T extends Prisma.User$feedbackArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$feedbackArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$FeedbackPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -2692,6 +2862,30 @@ export type User$rateCardsArgs<ExtArgs extends runtime.Types.Extensions.Internal
   take?: number
   skip?: number
   distinct?: Prisma.RateCardScalarFieldEnum | Prisma.RateCardScalarFieldEnum[]
+}
+
+/**
+ * User.feedback
+ */
+export type User$feedbackArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the Feedback
+   */
+  select?: Prisma.FeedbackSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the Feedback
+   */
+  omit?: Prisma.FeedbackOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.FeedbackInclude<ExtArgs> | null
+  where?: Prisma.FeedbackWhereInput
+  orderBy?: Prisma.FeedbackOrderByWithRelationInput | Prisma.FeedbackOrderByWithRelationInput[]
+  cursor?: Prisma.FeedbackWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.FeedbackScalarFieldEnum | Prisma.FeedbackScalarFieldEnum[]
 }
 
 /**

@@ -318,6 +318,7 @@ export type PrintOrderWhereInput = {
   prints?: Prisma.PrintListRelationFilter
   payments?: Prisma.PaymentTransactionListRelationFilter
   progress?: Prisma.XOR<Prisma.PrintOrderProgressNullableScalarRelationFilter, Prisma.PrintOrderProgressWhereInput> | null
+  feedback?: Prisma.FeedbackListRelationFilter
 }
 
 export type PrintOrderOrderByWithRelationInput = {
@@ -341,6 +342,7 @@ export type PrintOrderOrderByWithRelationInput = {
   prints?: Prisma.PrintOrderByRelationAggregateInput
   payments?: Prisma.PaymentTransactionOrderByRelationAggregateInput
   progress?: Prisma.PrintOrderProgressOrderByWithRelationInput
+  feedback?: Prisma.FeedbackOrderByRelationAggregateInput
 }
 
 export type PrintOrderWhereUniqueInput = Prisma.AtLeast<{
@@ -368,6 +370,7 @@ export type PrintOrderWhereUniqueInput = Prisma.AtLeast<{
   prints?: Prisma.PrintListRelationFilter
   payments?: Prisma.PaymentTransactionListRelationFilter
   progress?: Prisma.XOR<Prisma.PrintOrderProgressNullableScalarRelationFilter, Prisma.PrintOrderProgressWhereInput> | null
+  feedback?: Prisma.FeedbackListRelationFilter
 }, "id" | "printerId_serialDate_serialSeq">
 
 export type PrintOrderOrderByWithAggregationInput = {
@@ -429,6 +432,7 @@ export type PrintOrderCreateInput = {
   prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
+  feedback?: Prisma.FeedbackCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderUncheckedCreateInput = {
@@ -449,6 +453,7 @@ export type PrintOrderUncheckedCreateInput = {
   prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
+  feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderUpdateInput = {
@@ -468,6 +473,7 @@ export type PrintOrderUpdateInput = {
   prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
+  feedback?: Prisma.FeedbackUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateInput = {
@@ -488,6 +494,7 @@ export type PrintOrderUncheckedUpdateInput = {
   prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
+  feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderCreateManyInput = {
@@ -766,6 +773,22 @@ export type PrintOrderUpdateOneRequiredWithoutProgressNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.PrintOrderUpdateToOneWithWhereWithoutProgressInput, Prisma.PrintOrderUpdateWithoutProgressInput>, Prisma.PrintOrderUncheckedUpdateWithoutProgressInput>
 }
 
+export type PrintOrderCreateNestedOneWithoutFeedbackInput = {
+  create?: Prisma.XOR<Prisma.PrintOrderCreateWithoutFeedbackInput, Prisma.PrintOrderUncheckedCreateWithoutFeedbackInput>
+  connectOrCreate?: Prisma.PrintOrderCreateOrConnectWithoutFeedbackInput
+  connect?: Prisma.PrintOrderWhereUniqueInput
+}
+
+export type PrintOrderUpdateOneWithoutFeedbackNestedInput = {
+  create?: Prisma.XOR<Prisma.PrintOrderCreateWithoutFeedbackInput, Prisma.PrintOrderUncheckedCreateWithoutFeedbackInput>
+  connectOrCreate?: Prisma.PrintOrderCreateOrConnectWithoutFeedbackInput
+  upsert?: Prisma.PrintOrderUpsertWithoutFeedbackInput
+  disconnect?: Prisma.PrintOrderWhereInput | boolean
+  delete?: Prisma.PrintOrderWhereInput | boolean
+  connect?: Prisma.PrintOrderWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.PrintOrderUpdateToOneWithWhereWithoutFeedbackInput, Prisma.PrintOrderUpdateWithoutFeedbackInput>, Prisma.PrintOrderUncheckedUpdateWithoutFeedbackInput>
+}
+
 export type PrintOrderCreateNestedManyWithoutRateCardInput = {
   create?: Prisma.XOR<Prisma.PrintOrderCreateWithoutRateCardInput, Prisma.PrintOrderUncheckedCreateWithoutRateCardInput> | Prisma.PrintOrderCreateWithoutRateCardInput[] | Prisma.PrintOrderUncheckedCreateWithoutRateCardInput[]
   connectOrCreate?: Prisma.PrintOrderCreateOrConnectWithoutRateCardInput | Prisma.PrintOrderCreateOrConnectWithoutRateCardInput[]
@@ -824,6 +847,7 @@ export type PrintOrderCreateWithoutUserInput = {
   prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
+  feedback?: Prisma.FeedbackCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderUncheckedCreateWithoutUserInput = {
@@ -843,6 +867,7 @@ export type PrintOrderUncheckedCreateWithoutUserInput = {
   prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
+  feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderCreateOrConnectWithoutUserInput = {
@@ -907,6 +932,7 @@ export type PrintOrderCreateWithoutPrinterInput = {
   prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
+  feedback?: Prisma.FeedbackCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderUncheckedCreateWithoutPrinterInput = {
@@ -926,6 +952,7 @@ export type PrintOrderUncheckedCreateWithoutPrinterInput = {
   prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
+  feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderCreateOrConnectWithoutPrinterInput = {
@@ -970,6 +997,7 @@ export type PrintOrderCreateWithoutPrintsInput = {
   rateCard?: Prisma.RateCardCreateNestedOneWithoutPrintOrdersInput
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
+  feedback?: Prisma.FeedbackCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderUncheckedCreateWithoutPrintsInput = {
@@ -989,6 +1017,7 @@ export type PrintOrderUncheckedCreateWithoutPrintsInput = {
   serialNo?: string | null
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
+  feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderCreateOrConnectWithoutPrintsInput = {
@@ -1023,6 +1052,7 @@ export type PrintOrderUpdateWithoutPrintsInput = {
   rateCard?: Prisma.RateCardUpdateOneWithoutPrintOrdersNestedInput
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
+  feedback?: Prisma.FeedbackUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateWithoutPrintsInput = {
@@ -1042,6 +1072,7 @@ export type PrintOrderUncheckedUpdateWithoutPrintsInput = {
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
+  feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderCreateWithoutPaymentsInput = {
@@ -1060,6 +1091,7 @@ export type PrintOrderCreateWithoutPaymentsInput = {
   rateCard?: Prisma.RateCardCreateNestedOneWithoutPrintOrdersInput
   prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
+  feedback?: Prisma.FeedbackCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderUncheckedCreateWithoutPaymentsInput = {
@@ -1079,6 +1111,7 @@ export type PrintOrderUncheckedCreateWithoutPaymentsInput = {
   serialNo?: string | null
   prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
+  feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderCreateOrConnectWithoutPaymentsInput = {
@@ -1113,6 +1146,7 @@ export type PrintOrderUpdateWithoutPaymentsInput = {
   rateCard?: Prisma.RateCardUpdateOneWithoutPrintOrdersNestedInput
   prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
+  feedback?: Prisma.FeedbackUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateWithoutPaymentsInput = {
@@ -1132,6 +1166,7 @@ export type PrintOrderUncheckedUpdateWithoutPaymentsInput = {
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
+  feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderCreateWithoutProgressInput = {
@@ -1150,6 +1185,7 @@ export type PrintOrderCreateWithoutProgressInput = {
   rateCard?: Prisma.RateCardCreateNestedOneWithoutPrintOrdersInput
   prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
+  feedback?: Prisma.FeedbackCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderUncheckedCreateWithoutProgressInput = {
@@ -1169,6 +1205,7 @@ export type PrintOrderUncheckedCreateWithoutProgressInput = {
   serialNo?: string | null
   prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
+  feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderCreateOrConnectWithoutProgressInput = {
@@ -1203,6 +1240,7 @@ export type PrintOrderUpdateWithoutProgressInput = {
   rateCard?: Prisma.RateCardUpdateOneWithoutPrintOrdersNestedInput
   prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
+  feedback?: Prisma.FeedbackUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateWithoutProgressInput = {
@@ -1222,6 +1260,101 @@ export type PrintOrderUncheckedUpdateWithoutProgressInput = {
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
+  feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutPrintOrderNestedInput
+}
+
+export type PrintOrderCreateWithoutFeedbackInput = {
+  anonId?: string | null
+  name: string
+  status?: $Enums.PrintOrderStatus
+  platformFee?: number
+  createdAt?: Date | string
+  sheetsRequired?: number
+  paperDeductedAt?: Date | string | null
+  serialDate?: Date | string | null
+  serialSeq?: number | null
+  serialNo?: string | null
+  user?: Prisma.UserCreateNestedOneWithoutPrintOrdersInput
+  printer: Prisma.PrinterCreateNestedOneWithoutPrintOrdersInput
+  rateCard?: Prisma.RateCardCreateNestedOneWithoutPrintOrdersInput
+  prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
+  payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
+  progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
+}
+
+export type PrintOrderUncheckedCreateWithoutFeedbackInput = {
+  id?: number
+  userId?: number | null
+  anonId?: string | null
+  printerId: number
+  name: string
+  status?: $Enums.PrintOrderStatus
+  platformFee?: number
+  createdAt?: Date | string
+  rateCardId?: number | null
+  sheetsRequired?: number
+  paperDeductedAt?: Date | string | null
+  serialDate?: Date | string | null
+  serialSeq?: number | null
+  serialNo?: string | null
+  prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
+  payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
+  progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
+}
+
+export type PrintOrderCreateOrConnectWithoutFeedbackInput = {
+  where: Prisma.PrintOrderWhereUniqueInput
+  create: Prisma.XOR<Prisma.PrintOrderCreateWithoutFeedbackInput, Prisma.PrintOrderUncheckedCreateWithoutFeedbackInput>
+}
+
+export type PrintOrderUpsertWithoutFeedbackInput = {
+  update: Prisma.XOR<Prisma.PrintOrderUpdateWithoutFeedbackInput, Prisma.PrintOrderUncheckedUpdateWithoutFeedbackInput>
+  create: Prisma.XOR<Prisma.PrintOrderCreateWithoutFeedbackInput, Prisma.PrintOrderUncheckedCreateWithoutFeedbackInput>
+  where?: Prisma.PrintOrderWhereInput
+}
+
+export type PrintOrderUpdateToOneWithWhereWithoutFeedbackInput = {
+  where?: Prisma.PrintOrderWhereInput
+  data: Prisma.XOR<Prisma.PrintOrderUpdateWithoutFeedbackInput, Prisma.PrintOrderUncheckedUpdateWithoutFeedbackInput>
+}
+
+export type PrintOrderUpdateWithoutFeedbackInput = {
+  anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  user?: Prisma.UserUpdateOneWithoutPrintOrdersNestedInput
+  printer?: Prisma.PrinterUpdateOneRequiredWithoutPrintOrdersNestedInput
+  rateCard?: Prisma.RateCardUpdateOneWithoutPrintOrdersNestedInput
+  prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
+  payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
+  progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
+}
+
+export type PrintOrderUncheckedUpdateWithoutFeedbackInput = {
+  id?: Prisma.IntFieldUpdateOperationsInput | number
+  userId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  printerId?: Prisma.IntFieldUpdateOperationsInput | number
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
+  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  rateCardId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
+  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
+  payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
+  progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderCreateWithoutRateCardInput = {
@@ -1240,6 +1373,7 @@ export type PrintOrderCreateWithoutRateCardInput = {
   prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
+  feedback?: Prisma.FeedbackCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderUncheckedCreateWithoutRateCardInput = {
@@ -1259,6 +1393,7 @@ export type PrintOrderUncheckedCreateWithoutRateCardInput = {
   prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
+  feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderCreateOrConnectWithoutRateCardInput = {
@@ -1319,6 +1454,7 @@ export type PrintOrderUpdateWithoutUserInput = {
   prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
+  feedback?: Prisma.FeedbackUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateWithoutUserInput = {
@@ -1338,6 +1474,7 @@ export type PrintOrderUncheckedUpdateWithoutUserInput = {
   prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
+  feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateManyWithoutUserInput = {
@@ -1388,6 +1525,7 @@ export type PrintOrderUpdateWithoutPrinterInput = {
   prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
+  feedback?: Prisma.FeedbackUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateWithoutPrinterInput = {
@@ -1407,6 +1545,7 @@ export type PrintOrderUncheckedUpdateWithoutPrinterInput = {
   prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
+  feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateManyWithoutPrinterInput = {
@@ -1457,6 +1596,7 @@ export type PrintOrderUpdateWithoutRateCardInput = {
   prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
+  feedback?: Prisma.FeedbackUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateWithoutRateCardInput = {
@@ -1476,6 +1616,7 @@ export type PrintOrderUncheckedUpdateWithoutRateCardInput = {
   prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
+  feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateManyWithoutRateCardInput = {
@@ -1502,11 +1643,13 @@ export type PrintOrderUncheckedUpdateManyWithoutRateCardInput = {
 export type PrintOrderCountOutputType = {
   prints: number
   payments: number
+  feedback: number
 }
 
 export type PrintOrderCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   prints?: boolean | PrintOrderCountOutputTypeCountPrintsArgs
   payments?: boolean | PrintOrderCountOutputTypeCountPaymentsArgs
+  feedback?: boolean | PrintOrderCountOutputTypeCountFeedbackArgs
 }
 
 /**
@@ -1533,6 +1676,13 @@ export type PrintOrderCountOutputTypeCountPaymentsArgs<ExtArgs extends runtime.T
   where?: Prisma.PaymentTransactionWhereInput
 }
 
+/**
+ * PrintOrderCountOutputType without action
+ */
+export type PrintOrderCountOutputTypeCountFeedbackArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.FeedbackWhereInput
+}
+
 
 export type PrintOrderSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -1555,6 +1705,7 @@ export type PrintOrderSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   prints?: boolean | Prisma.PrintOrder$printsArgs<ExtArgs>
   payments?: boolean | Prisma.PrintOrder$paymentsArgs<ExtArgs>
   progress?: boolean | Prisma.PrintOrder$progressArgs<ExtArgs>
+  feedback?: boolean | Prisma.PrintOrder$feedbackArgs<ExtArgs>
   _count?: boolean | Prisma.PrintOrderCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["printOrder"]>
 
@@ -1623,6 +1774,7 @@ export type PrintOrderInclude<ExtArgs extends runtime.Types.Extensions.InternalA
   prints?: boolean | Prisma.PrintOrder$printsArgs<ExtArgs>
   payments?: boolean | Prisma.PrintOrder$paymentsArgs<ExtArgs>
   progress?: boolean | Prisma.PrintOrder$progressArgs<ExtArgs>
+  feedback?: boolean | Prisma.PrintOrder$feedbackArgs<ExtArgs>
   _count?: boolean | Prisma.PrintOrderCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type PrintOrderIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1645,6 +1797,7 @@ export type $PrintOrderPayload<ExtArgs extends runtime.Types.Extensions.Internal
     prints: Prisma.$PrintPayload<ExtArgs>[]
     payments: Prisma.$PaymentTransactionPayload<ExtArgs>[]
     progress: Prisma.$PrintOrderProgressPayload<ExtArgs> | null
+    feedback: Prisma.$FeedbackPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: number
@@ -2084,6 +2237,7 @@ export interface Prisma__PrintOrderClient<T, Null = never, ExtArgs extends runti
   prints<T extends Prisma.PrintOrder$printsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PrintOrder$printsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PrintPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   payments<T extends Prisma.PrintOrder$paymentsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PrintOrder$paymentsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PaymentTransactionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   progress<T extends Prisma.PrintOrder$progressArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PrintOrder$progressArgs<ExtArgs>>): Prisma.Prisma__PrintOrderProgressClient<runtime.Types.Result.GetResult<Prisma.$PrintOrderProgressPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+  feedback<T extends Prisma.PrintOrder$feedbackArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PrintOrder$feedbackArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$FeedbackPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -2630,6 +2784,30 @@ export type PrintOrder$progressArgs<ExtArgs extends runtime.Types.Extensions.Int
    */
   include?: Prisma.PrintOrderProgressInclude<ExtArgs> | null
   where?: Prisma.PrintOrderProgressWhereInput
+}
+
+/**
+ * PrintOrder.feedback
+ */
+export type PrintOrder$feedbackArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the Feedback
+   */
+  select?: Prisma.FeedbackSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the Feedback
+   */
+  omit?: Prisma.FeedbackOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.FeedbackInclude<ExtArgs> | null
+  where?: Prisma.FeedbackWhereInput
+  orderBy?: Prisma.FeedbackOrderByWithRelationInput | Prisma.FeedbackOrderByWithRelationInput[]
+  cursor?: Prisma.FeedbackWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.FeedbackScalarFieldEnum | Prisma.FeedbackScalarFieldEnum[]
 }
 
 /**

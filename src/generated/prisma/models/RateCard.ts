@@ -561,10 +561,6 @@ export type RateCardUpdateOneWithoutPrintOrdersNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.RateCardUpdateToOneWithWhereWithoutPrintOrdersInput, Prisma.RateCardUpdateWithoutPrintOrdersInput>, Prisma.RateCardUncheckedUpdateWithoutPrintOrdersInput>
 }
 
-export type NullableBoolFieldUpdateOperationsInput = {
-  set?: boolean | null
-}
-
 export type RateCardCreateNestedOneWithoutRatesInput = {
   create?: Prisma.XOR<Prisma.RateCardCreateWithoutRatesInput, Prisma.RateCardUncheckedCreateWithoutRatesInput>
   connectOrCreate?: Prisma.RateCardCreateOrConnectWithoutRatesInput

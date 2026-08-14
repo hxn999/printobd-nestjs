@@ -75,6 +75,7 @@ export const ModelName = {
   DeviceUpdateResult: 'DeviceUpdateResult',
   FleetControl: 'FleetControl',
   PrintOrderProgress: 'PrintOrderProgress',
+  Feedback: 'Feedback',
   RateCard: 'RateCard',
   RateCardRate: 'RateCardRate'
 } as const
@@ -446,6 +447,21 @@ export const PrintOrderProgressScalarFieldEnum = {
 } as const
 
 export type PrintOrderProgressScalarFieldEnum = (typeof PrintOrderProgressScalarFieldEnum)[keyof typeof PrintOrderProgressScalarFieldEnum]
+
+
+export const FeedbackScalarFieldEnum = {
+  id: 'id',
+  rating: 'rating',
+  message: 'message',
+  tags: 'tags',
+  printOrderId: 'printOrderId',
+  isFirstOrder: 'isFirstOrder',
+  userId: 'userId',
+  anonId: 'anonId',
+  createdAt: 'createdAt'
+} as const
+
+export type FeedbackScalarFieldEnum = (typeof FeedbackScalarFieldEnum)[keyof typeof FeedbackScalarFieldEnum]
 
 
 export const RateCardScalarFieldEnum = {

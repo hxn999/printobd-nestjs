@@ -28,6 +28,24 @@ export const PrintOrderStatus = {
 export type PrintOrderStatus = (typeof PrintOrderStatus)[keyof typeof PrintOrderStatus]
 
 
+export const FeedbackTag = {
+  UPLOAD_FAILED: 'UPLOAD_FAILED',
+  PAYMENT_PROBLEM: 'PAYMENT_PROBLEM',
+  TOO_SLOW: 'TOO_SLOW',
+  PRINTER_PROBLEM: 'PRINTER_PROBLEM',
+  FORMATTING_PROBLEM: 'FORMATTING_PROBLEM',
+  CONFUSING: 'CONFUSING',
+  FAST: 'FAST',
+  EASY_TO_USE: 'EASY_TO_USE',
+  CONVENIENT: 'CONVENIENT',
+  PRICE: 'PRICE',
+  PRINT_QUALITY: 'PRINT_QUALITY',
+  OTHER: 'OTHER'
+} as const
+
+export type FeedbackTag = (typeof FeedbackTag)[keyof typeof FeedbackTag]
+
+
 export const PrintSides = {
   SINGLE_SIDED: 'SINGLE_SIDED',
   DOUBLE_SIDED: 'DOUBLE_SIDED'

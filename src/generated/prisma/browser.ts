@@ -166,6 +166,18 @@ export type FleetControl = Prisma.FleetControlModel
  */
 export type PrintOrderProgress = Prisma.PrintOrderProgressModel
 /**
+ * Model Feedback
+ * What a customer said about an order, captured by the dialog shown after a
+ * print and by the always-open form on the site.
+ * 
+ * Every column here is nullable except the rating and that is deliberate: the
+ * dialog is short because a short dialog gets answered, and a row that arrives
+ * with nothing but three stars is still worth more than the silence it
+ * replaces. Nothing about this model may become a reason to reject a
+ * submission.
+ */
+export type Feedback = Prisma.FeedbackModel
+/**
  * Model RateCard
  * A complete, self-contained set of print prices.
  * 

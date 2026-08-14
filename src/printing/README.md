@@ -1,14 +1,16 @@
 # Printing Domain
 
 This directory contains everything related to turning a user-uploaded document into a
-paid, priced, and trackable print job. It is split into three NestJS modules that map
-onto the three phases of the workflow:
+paid, priced, and trackable print job. It is split into NestJS modules that map onto
+the phases of the workflow:
 
 | Module         | Route prefix    | Responsibility                                                             |
 | -------------- | --------------- | -------------------------------------------------------------------------- |
 | `file-process` | `/file-process` | Upload a file, analyze it asynchronously (page count + ink coverage).      |
 | `print-order`  | `/print-order`  | Turn analyzed files into a priced order, take payment, track fulfilment.   |
 | `print`        | `/print`        | Placeholder / scaffolding for an individual print entity (not yet built).  |
+| `pricing`      | `/pricing`      | Rate cards: the versioned price list every order is charged against.       |
+| `feedback`     | `/feedback`     | What the customer thought, linked to the order it is about.                |
 
 ## End-to-end flow
 

@@ -173,6 +173,15 @@ const ROUTES: RouteSpec[] = [
   // — the shop fulfils orders, it never deletes them.
   R('PrintOrderController',   'cancel',            'delete', ':id',               '/api/print-order/1',                 'session'),
 
+  // The feedback dialog. `session` in the sense that matters here — PublicAuthGuard,
+  // and the service scopes the order lookup to whatever identity @Owner() found.
+  // Unlike every other line in this block it also *accepts* a caller with no
+  // identity at all, storing the row with no order and no owner: someone who
+  // bounced off the product before their first print is exactly who this feature
+  // exists to hear from. Nothing is read back through this route, so there is no
+  // tenancy to leak by allowing it.
+  R('FeedbackController',     'create',            'post',   '/',                 '/api/feedback',                      'session', { rating: 5 }),
+
   // --- CI's bearer token ---------------------------------------------------
   // Registration only. Promotion is the line below it, deliberately behind a
   // human's RBAC permission: building a release and deciding to ship it to
@@ -211,6 +220,13 @@ const ROUTES: RouteSpec[] = [
   R('PricingController',      'update',            'patch',  'rate-cards/:id',    '/api/pricing/rate-cards/1',          { permission: 'PRICING_WRITE' }, { platformFee: 2 }),
   R('PricingController',      'activate',          'post',   'rate-cards/:id/activate', '/api/pricing/rate-cards/1/activate', { permission: 'PRICING_WRITE' }),
   R('PricingController',      'remove',            'delete', 'rate-cards/:id',    '/api/pricing/rate-cards/1',          { permission: 'PRICING_WRITE' }),
+
+  // Cross-tenant: every customer's own words about their orders, so it sits with
+  // FILE_PROCESS_READ rather than with the CRUD permissions. There is no write
+  // permission in the table because there is no admin write route — customers
+  // are the only authors.
+  R('FeedbackController',     'findAll',           'get',    '/',                 '/api/feedback',                      { permission: 'FEEDBACK_READ' }),
+  R('FeedbackController',     'summary',           'get',    'summary',           '/api/feedback/summary',              { permission: 'FEEDBACK_READ' }),
 
   R('PrintingPointController','create',            'post',   '/',                 '/api/printing-point',                { permission: 'PRINTING_POINT_WRITE' }, { varsityId: 1, name: 'x' }),
   R('PrintingPointController','findAll',           'get',    '/',                 '/api/printing-point',                { permission: 'PRINTING_POINT_READ' }),
@@ -697,7 +713,24 @@ describe('Tier 1 — access control', () => {
   });
 
   describe('owner-scoped routes refuse a caller with no identity at all', () => {
-    const session = ROUTES.filter((r) => r.access === 'session');
+    /**
+     * The one route that is `session` and deliberately does NOT refuse.
+     *
+     * Enumerated rather than derived, because "this endpoint accepts anonymous
+     * callers" is precisely the sentence #1 and #7 were written about and it
+     * should cost a reviewed diff to add a second one. It is safe here for a
+     * reason that does not generalise: nothing is read back through it. The
+     * handler writes a rating and a sentence, returns them, and an identity-less
+     * caller's row is stored with no order and no owner attached — see
+     * feedback.service.spec.ts, which is where that behaviour is pinned.
+     */
+    const IDENTITY_OPTIONAL = new Set(['POST /api/feedback']);
+
+    const session = ROUTES.filter(
+      (r) =>
+        r.access === 'session' &&
+        !IDENTITY_OPTIONAL.has(`${r.method.toUpperCase()} ${r.path}`),
+    );
 
     /**
      * `PublicAuthGuard` lets a guest through by design, so the refusal has to
@@ -711,6 +744,19 @@ describe('Tier 1 — access control', () => {
         [route.method](route.path)
         .send(route.body ?? { fileProcessIds: [1], printOrderId: 1 });
       expect(res.status).toBeGreaterThanOrEqual(400);
+    });
+
+    // The exemption is pinned from both sides: the route is expected to accept
+    // an anonymous caller, so silently guarding it later fails here rather than
+    // going unnoticed as a "stricter is fine" change that empties the feedback
+    // table.
+    it('POST /api/feedback accepts an anonymous caller, by design', async () => {
+      const res = await http().post('/api/feedback').send({ rating: 5 });
+      expect(res.status).toBe(201);
+    });
+
+    it('the identity-optional exemption covers only that route', () => {
+      expect([...IDENTITY_OPTIONAL]).toEqual(['POST /api/feedback']);
     });
   });
 

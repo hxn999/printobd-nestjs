@@ -43,6 +43,7 @@ model User {
   passwordResetTokens PasswordResetToken[]
   fileProcesses       FileProcess[]
   rateCards           RateCard[]
+  feedback            Feedback[]
 }
 
 model RefreshToken {
@@ -220,6 +221,7 @@ model PrintOrder {
   prints   Print[]
   payments PaymentTransaction[]
   progress PrintOrderProgress?
+  feedback Feedback[]
 
   @@unique([printerId, serialDate, serialSeq])
   @@index([printerId, serialDate])
@@ -648,6 +650,65 @@ model PrintOrderProgress {
 }
 
 // ============================================================
+// FEEDBACK
+// ============================================================
+
+/// What a customer said about an order, captured by the dialog shown after a
+/// print and by the always-open form on the site.
+///
+/// Every column here is nullable except the rating and that is deliberate: the
+/// dialog is short because a short dialog gets answered, and a row that arrives
+/// with nothing but three stars is still worth more than the silence it
+/// replaces. Nothing about this model may become a reason to reject a
+/// submission.
+model Feedback {
+  id Int @id @default(autoincrement())
+
+  /// 1–5. The range is enforced by CreateFeedbackDto rather than by a check
+  /// constraint, in keeping with every other bounded integer in this schema.
+  rating  Int
+  message String?
+
+  /// The follow-up multi-select, whose options depend on the rating: 1–3 asks
+  /// what broke, 4–5 asks what they liked. Which branch a tag belongs to is a
+  /// UI concern and is *not* enforced here — a FAST tag on a two-star row is a
+  /// misclick, and rejecting it would cost a support ticket to save a row.
+  tags FeedbackTag[]
+
+  /// The order this is about. Supplied by the post-print dialog; otherwise the
+  /// service attaches the caller's most recent order.
+  ///
+  /// Null when the caller had never ordered at all. Feedback from someone who
+  /// bounced off the product before their first print is the feedback most
+  /// worth having, so it is kept rather than refused for want of a foreign key.
+  printOrderId Int?
+
+  /// Self-reported "was this your first order?". The client asks because the
+  /// server cannot answer it: a guest's order history is only as long as the
+  /// cookie they are currently holding.
+  isFirstOrder Boolean?
+
+  /// Mirrors PrintOrder's dual ownership — an account, or a guest cookie, or
+  /// neither. Stamped from @Owner(), never from the request body (#7).
+  userId Int?
+  anonId String?
+
+  createdAt DateTime @default(now())
+
+  // SetNull on both, not Cascade: deleting the order a complaint is about must
+  // not delete the complaint. The row survives with its rating, its tags and
+  // its text — which is the part anyone reads.
+  user       User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  printOrder PrintOrder? @relation(fields: [printOrderId], references: [id], onDelete: SetNull)
+
+  // The admin list sorts newest-first and filters by rating; the summary groups
+  // by rating. Both run over the whole table, which only grows.
+  @@index([createdAt])
+  @@index([rating])
+  @@index([printOrderId])
+}
+
+// ============================================================
 // PRICING
 // ============================================================
 
@@ -751,6 +812,32 @@ enum PrintOrderStatus {
   RECEIVED
   PRINTED
   SENT
+}
+
+/// The follow-up options in the feedback dialog. Two branches sharing one type:
+/// the first six are offered on 1–3 stars, the next five on 4–5, and OTHER on
+/// both, where the detail lands in `Feedback.message`.
+///
+/// Adding a member later needs its own migration, separate from any migration
+/// that uses it — Postgres refuses a new enum value in the transaction that
+/// created it (prisma/MIGRATIONS.md).
+enum FeedbackTag {
+  // 1–3 stars: what went wrong.
+  UPLOAD_FAILED
+  PAYMENT_PROBLEM
+  TOO_SLOW
+  PRINTER_PROBLEM
+  FORMATTING_PROBLEM
+  CONFUSING
+
+  // 4–5 stars: what they liked.
+  FAST
+  EASY_TO_USE
+  CONVENIENT
+  PRICE
+  PRINT_QUALITY
+
+  OTHER
 }
 
 enum PrintSides {

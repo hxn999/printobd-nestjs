@@ -51,6 +51,9 @@ seeding three separate grants.
 | `PRICING_READ` | Pricing | Read rate cards and pricing history |
 | `PRICING_WRITE` | Pricing | Create, edit and activate rate cards |
 | `PRICING_READ_WRITE` | Pricing | Read and manage rate cards |
+| `FEEDBACK_READ` | Feedback | Read all customer feedback (cross-tenant) |
+| `FEEDBACK_WRITE` | Feedback | Manage customer feedback |
+| `FEEDBACK_READ_WRITE` | Feedback | Read and manage customer feedback |
 
 `FILE_PROCESS_READ`/`_WRITE`/`_READ_WRITE` grant cross-tenant access to the
 entire corpus of customer files, not just one user's — grant sparingly.
@@ -68,6 +71,13 @@ needs no permission at all (`GET /api/pricing/rate-card` is public, carrying
 prices only); `PRICING_READ` gates the version history, which additionally shows
 who changed a price and why. See
 [`modules/pricing/api-contract/README.md`](modules/pricing/api-contract/README.md).
+
+`FEEDBACK_READ` is cross-tenant in the same way `FILE_PROCESS_READ` is: it is
+every customer's own words about their orders, not one person's. The write side
+needs no permission at all — customers submit through `PublicAuthGuard`, guests
+included — so `FEEDBACK_WRITE` currently gates nothing and exists only to keep
+the triad whole for `RequirePermissionGuard`'s `X_READ_WRITE` split. See
+[`modules/feedback/api-contract/README.md`](modules/feedback/api-contract/README.md).
 
 **`RELEASE_READ` gates the fleet read side**, which is two routes:
 `GET /api/devices/releases` (what is registered, and what each build is set to)

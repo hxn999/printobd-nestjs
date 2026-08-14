@@ -71,7 +71,19 @@ async function main() {
   // belongs with RELEASE_WRITE above, granted to about as few people.
   { "code": "PRICING_READ", "description": "Read rate cards and pricing history", "module": "Pricing" },
   { "code": "PRICING_WRITE", "description": "Create, edit and activate rate cards", "module": "Pricing" },
-  { "code": "PRICING_READ_WRITE", "description": "Read and manage rate cards", "module": "Pricing" }
+  { "code": "PRICING_READ_WRITE", "description": "Read and manage rate cards", "module": "Pricing" },
+
+  // Customer feedback, which is every customer's own words about their orders —
+  // FEEDBACK_READ is the whole corpus, not one person's, so it belongs with
+  // FILE_PROCESS_READ above rather than with the ordinary data permissions.
+  // FEEDBACK_WRITE grants nothing today: customers submit through
+  // PublicAuthGuard, not through a permission. It is seeded because
+  // RequirePermissionGuard derives X_READ/X_WRITE from a held X_READ_WRITE by
+  // splitting on the last underscore, so a triad with a hole in it is a triad
+  // that behaves oddly the first time someone grants the combined code.
+  { "code": "FEEDBACK_READ", "description": "Read all customer feedback (cross-tenant)", "module": "Feedback" },
+  { "code": "FEEDBACK_WRITE", "description": "Manage customer feedback", "module": "Feedback" },
+  { "code": "FEEDBACK_READ_WRITE", "description": "Read and manage customer feedback", "module": "Feedback" }
 ],
   })
 
