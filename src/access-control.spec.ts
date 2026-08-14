@@ -128,6 +128,14 @@ const ROUTES: RouteSpec[] = [
   R('PaymentsController',     'failedPayment',     'post',   'fail',              '/api/payments/fail',                 'public'),
   R('PaymentsController',     'canceledPayment',   'post',   'cancel',            '/api/payments/cancel',               'public'),
   R('PaymentsController',     'aamarPayIPN',       'post',   'ipn',               '/api/payments/ipn',                  'public'),
+  // The same three return legs as a GET. aamarPay only POSTs the success
+  // callback; a cancelled or declined payment comes back as a plain browser
+  // redirect, and a POST-only route answers that with a 404 the customer sees
+  // instead of /your-prints. Public for the same reason as the POSTs above -
+  // the request decides nothing, the gateway lookup does.
+  R('PaymentsController',     'paymentSuccessRedirect',  'get', 'success',        '/api/payments/success',              'public'),
+  R('PaymentsController',     'failedPaymentRedirect',   'get', 'fail',           '/api/payments/fail',                 'public'),
+  R('PaymentsController',     'canceledPaymentRedirect', 'get', 'cancel',         '/api/payments/cancel',               'public'),
 
   // Explicitly @Public() on an otherwise guarded controller - the storefront
   // needs the campus list before anyone signs in.
@@ -464,6 +472,9 @@ describe('Tier 1 — access control', () => {
         [
           'GET /api',
           'GET /api/csrf-token',
+          'GET /api/payments/cancel',
+          'GET /api/payments/fail',
+          'GET /api/payments/success',
           'GET /api/pricing/rate-card',
           'GET /api/varsity',
           'GET /health',
