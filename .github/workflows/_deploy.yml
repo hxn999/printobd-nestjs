@@ -232,7 +232,23 @@ jobs:
         run: |
           set -euo pipefail
           npx prisma migrate status || true
-          npx prisma migrate deploy
+
+          # `migrate deploy` takes a 10s-timeout Postgres advisory lock, so a
+          # migration that's still running elsewhere (another deploy, a local
+          # `migrate dev`) makes this fail immediately rather than wait. Retry
+          # a few times before giving up — this is for that kind of short-lived
+          # contention, not a permanently stuck lock (see docs/todo/DEPLOY_CHECKLIST.md).
+          attempt=1
+          max_attempts=3
+          until npx prisma migrate deploy; do
+            if [ "$attempt" -ge "$max_attempts" ]; then
+              echo "::error::prisma migrate deploy failed after $max_attempts attempts"
+              exit 1
+            fi
+            attempt=$((attempt + 1))
+            echo "migrate deploy failed, retrying ($attempt/$max_attempts) in 15s..."
+            sleep 15
+          done
 
       # Read BEFORE rolling: this is what the auto-rollback restores to.
       - name: Read the current rollback point

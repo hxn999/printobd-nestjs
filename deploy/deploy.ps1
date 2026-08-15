@@ -639,8 +639,21 @@ else {
       if ($answer -ne 'migrate') { Fail 'Cancelled before migrating production.' }
     }
 
-    Invoke-Step -Exe 'npx' -Arguments @('prisma', 'migrate', 'deploy') `
-      -ErrorMessage 'Migration failed. The stack was NOT rolled - the previous version is still serving traffic.'
+    # `migrate deploy` takes a 10s-timeout Postgres advisory lock, so a
+    # migration still running elsewhere (another deploy, a local `migrate dev`)
+    # makes this fail immediately rather than wait. Retry a few times before
+    # giving up - this is for that kind of short-lived contention, not a
+    # permanently stuck lock (see docs/todo/DEPLOY_CHECKLIST.md).
+    $maxAttempts = 3
+    for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+      Invoke-Step -Exe 'npx' -Arguments @('prisma', 'migrate', 'deploy') -AllowFailure
+      if ($LASTEXITCODE -eq 0) { break }
+      if ($attempt -ge $maxAttempts) {
+        Fail "Migration failed after $maxAttempts attempts. The stack was NOT rolled - the previous version is still serving traffic."
+      }
+      Write-Warn2 "migrate deploy failed, retrying ($($attempt + 1)/$maxAttempts) in 15s..."
+      Start-Sleep -Seconds 15
+    }
     Write-Ok 'database schema up to date'
   }
   finally {
