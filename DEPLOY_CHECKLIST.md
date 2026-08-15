@@ -9,7 +9,7 @@ Branch: `feat/redis-read-through-cache`
 | Database migration? | **No.** `prisma/schema.prisma` and `prisma/migrations/` are untouched. |
 | New env vars? | Two, **both optional** — the app boots correctly without them. |
 | New infrastructure? | **No.** Redis already runs in both stacks. |
-| Compose change? | Yes — `--maxmemory 256mb` → `512mb`. Ships automatically with a deploy. |
+| Compose change? | Comment only. No Redis restart, no memory change. |
 | Rollback | `CACHE_ENABLED=false` + restart. No code revert, no data to clean up. |
 
 ---
@@ -68,40 +68,48 @@ deploy in step 3 pick them up in one pass.
 
 ---
 
-## 3. Redis memory bump — ships with the deploy, but read this
+## 3. Redis — unchanged, and deliberately so
 
-`docker/docker-compose.app.yml` changed:
+`docker/docker-compose.app.yml` has a comment change only. The `redis-server`
+line is byte-identical to `main`, so **compose will not recreate the redis
+container** and there is no restart window in this deploy.
 
-```diff
-- exec redis-server --appendonly yes --maxmemory 256mb
-+ exec redis-server --appendonly yes --maxmemory 512mb
-    --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"
+An earlier draft raised `--maxmemory` 256mb → 512mb as "cheap headroom". That
+was wrong for this host and the reasoning is worth keeping:
+
+`maxmemory` is a **ceiling, not an allocation** — raising it reserves nothing.
+But the instance has **2 GB total** and runs *both* stacks: dev and prod each
+carry an api, a worker (`mem_limit: 1g`) and their own Redis. Raise the ceiling
+and Redis is *permitted* to grow past what the host can survive, at which point
+the kernel OOM killer fires before Redis ever reaches its own limit.
+
+That is a strictly worse failure. Redis hitting `maxmemory` under `noeviction`
+rejects a write — visible, contained, and surfaced as a failed enqueue you can
+find in the logs. The OOM killer picks its own victim: possibly the api
+mid-request, the worker mid-conversion, or Redis itself with its AOF buffer
+unflushed. **On a small host the lower ceiling is the safer setting, not the
+stingier one.**
+
+There is ample room at 256mb: job payloads are ids and object keys, retention is
+bounded (`removeOnComplete` in `payment-verification.queue.ts`), and this cache
+adds well under a megabyte — capped by construction, since every key carries a
+TTL and is scoped to a bounded thing (one config row, one channel, one shop).
+Worst case is roughly 200 keys.
+
+`--maxmemory-policy noeviction` is unchanged. **Do not "fix" it to an eviction
+policy** — this instance is primarily a job queue, and LRU eviction would
+silently drop payment-verification and file-process jobs.
+
+Worth a look while you are on the box anyway, given 2 GB:
+
+```bash
+free -m
+docker stats --no-stream
 ```
 
-`.github/workflows/_deploy.yml` base64-copies this file to the host on every
-deploy, so **no manual step is needed** — but two things follow from it:
-
-- **The redis container gets recreated.** Compose sees the changed `command` and
-  replaces it. Data survives (`appendonly yes` + the `redis_data` volume), but
-  there is a few-second window where the API and worker cannot reach Redis.
-  BullMQ reconnects on its own (`retryStrategy` in `src/lib/redis.config.ts`).
-  Deploy at a quiet hour if you can.
-- **Check free RAM on the box first.** Dev and prod stacks share one EC2
-  instance, and this raises the ceiling on both:
-
-  ```bash
-  free -m
-  docker stats --no-stream
-  ```
-
-  If headroom is tight, raise prod only and leave dev at 256mb.
-
-`--maxmemory-policy noeviction` is deliberately unchanged. **Do not "fix" it to
-an eviction policy** — this instance is primarily a job queue, and LRU eviction
-would silently drop payment-verification and file-process jobs. The cache is
-kept small by construction instead: every key carries a TTL, and every key is
-scoped to a bounded thing (one config row, one channel, one shop). Worst case is
-roughly 200 keys.
+If memory is tight, the observability stack (`docker-compose.obs.yml` —
+Grafana, Loki, Alloy) is the heaviest thing there and is unrelated to this
+change.
 
 ---
 

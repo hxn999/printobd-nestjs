@@ -85,16 +85,28 @@ services:
     # Redis silently drop payment-verification and file-process jobs to free
     # memory. Rejecting writes when full is the safer failure.
     #
-    # 512mb (was 256mb) is headroom for the AOF buffer and its rewrite child,
-    # plus the read-through cache on db 1. Note the cache gets no memory budget
-    # of its own — maxmemory is instance-wide — so it is kept small by always
-    # setting a TTL and only ever keying on bounded domains. See
-    # src/lib/cache/cache.service.ts.
+    # 256mb stays, and on this host it should not be raised. `maxmemory` is a
+    # ceiling, not an allocation — it reserves nothing — but the box has 2 GB
+    # total and runs BOTH stacks, so dev and prod each carry an api, a worker
+    # (mem_limit 1g) and one of these. Raise the ceiling and Redis is permitted
+    # to grow past what the host can survive, at which point the kernel OOM
+    # killer fires before Redis ever reaches its own limit. That trades a
+    # visible, contained failure (a rejected write, surfaced as a failed
+    # enqueue) for an arbitrary one: the OOM killer picks its own victim, which
+    # may be the api mid-request, the worker mid-conversion, or this container
+    # with its AOF buffer unflushed. On a small host the lower ceiling is the
+    # safer setting, not the stingier one.
+    #
+    # There is room for it: job payloads are ids and object keys, retention is
+    # bounded (removeOnComplete in payment-verification.queue.ts), and the
+    # read-through cache on db 1 adds well under a megabyte — it is capped by
+    # construction, since every key carries a TTL and is scoped to a bounded
+    # thing. See src/lib/cache/cache.service.ts.
     command:
       - sh
       - -c
       - >-
-        exec redis-server --appendonly yes --maxmemory 512mb
+        exec redis-server --appendonly yes --maxmemory 256mb
         --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"
     volumes:
       - redis_data:/data
