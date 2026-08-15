@@ -214,6 +214,55 @@ describe('CacheService', () => {
       expect(result).toEqual({ size: BigInt(42) });
     });
 
+    /**
+     * The loader used to sit inside the same try/catch as the Redis calls, so
+     * a loader that threw was caught by the cache's own handler and then run a
+     * SECOND time by the fallback — a double query at exactly the moment the
+     * database is already in trouble, reported as a cache failure rather than
+     * the database error it was.
+     */
+    it('runs the loader exactly once when it throws, and propagates its error', async () => {
+      const service = await build();
+      redisInstance.get.mockResolvedValueOnce('0');
+      redisInstance.get.mockResolvedValueOnce(null);
+      const boom = new Error('connection terminated');
+      const loader = jest.fn().mockRejectedValue(boom);
+
+      await expect(
+        service.wrap({ ns: 'fleet', id: 'control' }, 30, loader),
+      ).rejects.toThrow(boom);
+      expect(loader).toHaveBeenCalledTimes(1);
+    });
+
+    it('runs the loader exactly once when Redis is down', async () => {
+      const service = await build();
+      redisInstance.get.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+      const loader = jest.fn().mockResolvedValue('from-db');
+
+      await expect(
+        service.wrap({ ns: 'fleet', id: 'control' }, 30, loader),
+      ).resolves.toBe('from-db');
+      expect(loader).toHaveBeenCalledTimes(1);
+      // No write attempt: the key it would target was never resolved.
+      expect(redisInstance.set).not.toHaveBeenCalled();
+    });
+
+    it('overwrites a poisoned entry rather than re-reading it until it expires', async () => {
+      const service = await build();
+      redisInstance.get.mockResolvedValueOnce('0');
+      redisInstance.get.mockResolvedValueOnce('{ not json');
+      const loader = jest.fn().mockResolvedValue('fresh');
+
+      await service.wrap({ ns: 'fleet', id: 'control' }, 30, loader);
+
+      expect(redisInstance.set).toHaveBeenCalledWith(
+        'cache:fleet:_:v0:control',
+        JSON.stringify({ v: 'fresh' }),
+        'EX',
+        30,
+      );
+    });
+
     it('clamps an oversized TTL', async () => {
       const service = await build();
       redisInstance.get.mockResolvedValueOnce('0');
@@ -318,5 +367,90 @@ describe('CacheService', () => {
     service.onModuleDestroy();
 
     expect(redisInstance.disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * The signal an operator actually reads. `pg_stat_statements` cannot answer
+   * "is the cache working" on its own — its call count is cumulative with no
+   * window, so the same number reads as healthy or dead depending on how long
+   * it has been accumulating. A hit rate over a known 60s window is not
+   * ambiguous.
+   */
+  describe('hit-rate summary', () => {
+    const flush = (service: CacheService) => {
+      const lines: string[] = [];
+      jest
+        .spyOn((service as any).logger, 'log')
+        .mockImplementation((m: any) => lines.push(String(m)));
+      service.onModuleDestroy(); // flushes the partial window
+      return lines;
+    };
+
+    it('reports hits, misses and the resulting rate per namespace', async () => {
+      const service = await build();
+
+      // one miss
+      redisInstance.get.mockResolvedValueOnce('0');
+      redisInstance.get.mockResolvedValueOnce(null);
+      await service.wrap({ ns: 'queue', scope: 5, id: 'p1:l10' }, 10, () =>
+        Promise.resolve([]),
+      );
+      // three hits
+      for (let i = 0; i < 3; i++) {
+        redisInstance.get.mockResolvedValueOnce('0');
+        redisInstance.get.mockResolvedValueOnce(JSON.stringify({ v: [] }));
+        await service.wrap({ ns: 'queue', scope: 5, id: 'p1:l10' }, 10, () =>
+          Promise.resolve([]),
+        );
+      }
+
+      const lines = flush(service);
+
+      expect(lines.join('\n')).toContain(
+        'cache ns=queue hits=3 misses=1 hitRate=75.0%',
+      );
+    });
+
+    it('counts a Redis outage separately from a miss', async () => {
+      const service = await build();
+      redisInstance.get.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+
+      await service.wrap({ ns: 'fleet', id: 'control' }, 30, () =>
+        Promise.resolve({}),
+      );
+
+      expect(flush(service).join('\n')).toContain('redisDown=1');
+    });
+
+    /**
+     * The quiet failure this whole counter exists for: a bigint makes
+     * JSON.stringify throw, the request still returns correct data, and
+     * without this the only symptom is a cache that never populates.
+     */
+    it('counts a value that could not be written', async () => {
+      const service = await build();
+      redisInstance.get.mockResolvedValueOnce('0');
+      redisInstance.get.mockResolvedValueOnce(null);
+
+      await service.wrap({ ns: 'release', id: 'latest:stable' }, 120, () =>
+        Promise.resolve({ size: BigInt(1) }),
+      );
+
+      expect(flush(service).join('\n')).toContain('unwritable=1');
+    });
+
+    it('says nothing when nothing happened', async () => {
+      const service = await build();
+
+      expect(flush(service)).toEqual([]);
+    });
+
+    it('does not hold the process open', async () => {
+      const service = await build();
+
+      // An un-unref'd reporting timer would keep the event loop alive and make
+      // the API sit through the full docker stop timeout on every deploy.
+      expect((service as any).summaryTimer.hasRef()).toBe(false);
+    });
   });
 });

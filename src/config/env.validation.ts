@@ -83,6 +83,12 @@ export const OPTIONAL_OTHER = [
   // "false" and restart to make every cached read go straight to Postgres —
   // the escape hatch that makes a cache bug a config change, not a rollback.
   'CACHE_ENABLED',
+  // Per-operation cache logging (HIT/MISS/write-failure), on only for the
+  // literal "true". Off by default because the hottest cached path is polled
+  // every ten seconds per shop, so a line per operation is a lot of Loki for
+  // very little signal. The 60s hit-rate summary is always on and is the
+  // number worth watching; this is for chasing one specific key.
+  'CACHE_DEBUG',
 ] as const;
 
 const NUMERIC = ['REDIS_PORT'] as const;

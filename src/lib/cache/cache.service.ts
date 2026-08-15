@@ -36,6 +36,27 @@ interface Boxed<T> {
   v: T;
 }
 
+type Outcome = 'hit' | 'miss' | 'error' | 'unwritable';
+
+interface NamespaceStats {
+  hit: number;
+  miss: number;
+  /** Redis was unreachable — the read fell through to the database. */
+  error: number;
+  /** The value loaded fine but could not be stored (almost always a bigint). */
+  unwritable: number;
+}
+
+/**
+ * How often the hit-rate summary is written to stdout.
+ *
+ * 60s because these lines are the signal an operator actually reads, and they
+ * go to Loki via the docker json-file driver — one line per active namespace
+ * per minute is cheap to keep for a long time, whereas per-request logging on
+ * a path polled every ten seconds is not.
+ */
+const SUMMARY_INTERVAL_MS = 60_000;
+
 /**
  * Read-through cache over Redis.
  *
@@ -62,8 +83,15 @@ export class CacheService implements OnModuleDestroy {
   /** False when CACHE_ENABLED=false — the kill switch. `wrap` then degenerates to the loader. */
   readonly enabled: boolean;
 
+  /** CACHE_DEBUG=true — a line per operation. Off by default; see the flag's doc in env.validation.ts. */
+  private readonly debug: boolean;
+
+  private readonly stats = new Map<CacheNamespace, NamespaceStats>();
+  private summaryTimer?: NodeJS.Timeout;
+
   constructor() {
     this.enabled = process.env.CACHE_ENABLED !== 'false';
+    this.debug = process.env.CACHE_DEBUG === 'true';
 
     const db = Number(process.env.REDIS_CACHE_DB ?? DEFAULT_CACHE_DB);
     this.redis = new Redis({
@@ -83,7 +111,21 @@ export class CacheService implements OnModuleDestroy {
 
     if (!this.enabled) {
       this.logger.warn('CACHE_ENABLED=false — every read goes to the database');
+      return;
     }
+
+    this.logger.log(
+      `cache enabled on redis db ${db}${this.debug ? ' (CACHE_DEBUG=true — per-operation logging)' : ''}`,
+    );
+
+    this.summaryTimer = setInterval(
+      () => this.logSummary(),
+      SUMMARY_INTERVAL_MS,
+    );
+    // A reporting timer must never be the reason the process stays alive —
+    // without this the API would refuse to exit on SIGTERM and the deploy
+    // would sit through the full docker stop timeout on every roll.
+    this.summaryTimer.unref();
   }
 
   /**
@@ -104,36 +146,75 @@ export class CacheService implements OnModuleDestroy {
   ): Promise<T> {
     if (!this.enabled) return loader();
 
+    const label = this.label(key);
+
+    // Non-null once we know which key a miss should be written back to. Left
+    // null when Redis is unreachable, so a failed read does not turn into a
+    // doomed write on the next line.
+    let dataKey: string | null = null;
+
     try {
       const version = await this.version(key.ns, key.scope);
-      const dataKey = this.dataKey(key, version);
+      dataKey = this.dataKey(key, version);
 
       const cached = await this.redis.get(dataKey);
       if (cached !== null) {
-        return (JSON.parse(cached) as Boxed<T>).v;
+        try {
+          const value = (JSON.parse(cached) as Boxed<T>).v;
+          this.record(key.ns, 'hit');
+          if (this.debug) this.logger.debug(`HIT  ${label}`);
+          return value;
+        } catch {
+          // A poisoned entry must not wedge this key until its TTL runs out.
+          // Fall through and reload; `dataKey` survives so the write below
+          // overwrites the bad value rather than leaving it to be re-read.
+          this.logger.warn(`Discarding unparseable cache entry ${dataKey}`);
+        }
       }
 
-      const value = await loader();
-
-      // Boxed so a legitimately-null result (no printer for this user, no
-      // release on this channel) is cacheable and still distinguishable from a
-      // miss. Unboxed, those would re-query on every single request — the
-      // precise case the cache exists to prevent.
-      const boxed: Boxed<T> = { v: value };
-      await this.redis.set(
-        dataKey,
-        JSON.stringify(boxed),
-        'EX',
-        this.clampTtl(ttlSeconds),
-      );
-
-      return value;
+      this.record(key.ns, 'miss');
+      if (this.debug) this.logger.debug(`MISS ${label} -> db`);
     } catch (err: any) {
+      // Redis is unreachable or misbehaving. Serve from the database and do
+      // not attempt the write-back.
+      dataKey = null;
+      this.record(key.ns, 'error');
       this.logger.warn(
-        `Cache read failed for ${key.ns}, falling back to the database: ${err.message}`,
+        `Cache unavailable for ${label}, serving from the database: ${err.message}`,
       );
-      return loader();
     }
+
+    // OUTSIDE the try, and that placement is the whole point: the loader used
+    // to sit inside it, so a loader that threw was caught by the cache's own
+    // handler and then run a SECOND time by the fallback — a double query at
+    // precisely the moment the database is already in trouble, reported as a
+    // cache failure rather than the database error it actually was. Out here
+    // it runs exactly once and its exceptions propagate untouched.
+    const value = await loader();
+
+    if (dataKey !== null) {
+      try {
+        // Boxed so a legitimately-null result (no printer for this user, no
+        // release on this channel) is cacheable and still distinguishable from
+        // a miss. Unboxed, those would re-query on every single request — the
+        // precise case the cache exists to prevent.
+        const boxed: Boxed<T> = { v: value };
+        await this.redis.set(
+          dataKey,
+          JSON.stringify(boxed),
+          'EX',
+          this.clampTtl(ttlSeconds),
+        );
+      } catch (err: any) {
+        // Includes the bigint case: JSON.stringify throws on one, and without
+        // this counter that failure is invisible — every request would keep
+        // returning correct data while the cache silently never populated.
+        this.record(key.ns, 'unwritable');
+        this.logger.warn(`Cache write failed for ${label}: ${err.message}`);
+      }
+    }
+
+    return value;
   }
 
   /**
@@ -163,6 +244,47 @@ export class CacheService implements OnModuleDestroy {
     }
   }
 
+  /** Human-readable identity of one entry, for a log line. */
+  private label(key: CacheKey): string {
+    return key.scope === undefined
+      ? `${key.ns}/${key.id}`
+      : `${key.ns}[${key.scope}]/${key.id}`;
+  }
+
+  private record(ns: CacheNamespace, outcome: Outcome): void {
+    let s = this.stats.get(ns);
+    if (!s) {
+      s = { hit: 0, miss: 0, error: 0, unwritable: 0 };
+      this.stats.set(ns, s);
+    }
+    s[outcome]++;
+  }
+
+  /**
+   * One line per active namespace per minute, then reset.
+   *
+   * This is the number worth watching, and it is the one `pg_stat_statements`
+   * cannot give you: a raw query count there is cumulative with no window, so
+   * the same figure means "working" or "dead" depending on how long the stats
+   * have been accumulating. A hit rate over a known 60s window is unambiguous.
+   *
+   * Silent when nothing happened, so an idle stack does not write a line a
+   * minute forever.
+   */
+  private logSummary(): void {
+    for (const [ns, s] of this.stats) {
+      const total = s.hit + s.miss + s.error;
+      if (total === 0 && s.unwritable === 0) continue;
+
+      const rate = total > 0 ? ((s.hit / total) * 100).toFixed(1) : '0.0';
+      this.logger.log(
+        `cache ns=${ns} hits=${s.hit} misses=${s.miss} hitRate=${rate}% ` +
+          `redisDown=${s.error} unwritable=${s.unwritable} window=60s`,
+      );
+    }
+    this.stats.clear();
+  }
+
   private async version(
     ns: CacheNamespace,
     scope?: string | number,
@@ -185,6 +307,10 @@ export class CacheService implements OnModuleDestroy {
   }
 
   onModuleDestroy() {
+    if (this.summaryTimer) clearInterval(this.summaryTimer);
+    // Flush whatever the last partial window saw, so a restart does not
+    // swallow the readings from the minute it happened in.
+    this.logSummary();
     this.redis.disconnect();
   }
 }
