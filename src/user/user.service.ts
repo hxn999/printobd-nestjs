@@ -365,7 +365,7 @@ export class UserService {
     const user = await this.findOne(id);
     const isDeactivating = isActive === false && user.isActive !== false;
 
-    return this.prisma.$transaction(async (tx) => {
+    const updated = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.user.update({
         where: { id },
         data: { isActive },
@@ -380,6 +380,18 @@ export class UserService {
 
       return updated;
     });
+
+    // Revoking the refresh tokens above ends the *session*, but the access
+    // token already issued lives for another 15 minutes and its permissions
+    // are served from cache — so without this bump a user deactivated here
+    // keeps passing RequirePermissionGuard for up to CACHE_TTL_SECONDS.
+    //
+    // Bumped unconditionally, not only when deactivating: re-activating
+    // someone should take effect just as promptly, and the cost is one INCR
+    // on a rare admin path.
+    await this.permissionsCacheService.invalidateAll();
+
+    return updated;
   }
 
   /** Sets an already-hashed password. Used by self-service change/reset (auth.service.ts) and admin reset below. */
@@ -399,8 +411,14 @@ export class UserService {
 
   async remove(id: number) {
     const user = await this.findOne(id);
-    return this.prisma.user.delete({
+    const deleted = await this.prisma.user.delete({
       where: { id: user.id },
     });
+
+    // Same reasoning as updateStatus: the row is gone, but a cached permission
+    // set keyed on their id would still satisfy the guards until it expires.
+    await this.permissionsCacheService.invalidateAll();
+
+    return deleted;
   }
 }

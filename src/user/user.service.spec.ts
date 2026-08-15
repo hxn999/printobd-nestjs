@@ -124,6 +124,7 @@ describe('UserService (deactivation revokes sessions)', () => {
       user: {
         findUnique: jest.fn(),
         update: jest.fn().mockResolvedValue({ id: 1 }),
+        delete: jest.fn().mockResolvedValue({ id: 1 }),
       },
       userRole: {
         deleteMany: jest.fn(),
@@ -200,6 +201,37 @@ describe('UserService (deactivation revokes sessions)', () => {
     await service.updateStatus(1, true);
 
     expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
+  });
+
+  // Revoking refresh tokens ends the session, but the access token already in
+  // the user's hands lives ~15 more minutes and its permissions come from
+  // cache. Without the bump, a deactivated user keeps passing the permission
+  // guard for the rest of the cache TTL.
+  it('invalidates the permissions cache when a user is deactivated', async () => {
+    prisma.user.findUnique.mockResolvedValue(activeUser);
+
+    await service.updateStatus(1, false);
+
+    expect(permissionsCacheService.invalidateAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('invalidates the permissions cache on reactivation too', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      ...activeUser,
+      isActive: false,
+    });
+
+    await service.updateStatus(1, true);
+
+    expect(permissionsCacheService.invalidateAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('invalidates the permissions cache when a user is deleted', async () => {
+    prisma.user.findUnique.mockResolvedValue(activeUser);
+
+    await service.remove(1);
+
+    expect(permissionsCacheService.invalidateAll).toHaveBeenCalledTimes(1);
   });
 });
 
