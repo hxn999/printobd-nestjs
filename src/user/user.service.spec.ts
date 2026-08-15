@@ -74,6 +74,55 @@ describe('UserService (password exposure)', () => {
     );
   });
 
+  /**
+   * The single-query replacement for what GET /auth/me used to do in three.
+   * The dedupe matters: two roles granting the same permission is normal, and
+   * the old getUserPermissions collapsed them through a Set.
+   */
+  it('findOneWithRolesAndPermissions flattens roles and dedupes permissions', async () => {
+    prisma.user.findUnique.mockResolvedValueOnce({
+      id: 1,
+      email: 'a@b.c',
+      fullName: 'A',
+      isActive: true,
+      roles: [
+        {
+          role: {
+            name: 'STAFF',
+            permissions: [
+              { permission: { code: 'user:read' } },
+              { permission: { code: 'order:read' } },
+            ],
+          },
+        },
+        {
+          role: {
+            name: 'MANAGER',
+            // Overlaps STAFF — must not appear twice.
+            permissions: [{ permission: { code: 'user:read' } }],
+          },
+        },
+      ],
+    });
+
+    const result = await service.findOneWithRolesAndPermissions(1);
+
+    expect(result).toEqual({
+      id: 1,
+      email: 'a@b.c',
+      fullName: 'A',
+      isActive: true,
+      roles: ['STAFF', 'MANAGER'],
+      permissions: ['user:read', 'order:read'],
+    });
+  });
+
+  it('findOneWithRolesAndPermissions returns null for a missing user', async () => {
+    prisma.user.findUnique.mockResolvedValueOnce(null);
+
+    await expect(service.findOneWithRolesAndPermissions(999)).resolves.toBeNull();
+  });
+
   it('findOne (the client-facing read) does not request the password back', async () => {
     await service.findOne(1);
 

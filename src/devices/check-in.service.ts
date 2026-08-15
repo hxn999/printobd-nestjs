@@ -4,6 +4,8 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import { R2Service } from 'src/r2/r2.service';
 import { DeviceIdentityService } from './device-identity.service';
 import { CheckInDto } from './dto/check-in.dto';
+import { CacheService } from 'src/lib/cache/cache.service';
+import { CACHE_TTL_SECONDS } from 'src/lib/cache/cache.constants';
 import {
   ACTION_HOLD,
   ACTION_NONE,
@@ -57,6 +59,68 @@ type ReleaseWithArtifacts = Release & {
   signatures: ReleaseSignature[];
 };
 
+/**
+ * A release as the manifest path needs it, and as it can be cached.
+ *
+ * Not the Prisma row, and that is not a stylistic preference: `size` is a
+ * `bigint`, which makes `JSON.stringify` **throw**. Caching the raw row would
+ * fail inside CacheService.wrap, get caught, fall through to the loader, and
+ * return the right answer — so nothing would look broken while the cache
+ * silently never populated and every check-in paid for a failed Redis round
+ * trip on top of the query. `releasedAt` has the same shape of problem more
+ * quietly: a Date comes back from JSON as a string.
+ *
+ * Both conversions already happened one layer down (`Number(artifact.size)`
+ * and `releasedAt.toISOString()` in `presign`), so doing them in the loader
+ * moves work out of the per-request path rather than adding any.
+ */
+type ReleaseView = {
+  version: string;
+  channel: string;
+  releasedAt: string;
+  rolloutPercent: number;
+  deviceAllowlist: string[];
+  sigAlg: string | null;
+  sigKeyId: string | null;
+  sigValue: string | null;
+  artifacts: {
+    component: string;
+    arch: string;
+    sha256: string;
+    size: number;
+    storageKey: string;
+  }[];
+  signatures: { arch: string; alg: string; keyId: string; value: string }[];
+};
+
+function toReleaseView(release: ReleaseWithArtifacts): ReleaseView {
+  return {
+    version: release.version,
+    channel: release.channel,
+    releasedAt: release.releasedAt.toISOString(),
+    rolloutPercent: release.rolloutPercent,
+    deviceAllowlist: release.deviceAllowlist,
+    sigAlg: release.sigAlg,
+    sigKeyId: release.sigKeyId,
+    sigValue: release.sigValue,
+    artifacts: release.artifacts.map((a) => ({
+      component: a.component,
+      arch: a.arch,
+      sha256: a.sha256,
+      // Safe: an artifact is a binary of tens of megabytes, orders of
+      // magnitude inside what a double represents exactly.
+      size: Number(a.size),
+      storageKey: a.storageKey,
+    })),
+    signatures: (release.signatures ?? []).map((s) => ({
+      arch: s.arch,
+      alg: s.alg,
+      keyId: s.keyId,
+      value: s.value,
+    })),
+  };
+}
+
 @Injectable()
 export class CheckInService {
   private readonly logger = new Logger(CheckInService.name);
@@ -65,6 +129,7 @@ export class CheckInService {
     private readonly prisma: PrismaService,
     private readonly identity: DeviceIdentityService,
     private readonly r2Service: R2Service,
+    private readonly cache: CacheService,
   ) {}
 
   async checkIn(userId: number, dto: CheckInDto): Promise<Manifest> {
@@ -157,6 +222,14 @@ export class CheckInService {
       where: { version: blockedVersion },
       data: { channel: CHANNEL_NONE, rolloutPercent: 0 },
     });
+    // This is the invalidation that forces the release cache to be in Redis
+    // rather than in process memory. The channel is parked from inside a
+    // *check-in request*, on whichever instance that device happened to reach
+    // — every other instance has to stop offering the version immediately, or
+    // the halt only applies to a fraction of the fleet, which is exactly the
+    // failure the circuit breaker exists to prevent.
+    await this.cache.invalidate('release');
+
     this.logger.error(
       `ROLLOUT HALTED: ${distinctDevices.length} devices pinned ${blockedVersion}; ` +
         `channel parked to "${CHANNEL_NONE}". Devices already on it are unaffected — ` +
@@ -164,13 +237,38 @@ export class CheckInService {
     );
   }
 
+  /**
+   * The one global config row, read on every check-in in the fleet.
+   *
+   * Cached on a TTL alone, with no invalidation, because there is nothing to
+   * hang one on: `FleetControl` has no HTTP writer anywhere in the app. It is
+   * seeded by prisma/seed.ts and changed by hand in SQL, so a version bump
+   * would have no call site and pretending otherwise would be worse than
+   * being explicit about the staleness.
+   *
+   * 30s is safe even though this row holds `killSwitch` and `rollbackTo`, the
+   * two levers someone reaches for at 3am. A device is told to sleep for
+   * `checkIntervalS` — 900s by default — so a lever flipped just after a
+   * check-in already takes up to 15 minutes to reach that machine. The cache
+   * adds at most 30s on top of a 900s floor: a 3.3% increase in worst-case
+   * time-to-effect, well inside the time it takes to open a SQL client. What
+   * it buys is one fewer round trip per check-in per device, forever.
+   *
+   * Do not raise this to "reduce load" — the load is already gone at 30s, and
+   * the only thing a longer TTL spends is emergency response time.
+   */
   private async loadControl() {
+    const control = await this.cache.wrap(
+      { ns: 'fleet', id: 'control' },
+      CACHE_TTL_SECONDS.fleetControl,
+      () => this.prisma.fleetControl.findUnique({ where: { id: 1 } }),
+    );
+
     // Seeded by prisma/seed.ts. The fallback exists so a check-in on an
     // unseeded database answers "nothing to do" instead of 500ing — a backend
-    // problem must never be able to stop a machine printing.
-    const control = await this.prisma.fleetControl.findUnique({
-      where: { id: 1 },
-    });
+    // problem must never be able to stop a machine printing. It stays outside
+    // the cache deliberately: it is a correctness backstop, not a value, and
+    // caching it would be caching the absence of configuration.
     return (
       control ?? {
         killSwitch: false,
@@ -220,7 +318,7 @@ export class CheckInService {
     device: Device,
     dto: CheckInDto,
     control: Awaited<ReturnType<CheckInService['loadControl']>>,
-  ): Promise<{ action: string; release: ReleaseWithArtifacts } | null> {
+  ): Promise<{ action: string; release: ReleaseView } | null> {
     if (control.killSwitch) return null;
 
     // The rollback path is checked before the update path so the undo button
@@ -257,14 +355,29 @@ export class CheckInService {
   private async pickCandidate(
     device: Device,
     channel: string,
-  ): Promise<ReleaseWithArtifacts | null> {
-    const releases = await this.prisma.release.findMany({
-      where: { channel },
-      include: { artifacts: true, signatures: true },
-      orderBy: { releasedAt: 'desc' },
-      take: 1,
-    });
-    const release = releases[0];
+  ): Promise<ReleaseView | null> {
+    // Cached per channel: a release is immutable once registered, and the few
+    // fields that do move (`channel`, `rolloutPercent`, `deviceAllowlist`) are
+    // changed only by ReleaseService.register/promote and by
+    // applyCircuitBreaker — all of which bump this namespace.
+    //
+    // The null case is cached too. A channel with no release is a perfectly
+    // normal steady state, and leaving it uncached would mean the devices on
+    // it re-run this query on every single check-in.
+    const release = await this.cache.wrap(
+      { ns: 'release', id: `latest:${channel}` },
+      CACHE_TTL_SECONDS.release,
+      async () => {
+        const rows = await this.prisma.release.findMany({
+          where: { channel },
+          include: { artifacts: true, signatures: true },
+          orderBy: { releasedAt: 'desc' },
+          take: 1,
+        });
+        return rows[0] ? toReleaseView(rows[0]) : null;
+      },
+    );
+
     if (!release) return null;
 
     if (release.deviceAllowlist.includes(device.deviceId)) return release;
@@ -300,13 +413,18 @@ export class CheckInService {
     return digest[0] % 100 < rolloutPercent;
   }
 
-  private async loadRelease(
-    version: string,
-  ): Promise<ReleaseWithArtifacts | null> {
-    return this.prisma.release.findUnique({
-      where: { version },
-      include: { artifacts: true, signatures: true },
-    });
+  private async loadRelease(version: string): Promise<ReleaseView | null> {
+    return this.cache.wrap(
+      { ns: 'release', id: `byVersion:${version}` },
+      CACHE_TTL_SECONDS.release,
+      async () => {
+        const row = await this.prisma.release.findUnique({
+          where: { version },
+          include: { artifacts: true, signatures: true },
+        });
+        return row ? toReleaseView(row) : null;
+      },
+    );
   }
 
   /**
@@ -323,7 +441,7 @@ export class CheckInService {
    * deposit a live credential in a third party's access logs.
    */
   private async presign(
-    release: ReleaseWithArtifacts,
+    release: ReleaseView,
     arch: string | null | undefined,
   ): Promise<Manifest['target']> {
     if (!arch) return null;
@@ -360,7 +478,9 @@ export class CheckInService {
     return {
       version: release.version,
       channel: release.channel,
-      released_at: release.releasedAt.toISOString(),
+      // Already an ISO string on the view — the conversion moved into
+      // toReleaseView so it happens once per cache fill, not once per request.
+      released_at: release.releasedAt,
       artifacts,
       signature: this.signatureFor(release, arch),
     };
@@ -386,7 +506,7 @@ export class CheckInService {
    * with PRINTO_REQUIRE_SIGNATURE=1.
    */
   private signatureFor(
-    release: ReleaseWithArtifacts,
+    release: ReleaseView,
     arch: string,
   ): NonNullable<Manifest['target']>['signature'] {
     const forArch = release.signatures?.find((s) => s.arch === arch);

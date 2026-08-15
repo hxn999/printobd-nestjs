@@ -31,6 +31,14 @@ const CACHE_TTL_SECONDS = 60;
  * blocking BullMQ command retries forever, which is the opposite of what a
  * permission lookup wants: a GET that stalls should fail fast and fall back
  * to the DB (`getPermissions`'s catch block), not hang the request.
+ *
+ * `lib/cache/cache.service.ts` is the generalised version of this pattern and
+ * is what new caches should use. This one predates it and deliberately stays
+ * as it is: it sits on the auth path of every authenticated request, it is the
+ * only cache with a `forwardRef` knot to untangle, and it lives on **db 0**
+ * while CacheService lives on db 1 — so migrating it would open a window
+ * during a rolling deploy where old and new instances bump version keys in
+ * different databases and neither sees the other's invalidation.
  */
 @Injectable()
 export class PermissionsCacheService implements OnModuleDestroy {

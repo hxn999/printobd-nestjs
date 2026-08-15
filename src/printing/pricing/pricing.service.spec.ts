@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common';
 import { PricingService } from './pricing.service';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { CacheService } from 'src/lib/cache/cache.service';
+import { fakeCacheService } from 'src/test/cache-test-double';
 import { Prisma } from 'src/generated/prisma/client';
 
 /**
@@ -54,9 +56,11 @@ const card = (overrides: Record<string, any> = {}) => ({
 
 describe('PricingService', () => {
   let service: PricingService;
+  let cache = fakeCacheService();
   let prisma: any;
 
   beforeEach(async () => {
+    cache = fakeCacheService();
     prisma = {
       rateCard: {
         findFirst: jest.fn(),
@@ -79,6 +83,7 @@ describe('PricingService', () => {
       providers: [
         PricingService,
         { provide: PrismaService, useValue: prisma },
+        { provide: CacheService, useValue: cache },
       ],
     }).compile();
 
@@ -86,6 +91,22 @@ describe('PricingService', () => {
   });
 
   describe('getActiveCard', () => {
+    /**
+     * Asserted negatively and on purpose. This is the money path — the card it
+     * returns is what a customer is charged — and it is read once per order,
+     * not once per request, so caching it would buy a single indexed row read
+     * in exchange for a window where two instances price the same order
+     * differently across an activation. Its public twin is cached; this one
+     * must not be, and a refactor that "finishes the job" should fail here.
+     */
+    it('never reads through the cache', async () => {
+      prisma.rateCard.findFirst.mockResolvedValue(card());
+
+      await service.getActiveCard();
+
+      expect(cache.wrap).not.toHaveBeenCalled();
+    });
+
     it('flattens the rate rows into the grid cost.ts prices against', async () => {
       prisma.rateCard.findFirst.mockResolvedValue(card());
 
@@ -140,6 +161,21 @@ describe('PricingService', () => {
   });
 
   describe('activate', () => {
+    // The only writer of `active: true`, so this one bump is the whole
+    // invalidation story — new prices are live on the next request, not after
+    // the TTL lapses.
+    it('retires the cached public card', async () => {
+      const draft = card({ id: 2, active: null, activatedAt: null });
+      prisma.rateCard.findUnique.mockResolvedValue(draft);
+      prisma.rateCard.update.mockResolvedValue(
+        card({ id: 2, activatedAt: new Date() }),
+      );
+
+      await service.activate(2);
+
+      expect(cache.invalidate).toHaveBeenCalledWith('pricing');
+    });
+
     it('stands the previous card down in the same transaction', async () => {
       const draft = card({ id: 2, active: null, activatedAt: null });
       prisma.rateCard.findUnique.mockResolvedValue(draft);
@@ -447,6 +483,20 @@ describe('PricingService', () => {
       prisma.rateCard.findFirst.mockResolvedValue(null);
       await expect(service.getActiveCardPublic()).rejects.toThrow(
         ServiceUnavailableException,
+      );
+    });
+
+    it('reads through the cache — this is a per-page-load public route', async () => {
+      prisma.rateCard.findFirst.mockResolvedValue(null);
+
+      await expect(service.getActiveCardPublic()).rejects.toThrow(
+        ServiceUnavailableException,
+      );
+
+      expect(cache.wrap).toHaveBeenCalledWith(
+        { ns: 'pricing', id: 'card:public' },
+        300,
+        expect.any(Function),
       );
     });
   });

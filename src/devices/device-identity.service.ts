@@ -1,6 +1,18 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { CacheService } from 'src/lib/cache/cache.service';
+import { CACHE_TTL_SECONDS } from 'src/lib/cache/cache.constants';
 import type { Device } from 'src/generated/prisma/client';
+
+/**
+ * The stable half of a Printer row — everything a caller needs to know *which*
+ * printer this is, and nothing that changes while it prints.
+ */
+export type PrinterIdentity = {
+  id: number;
+  connectedUserId: number | null;
+  state: string;
+};
 
 /**
  * Resolves "which machine is this" — and, more importantly, bounds what that
@@ -28,7 +40,10 @@ import type { Device } from 'src/generated/prisma/client';
 export class DeviceIdentityService {
   private readonly logger = new Logger(DeviceIdentityService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly cache: CacheService,
+  ) {}
 
   /**
    * The printer this user operates. Same lookup, same 404 text, as the two
@@ -37,16 +52,42 @@ export class DeviceIdentityService {
    * handling uniform.
    */
   async resolvePrinterId(userId: number): Promise<number> {
-    const printer = await this.prisma.printer.findUnique({
-      where: { connectedUserId: userId },
-      select: { id: true },
-    });
+    return (await this.resolvePrinterIdentity(userId)).id;
+  }
 
+  /**
+   * The same lookup, with the two other fields its callers need.
+   *
+   * This is the single hottest incidental query in the app: it runs on every
+   * check-in, every log flush, every update-result post, and on every poll of
+   * the shop queue. Nothing about the answer changes between those calls, so
+   * it is cached for 60s and invalidated by PrinterService on create/update/
+   * remove — the only writers of the fields below.
+   *
+   * `storedPages` is deliberately absent and must stay absent. It lives on
+   * this same row but is decremented inside the status transaction in
+   * PrintOrderService.updateStatuses, so a cached copy would be wrong within
+   * seconds — and, worse, would invite a future caller to trust it. The paper
+   * count has exactly one correct source and it is not this method.
+   */
+  async resolvePrinterIdentity(userId: number): Promise<PrinterIdentity> {
+    const printer = await this.cache.wrap(
+      { ns: 'printer', id: `byUser:${userId}` },
+      CACHE_TTL_SECONDS.printerIdentity,
+      () =>
+        this.prisma.printer.findUnique({
+          where: { connectedUserId: userId },
+          select: { id: true, connectedUserId: true, state: true },
+        }),
+    );
+
+    // Cached as a null, not as a miss — a user with no printer is a stable
+    // fact, and re-querying it on every request would defeat the point.
     if (!printer) {
       throw new NotFoundException('No printer connected to this user');
     }
 
-    return printer.id;
+    return printer;
   }
 
   /**

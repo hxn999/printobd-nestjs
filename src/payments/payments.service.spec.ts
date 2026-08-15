@@ -9,6 +9,8 @@ import { AamarPayProvider } from './aamarpay.provider';
 import { InitiatePaymentDto } from './dto/initiatePaymentDto';
 import { PAYMENT_VERIFICATION_QUEUE } from './payment-verification.queue';
 import { OrderSerialService } from '../printing/print-order/order-serial.service';
+import { fakeCacheService } from '../test/cache-test-double';
+import { CacheService } from '../lib/cache/cache.service';
 
 /**
  * Guards docs/hardening-plan.md #6. `POST /payments/init` used to take `amount`
@@ -23,6 +25,7 @@ describe('PaymentsService (server-side pricing)', () => {
   let aamarpay: { createSession: jest.Mock; searchTransaction: jest.Mock };
   let queue: { add: jest.Mock; getJob: jest.Mock };
   let orderSerial: { assignSerial: jest.Mock };
+  let cache = fakeCacheService();
 
   // 60 + 40 line items + a 1 Tk platform fee = 101 Tk, owned by user 7.
   const order = {
@@ -31,6 +34,9 @@ describe('PaymentsService (server-side pricing)', () => {
     platformFee: 1,
     userId: 7,
     anonId: null,
+    // Whose queue this order joins once it is paid for — the printer whose
+    // cached queue promotion has to retire.
+    printerId: 5,
     prints: [{ cost: 60 }, { cost: 40 }],
   };
 
@@ -76,6 +82,7 @@ describe('PaymentsService (server-side pricing)', () => {
     };
 
     orderSerial = { assignSerial: jest.fn().mockResolvedValue('08-100') };
+    cache = fakeCacheService();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -85,6 +92,7 @@ describe('PaymentsService (server-side pricing)', () => {
         { provide: ConfigService, useValue: { get: jest.fn() } },
         { provide: getQueueToken(PAYMENT_VERIFICATION_QUEUE), useValue: queue },
         { provide: OrderSerialService, useValue: orderSerial },
+        { provide: CacheService, useValue: cache },
       ],
     }).compile();
 
@@ -524,6 +532,32 @@ describe('PaymentsService (server-side pricing)', () => {
           where: { id: 42, status: 'AWAITING_PAYMENT' },
           data: { status: 'RECEIVED' },
         });
+      });
+
+      /**
+       * promoteOrder is the single funnel for an order *entering* a shop's
+       * queue, so it is the one place on the payment side that has to retire
+       * the cached queue — otherwise a customer pays and the job does not
+       * appear until the TTL lapses.
+       */
+      it("retires the printer's cached queue when the order is promoted", async () => {
+        aamarpay.searchTransaction.mockResolvedValue(verifiedSuccess);
+
+        await service.validateAndFinalize('TRAN1', { tran_id: 'TRAN1' });
+
+        expect(cache.invalidate).toHaveBeenCalledWith('queue', 5);
+      });
+
+      it('does not churn the cache when a replayed callback changes nothing', async () => {
+        // Same reasoning as the AWAITING_PAYMENT guard on the update itself: a
+        // replay for an order the shop already finished promoted nothing, so
+        // there is nothing to retire.
+        prisma.printOrder.updateMany.mockResolvedValue({ count: 0 });
+        aamarpay.searchTransaction.mockResolvedValue(verifiedSuccess);
+
+        await service.validateAndFinalize('TRAN1', { tran_id: 'TRAN1' });
+
+        expect(cache.invalidate).not.toHaveBeenCalled();
       });
 
       it('mints the counter serial for the promoted order', async () => {

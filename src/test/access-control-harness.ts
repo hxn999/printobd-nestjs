@@ -31,6 +31,7 @@ import { AllExceptionsFilter } from '../common/all-exceptions.filter';
 import { PrismaService } from '../prisma/prisma.service';
 import { InMemoryPrisma } from './in-memory-prisma';
 import { autoMock } from './auto-mock';
+import { passThroughCacheProvider } from './cache-test-double';
 
 import { AppController } from '../app.controller';
 import { AuthController } from '../auth/auth.controller';
@@ -148,6 +149,13 @@ export async function createAccessControlHarness(): Promise<Harness> {
           invalidateAll: async () => {},
         },
       },
+      // Pass-through, not auto-mocked, and the distinction is the difference
+      // between this suite passing and failing incomprehensibly: `autoMock`
+      // returns a bare jest.fn() per property, so `wrap()` would yield
+      // `undefined` and every device and printer-order route would 500 with
+      // nothing pointing at the cache. Transparent is also the correct
+      // semantics here — the queries this suite asserts on have to run.
+      passThroughCacheProvider,
       // The owner-scoped services are real: their `where` clauses are what
       // this suite is actually testing. Everything else (R2, aamarPay, BullMQ,
       // mail, the CRUD services with no tenancy of their own) is auto-mocked —

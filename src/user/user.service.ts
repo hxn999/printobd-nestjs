@@ -300,6 +300,59 @@ export class UserService {
   }
 
   /**
+   * Everything `GET /auth/me` needs, in one traversal.
+   *
+   * It used to take three: `findOne`, `getUserRoles` and `getUserPermissions`
+   * each walked the same user→roles→role subtree, the last of them four levels
+   * deep, to build one response. They are all reachable from a single include,
+   * so this is the same answer for a third of the work.
+   *
+   * Deliberately NOT cached, and that is the point of the endpoint — see
+   * AuthService.getCurrentUser. The redundancy was the problem; the database
+   * read is the feature.
+   */
+  async findOneWithRolesAndPermissions(id: number) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        isActive: true,
+        roles: {
+          select: {
+            role: {
+              select: {
+                name: true,
+                permissions: { select: { permission: { select: { code: true } } } },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!user) return null;
+
+    const { roles, ...rest } = user;
+
+    // Deduped across roles: two roles granting the same permission is normal
+    // and must not surface it twice. Same Set logic as getUserPermissions.
+    const permissions = new Set<string>();
+    for (const ur of roles) {
+      for (const rp of ur.role.permissions) {
+        permissions.add(rp.permission.code);
+      }
+    }
+
+    return {
+      ...rest,
+      roles: roles.map((ur) => ur.role.name),
+      permissions: Array.from(permissions),
+    };
+  }
+
+  /**
    * #31: `UpdateUserDto` no longer carries `password`/`isActive` — those go
    * through `adminResetPassword`/`updateStatus`, so there is no deactivation
    * edge to detect here any more (see `updateStatus`).

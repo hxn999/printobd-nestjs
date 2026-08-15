@@ -24,6 +24,8 @@ import { Prisma } from 'src/generated/prisma/client';
 import { OwnerContext } from 'src/common/owner-context';
 import { ReportProgressDto } from './dto/report-progress.dto';
 import { DeviceIdentityService } from 'src/devices/device-identity.service';
+import { CacheService } from 'src/lib/cache/cache.service';
+import { CACHE_TTL_SECONDS } from 'src/lib/cache/cache.constants';
 
 /** Hard ceiling on page size so `?limit=1000000` cannot dump the table. */
 const MAX_PAGE_SIZE = 100;
@@ -100,7 +102,27 @@ export class PrintOrderService {
     private readonly paymentsService: PaymentsService,
     private readonly deviceIdentity: DeviceIdentityService,
     private readonly pricingService: PricingService,
+    private readonly cache: CacheService,
   ) {}
+
+  /**
+   * Retires every cached page of one printer's queue.
+   *
+   * Called after each write that can change what work a shop is holding. The
+   * hazard this exists for is specific and expensive: if a shop marks a job
+   * PRINTED and the next poll still lists it, the shop reprints it — real
+   * paper, real money, an annoyed customer. The 10s TTL alone would leave a
+   * window for exactly that, so freshness here comes from the bump and the TTL
+   * is only the backstop for a bump that never landed.
+   *
+   * Always call this AFTER the transaction commits. Inside it, a rollback
+   * would invalidate for nothing, and — worse — a concurrent poll could
+   * repopulate the cache from the pre-commit snapshot and pin the stale list
+   * for a full TTL.
+   */
+  private async invalidateQueue(printerId: number): Promise<void> {
+    await this.cache.invalidate('queue', printerId);
+  }
 
   /**
    * Owner scoping. Mirrors FileProcessService.ownerFilter and
@@ -694,6 +716,14 @@ export class PrintOrderService {
         throw new NotFoundException(`PrintOrder ${id} not found`);
       }
 
+      // No queue-cache bump anywhere in this method, and this guard is why:
+      // only an AWAITING_PAYMENT order can be cancelled, while the shop queue
+      // is RECEIVED + a SUCCESS payment. A cancellable order was never in that
+      // list, so there is nothing cached to retire.
+      //
+      // If this ever loosens to allow cancelling a paid order, that changes:
+      // add `printerId` to the select above and call `invalidateQueue` after
+      // the transaction, or a shop will keep being handed a killed job.
       if (order.status !== 'AWAITING_PAYMENT') {
         throw new BadRequestException(
           `Order ${id} has already been paid for and cannot be cancelled`,
@@ -770,13 +800,11 @@ export class PrintOrderService {
     page: number = 1,
     limit: number = 10,
   ) {
-    const printer = await this.prisma.printer.findUnique({
-      where: { connectedUserId: userId },
-    });
-
-    if (!printer) {
-      throw new NotFoundException('No printer connected to this user');
-    }
+    // Cached identity (60s, invalidated by PrinterService) rather than a bare
+    // findUnique: this runs on every poll of a loop that ticks every ~10s per
+    // shop, and none of the three fields it returns change between polls. It
+    // throws the same 404 as before for a user with no printer.
+    const printer = await this.deviceIdentity.resolvePrinterIdentity(userId);
 
     const { safePage, safeLimit, skip } = this.clampPaging(page, limit);
 
@@ -789,6 +817,11 @@ export class PrintOrderService {
     // Returned early rather than folded into `where` below, because that filter
     // is the contract for "what work exists" and is asserted verbatim in the
     // specs; a state clause buried in it would make both harder to read.
+    //
+    // Returned directly and NOT through the cache below, which matters: state
+    // lives in the `printer` namespace, so bringing a machine back online
+    // bumps that namespace but not `queue`. A cached empty page would keep the
+    // shop's queue empty for a further TTL after it came back.
     if (printer.state === 'OFFLINE') {
       return {
         data: [],
@@ -796,10 +829,40 @@ export class PrintOrderService {
       };
     }
 
+    // Keyed on the CLAMPED page/limit, never the raw query params: `1`, `1.0`,
+    // `01` and `1e0` are four distinct strings and would mint four keys for
+    // one page. Against a Redis running `noeviction` for the job queue, an
+    // unbounded key space is a denial of service on payments, not merely a
+    // wasteful cache — so the bound is structural, not incidental.
+    return this.cache.wrap(
+      { ns: 'queue', scope: printer.id, id: `p${safePage}:l${safeLimit}` },
+      CACHE_TTL_SECONDS.printerQueue,
+      () => this.loadPrinterOrdersPage(printer.id, skip, safePage, safeLimit),
+    );
+  }
+
+  /**
+   * One page of a printer's outstanding work.
+   *
+   * Split out so the cached value is exactly the response body — already
+   * mapped and flattened, so nothing downstream depends on a Prisma row
+   * surviving a JSON round trip (`Decimal` and `Date` both come back as
+   * strings, which is what the client receives either way).
+   *
+   * The 10s TTL on the wrapper is a backstop, not the correctness mechanism.
+   * Freshness comes from the version bumps at the four writers that can change
+   * this list — see `invalidateQueue`.
+   */
+  private async loadPrinterOrdersPage(
+    printerId: number,
+    skip: number,
+    safePage: number,
+    safeLimit: number,
+  ) {
     // Only orders still awaiting print: paid (SUCCESS) and not yet PRINTED/SENT.
     // Otherwise the shop would be handed jobs it already printed on every poll.
     const where = {
-      printerId: printer.id,
+      printerId,
       status: 'RECEIVED' as const,
       payments: {
         some: {
@@ -859,13 +922,10 @@ export class PrintOrderService {
   }
 
   async updateStatuses(userId: number, updates: BulkUpdateOrderStatusDto) {
-    const printer = await this.prisma.printer.findUnique({
-      where: { connectedUserId: userId },
-    });
-
-    if (!printer) {
-      throw new NotFoundException('No printer connected to this user');
-    }
+    // Same cached identity as findPrinterOrders — `storedPages` is not among
+    // the fields it returns, and the paper decrement below reads it inside the
+    // transaction where it is correct.
+    const printer = await this.deviceIdentity.resolvePrinterIdentity(userId);
 
     const orderIds = updates.orderStatus.map((u) => u.id);
 
@@ -994,6 +1054,10 @@ export class PrintOrderService {
       }
     });
 
+    // After the commit, never inside it. This is the reprint guard: the orders
+    // just moved to PRINTED/SENT must be gone from the shop's very next poll.
+    await this.invalidateQueue(printer.id);
+
     return { success: true, updatedCount: orderIds.length };
   }
 
@@ -1056,5 +1120,16 @@ export class PrintOrderService {
       update: data,
       create: { printOrderId, ...data },
     });
+
+    // `progress` is embedded in the cached queue page, so without this a
+    // NEEDS_ATTENTION report — the jam the shop is supposed to walk over and
+    // clear — would sit invisible behind a stale page. That was the whole
+    // point of putting progress in this payload (#7).
+    //
+    // This does mean the cache turns over on every device tick while a job is
+    // actively printing. That is the correct trade: the hit rate that matters
+    // is the idle shop polling every 10s and getting the same list back, which
+    // is the overwhelming majority of these requests.
+    await this.invalidateQueue(device.printerId);
   }
 }

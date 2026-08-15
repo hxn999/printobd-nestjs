@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ReleaseService } from './release.service';
+import { fakeCacheService } from '../test/cache-test-double';
 import { RegisterReleaseDto } from './dto/register-release.dto';
 
 describe('ReleaseService', () => {
@@ -35,6 +36,7 @@ describe('ReleaseService', () => {
     }) as RegisterReleaseDto;
 
   let prisma: any;
+  let cache: ReturnType<typeof fakeCacheService>;
   let service: ReleaseService;
 
   beforeEach(() => {
@@ -54,7 +56,8 @@ describe('ReleaseService', () => {
         })),
       },
     };
-    service = new ReleaseService(prisma);
+    cache = fakeCacheService();
+    service = new ReleaseService(prisma, cache as any);
   });
 
   describe('registration', () => {

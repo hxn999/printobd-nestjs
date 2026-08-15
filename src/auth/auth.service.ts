@@ -397,7 +397,16 @@ export class AuthService {
 
   async getCurrentUser(userId: number): Promise<any> {
     this.logger.log(`Fetch current user details for user ID: ${userId}`);
-    const user = await this.userService.findOne(userId);
+
+    // One query, not three. This used to call findOne, getUserRoles and
+    // getUserPermissions, each walking the same user→roles→role subtree.
+    //
+    // Still fetched directly and NOT through the permissions cache: this is a
+    // one-off read rather than a per-request hot path, and it doubles as an
+    // "am I actually seeing what's in the DB right now" check independent of
+    // whatever the token and the cache currently think. Collapsing the queries
+    // keeps that guarantee — caching it would throw the guarantee away.
+    const user = await this.userService.findOneWithRolesAndPermissions(userId);
 
     if (!user) {
       this.logger.warn(
@@ -406,23 +415,14 @@ export class AuthService {
       throw new NotFoundException('User not found');
     }
 
-    // Fetched directly, not through the cache — this is a one-off
-    // admin-facing read, not a per-request hot path, and it doubles as an
-    // "am I actually seeing what's in the DB right now" check independent
-    // of whatever the token/cache currently think.
-    const [roles, permissions] = await Promise.all([
-      this.userService.getUserRoles(userId),
-      this.userService.getUserPermissions(userId),
-    ]);
-
     // Return public user information (exclude password)
     return {
       id: user.id,
       email: user.email,
       fullName: user.fullName,
       isActive: user.isActive,
-      roles,
-      permissions,
+      roles: user.roles,
+      permissions: user.permissions,
     };
   }
 

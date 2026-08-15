@@ -80,11 +80,21 @@ services:
     # here the API cannot boot in prod at all: env.validation.ts requires
     # REDIS_PASSWORD when NODE_ENV=production (#32), and a passwordless server
     # rejects the resulting AUTH with "Client sent AUTH, but no password is set".
+    # `noeviction` is not a tuning choice and must not be "fixed" later: this
+    # instance is primarily a BullMQ queue, and an eviction policy would let
+    # Redis silently drop payment-verification and file-process jobs to free
+    # memory. Rejecting writes when full is the safer failure.
+    #
+    # 512mb (was 256mb) is headroom for the AOF buffer and its rewrite child,
+    # plus the read-through cache on db 1. Note the cache gets no memory budget
+    # of its own — maxmemory is instance-wide — so it is kept small by always
+    # setting a TTL and only ever keying on bounded domains. See
+    # src/lib/cache/cache.service.ts.
     command:
       - sh
       - -c
       - >-
-        exec redis-server --appendonly yes --maxmemory 256mb
+        exec redis-server --appendonly yes --maxmemory 512mb
         --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"
     volumes:
       - redis_data:/data

@@ -7,14 +7,18 @@ import { CreatePrinterDto } from './dto/create-printer.dto';
 import { UpdatePrinterDto } from './dto/update-printer.dto';
 import { AddPrinterPaperDto } from './dto/add-printer-paper.dto';
 import { PrismaService } from '../prisma/prisma.service';
+import { CacheService } from '../lib/cache/cache.service';
 
 @Injectable()
 export class PrinterService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private cache: CacheService,
+  ) {}
 
   async create(createPrinterDto: CreatePrinterDto) {
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const created = await this.prisma.$transaction(async (tx) => {
         const ppExists = await tx.printingPoint.findUnique({
           where: { id: createPrinterDto.printingPointId },
         });
@@ -39,6 +43,12 @@ export class PrinterService {
           data: createPrinterDto,
         });
       });
+
+      // A new printer can claim a `connectedUserId` whose "no printer for this
+      // user" answer is already cached as a null.
+      await this.cache.invalidate('printer');
+
+      return created;
     } catch (e) {
       if (e.code === 'P2002') {
         throw new ConflictException(`Printer unique constraint violation`);
@@ -78,7 +88,7 @@ export class PrinterService {
     const printer = await this.findOne(id);
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const updated = await this.prisma.$transaction(async (tx) => {
         if (updatePrinterDto.printingPointId) {
           const ppExists = await tx.printingPoint.findUnique({
             where: { id: updatePrinterDto.printingPointId },
@@ -106,6 +116,14 @@ export class PrinterService {
           data: updatePrinterDto,
         });
       });
+
+      // `state` and `connectedUserId` are both cached by
+      // DeviceIdentityService.resolvePrinterIdentity, and this is the only
+      // route that changes either. Taking a machine OFFLINE has to stop its
+      // queue on the next poll, not 60 seconds later.
+      await this.cache.invalidate('printer');
+
+      return updated;
     } catch (e) {
       if (e.code === 'P2002') {
         throw new ConflictException(
@@ -143,8 +161,12 @@ export class PrinterService {
 
   async remove(id: number) {
     await this.findOne(id);
-    return this.prisma.printer.delete({
+    const deleted = await this.prisma.printer.delete({
       where: { id },
     });
+
+    await this.cache.invalidate('printer');
+
+    return deleted;
   }
 }

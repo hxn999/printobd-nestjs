@@ -55,6 +55,9 @@ export const OPTIONAL_NUMERIC = [
   // #37: per-owner upload quota, independent of the per-IP throttle (#13) —
   // a single account/anonId can still queue unlimited jobs from many IPs.
   'UPLOAD_QUOTA_PER_DAY',
+  // Logical Redis db the read-through cache lives on (lib/cache/cache.service.ts).
+  // Defaults to 1 and is range-checked below to exclude 0 — see there for why.
+  'REDIS_CACHE_DB',
 ] as const;
 
 /**
@@ -75,6 +78,11 @@ export const OPTIONAL_OTHER = [
   // Google Sign-In (auth.service.ts#googleLogin). Optional: unset disables
   // POST /auth/google (see the check below) rather than failing boot.
   'GOOGLE_CLIENT_ID',
+  // Kill switch for the read-through cache. Anything other than the literal
+  // "false" leaves it on, so the safe default needs no key at all. Set it to
+  // "false" and restart to make every cached read go straight to Postgres —
+  // the escape hatch that makes a cache bug a config change, not a rollback.
+  'CACHE_ENABLED',
 ] as const;
 
 const NUMERIC = ['REDIS_PORT'] as const;
@@ -102,6 +110,8 @@ export const URL_LIKE = {
 
 /** Ports are 16-bit and 1-based; 0 and 70000 are typos, not configurations. */
 const MAX_PORT = 65535;
+/** redis:alpine ships 16 logical databases (0-15); 0 belongs to BullMQ. */
+const MAX_REDIS_DB = 15;
 
 /**
  * A signing key shorter than this is brute-forceable offline: anyone holding
@@ -150,6 +160,20 @@ export function validateEnv(config: Record<string, unknown>) {
     if (!Number.isInteger(port) || port < 1 || port > MAX_PORT) {
       errors.push(
         `REDIS_PORT must be an integer between 1 and ${MAX_PORT}, got "${redisPort}"`,
+      );
+    }
+  }
+
+  // The cache must never share a database with BullMQ. db 0 is the queue's,
+  // and a cache that can address it is one careless key sweep away from
+  // deleting jobs customers have already paid for. redis:alpine ships 16
+  // databases, so 1-15 is the whole legal range.
+  const cacheDb = String(config.REDIS_CACHE_DB ?? '').trim();
+  if (cacheDb && Number.isFinite(Number(cacheDb))) {
+    const db = Number(cacheDb);
+    if (!Number.isInteger(db) || db < 1 || db > MAX_REDIS_DB) {
+      errors.push(
+        `REDIS_CACHE_DB must be an integer between 1 and ${MAX_REDIS_DB} (0 is BullMQ's), got "${cacheDb}"`,
       );
     }
   }

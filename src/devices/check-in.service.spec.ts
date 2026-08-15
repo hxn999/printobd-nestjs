@@ -1,6 +1,7 @@
 import { CheckInService } from './check-in.service';
 import { CheckInDto } from './dto/check-in.dto';
 import { PIN_HALT_THRESHOLD } from './manifest.constants';
+import { fakeCacheService } from '../test/cache-test-double';
 
 /**
  * The check-in decision, which is the part of this system that can brick a
@@ -56,6 +57,7 @@ describe('CheckInService', () => {
   let prisma: any;
   let identity: any;
   let r2: any;
+  let cache: ReturnType<typeof fakeCacheService>;
   let service: CheckInService;
   let deviceRow: any;
 
@@ -101,7 +103,8 @@ describe('CheckInService', () => {
       ),
     };
 
-    service = new CheckInService(prisma, identity, r2);
+    cache = fakeCacheService();
+    service = new CheckInService(prisma, identity, r2, cache as any);
   });
 
   describe('the manifest shape the device can actually parse', () => {
@@ -223,6 +226,22 @@ describe('CheckInService', () => {
       expect(manifest.action).toBe('none');
     });
 
+    // The fallback is a correctness backstop, not a value: a check-in against
+    // an unseeded database must answer "nothing to do" rather than 500, and it
+    // must keep doing so with the cache in the path.
+    it('still answers a manifest when the control row has never been seeded', async () => {
+      prisma.fleetControl.findUnique.mockResolvedValue(null);
+
+      const manifest = await service.checkIn(1, dto());
+
+      // The literal defaults, not a 500 — the device still gets a manifest it
+      // can parse and a poll interval to sleep for.
+      expect(manifest.kill_switch).toBe(false);
+      expect(manifest.check_interval_s).toBe(900);
+      expect(manifest.min_supported_client).toBe('');
+      expect(manifest.update_window).toBeNull();
+    });
+
     it('holds a quarantined device rather than telling it it is up to date', async () => {
       deviceRow.held = true;
 
@@ -288,6 +307,54 @@ describe('CheckInService', () => {
       const manifest = await service.checkIn(1, dto());
 
       expect(manifest.check_interval_s).toBe(900);
+    });
+  });
+
+  describe('release caching', () => {
+    it('caches the latest release per channel', async () => {
+      await service.checkIn(1, dto());
+
+      expect(cache.wrap).toHaveBeenCalledWith(
+        { ns: 'release', id: 'latest:stable' },
+        120,
+        expect.any(Function),
+      );
+    });
+
+    /**
+     * The trap this guards. `ReleaseArtifact.size` is a bigint and
+     * JSON.stringify throws on one — inside `wrap`, where it is caught and
+     * falls through to the loader. The request still succeeds, so nothing
+     * looks broken while the cache silently never populates and every
+     * check-in pays for a failed Redis round trip on top of the query.
+     */
+    it('caches a JSON-safe projection, never the raw row', async () => {
+      await service.checkIn(1, dto());
+
+      const loader = cache.wrap.mock.calls.find(
+        ([key]: any) => key.ns === 'release',
+      )![2] as () => Promise<unknown>;
+
+      const view: any = await loader();
+
+      expect(() => JSON.stringify(view)).not.toThrow();
+      expect(typeof view.artifacts[0].size).toBe('number');
+      expect(typeof view.releasedAt).toBe('string');
+    });
+  });
+
+  // FleetControl is one global row read by every device on every check-in, and
+  // it has no HTTP writer to invalidate on — so the TTL is the whole mechanism
+  // and the read has to actually go through the cache to be worth anything.
+  describe('fleet control caching', () => {
+    it('reads the control row through the cache, not straight from Prisma', async () => {
+      await service.checkIn(1, dto());
+
+      expect(cache.wrap).toHaveBeenCalledWith(
+        { ns: 'fleet', id: 'control' },
+        30,
+        expect.any(Function),
+      );
     });
   });
 
@@ -372,6 +439,29 @@ describe('CheckInService', () => {
         where: { version: 'v2.0.0' },
         data: { channel: 'none', rolloutPercent: 0 },
       });
+    });
+
+    /**
+     * The invalidation that forces the release cache into Redis rather than
+     * process memory: the channel is parked from inside a check-in request, on
+     * whichever instance that device reached. Every other instance has to stop
+     * offering the version at once, or the halt covers only part of the fleet
+     * — which is the exact failure the breaker exists to prevent.
+     */
+    it('retires the release cache fleet-wide when it parks a channel', async () => {
+      prisma.device.findMany.mockResolvedValue(
+        Array.from({ length: PIN_HALT_THRESHOLD }, (_, i) => ({ id: i })),
+      );
+
+      await service.checkIn(1, dto({ pin: pinned }));
+
+      expect(cache.invalidate).toHaveBeenCalledWith('release');
+    });
+
+    it('does not retire the release cache when the threshold is not met', async () => {
+      await service.checkIn(1, dto({ pin: pinned }));
+
+      expect(cache.invalidate).not.toHaveBeenCalled();
     });
 
     it('counts distinct devices, not repeated reports from one machine', async () => {

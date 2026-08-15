@@ -18,6 +18,7 @@ import {
 } from './payment-verification.queue';
 import { OrderSerialService } from 'src/printing/print-order/order-serial.service';
 import { withApiPrefix } from 'src/common/api-prefix';
+import { CacheService } from 'src/lib/cache/cache.service';
 
 /**
  * The only currency the gateway account is configured for. Deliberately not a
@@ -153,6 +154,7 @@ export class PaymentsService {
     @InjectQueue(PAYMENT_VERIFICATION_QUEUE)
     private verificationQueue: Queue,
     private orderSerial: OrderSerialService,
+    private cache: CacheService,
   ) {}
 
   /**
@@ -622,10 +624,33 @@ export class PaymentsService {
       // reset it to RECEIVED and put a finished job back in the queue —
       // `PrintOrderService.updateStatuses` refuses backwards moves for exactly
       // that reason, and this path must not be the way around it.
-      await this.prisma.printOrder.updateMany({
+      const { count } = await this.prisma.printOrder.updateMany({
         where: { id: printOrderId, status: 'AWAITING_PAYMENT' },
         data: { status: 'RECEIVED' },
       });
+
+      // This method is the single funnel for an order *entering* the shop
+      // queue, so it is the only place on the payment side that needs to
+      // retire the cached queue — settleFromGateway, validateAndFinalize,
+      // reconcile and the sweep all reach the queue through here.
+      //
+      // Guarded on `count` for the same reason the status guard above exists:
+      // a replayed callback for an order the shop already finished changed
+      // nothing, and must not churn that shop's cache either.
+      //
+      // The extra read is deliberate. `updateMany` returns no rows, so the
+      // printer has to be looked up — but promotion happens once in an order's
+      // life, and it buys back a cached read on a loop that polls every ten
+      // seconds. One query for hundreds is a trade worth making.
+      if (count > 0) {
+        const order = await this.prisma.printOrder.findUnique({
+          where: { id: printOrderId },
+          select: { printerId: true },
+        });
+        if (order?.printerId) {
+          await this.cache.invalidate('queue', order.printerId);
+        }
+      }
     } catch (err) {
       this.logger.error(
         `Failed to promote order ${printOrderId} to RECEIVED: ${String(err)}`,

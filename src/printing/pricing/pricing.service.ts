@@ -13,6 +13,8 @@ import { RateCardKey, ResolvedRateCard } from 'src/lib/cost';
 import { CreateRateCardDto } from './dto/create-rate-card.dto';
 import { UpdateRateCardDto } from './dto/update-rate-card.dto';
 import { RateEntryDto } from './dto/rate-entry.dto';
+import { CacheService } from 'src/lib/cache/cache.service';
+import { CACHE_TTL_SECONDS } from 'src/lib/cache/cache.constants';
 
 /** Hard ceiling on page size, mirroring PrintOrderService. */
 const MAX_PAGE_SIZE = 100;
@@ -79,7 +81,10 @@ function keyOf(printColor: string, sides: string): RateCardKey {
 export class PricingService {
   private readonly logger = new Logger(PricingService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly cache: CacheService,
+  ) {}
 
   // ───────────────────────────────────────────────────────────────────────────
   // Reads
@@ -114,12 +119,37 @@ export class PricingService {
     return this.resolve(card);
   }
 
-  /** The active card as the public route returns it. */
+  /**
+   * The active card as the public route returns it.
+   *
+   * Cached, unlike `getActiveCard` above, and the difference is worth being
+   * precise about because the two read the same row. This one answers a public
+   * GET on every customer page load and its output is *displayed*; that one
+   * prices an order and its output is *charged*. A card five minutes stale on
+   * a price list is a cosmetic inconsistency that the next request corrects; a
+   * card five minutes stale at checkout is a customer billed the wrong amount.
+   * Sharing one cache entry between them would trade the second risk for the
+   * first one's convenience, so they stay separate reads.
+   *
+   * `activate` is the only writer of `active: true`, so a single bump there is
+   * complete invalidation — a new price list is live on the very next request,
+   * not 300 seconds later.
+   *
+   * The cached value is the serialized shape, not the row: `rate` is a Decimal
+   * and `activatedAt` a Date, and both already cross the wire as strings.
+   */
   async getActiveCardPublic() {
-    const card = await this.prisma.rateCard.findFirst({
-      where: { active: true },
-      select: PUBLIC_CARD_SELECT,
-    });
+    const card = await this.cache.wrap(
+      { ns: 'pricing', id: 'card:public' },
+      CACHE_TTL_SECONDS.pricingCardPublic,
+      async () => {
+        const row = await this.prisma.rateCard.findFirst({
+          where: { active: true },
+          select: PUBLIC_CARD_SELECT,
+        });
+        return row ? this.serializePublic(row) : null;
+      },
+    );
 
     if (!card) {
       throw new ServiceUnavailableException(
@@ -127,7 +157,7 @@ export class PricingService {
       );
     }
 
-    return this.serializePublic(card);
+    return card;
   }
 
   async findAll(page = 1, limit = 10) {
@@ -338,6 +368,11 @@ export class PricingService {
         include: CARD_INCLUDE,
       });
     });
+
+    // The only writer of `active: true`, so this one bump is the whole
+    // invalidation story for the public card. After the transaction, never
+    // inside it — a rollback would otherwise retire a card that is still live.
+    await this.cache.invalidate('pricing');
 
     this.logger.log(
       `Rate card #${activated.id} activated (platformFee ${activated.platformFee} Tk, tiers <=${activated.tier0MaxPct}%/<=${activated.tier1MaxPct}%)`,

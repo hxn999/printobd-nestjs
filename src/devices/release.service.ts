@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { PaginationQueryDto } from 'src/common/dto/pagination-query.dto';
+import { CacheService } from 'src/lib/cache/cache.service';
 import { RegisterReleaseDto } from './dto/register-release.dto';
 import { PromoteReleaseDto } from './dto/promote-release.dto';
 import {
@@ -19,7 +20,10 @@ import {
 export class ReleaseService {
   private readonly logger = new Logger(ReleaseService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly cache: CacheService,
+  ) {}
 
   /**
    * Register a build. 201 on create, 409 if it already exists with different
@@ -99,6 +103,12 @@ export class ReleaseService {
         },
       },
     });
+
+    // A registration lands in the parking channel, so it changes no device's
+    // answer today — but `latest:none` is cached like any other channel, and
+    // leaving it stale would make the new build invisible to the promotion
+    // that follows moments later.
+    await this.cache.invalidate('release');
 
     this.logger.log(
       `registered release ${created.version} (${dto.artifacts.length} artifacts, ` +
@@ -199,6 +209,11 @@ export class ReleaseService {
         deviceAllowlist: true,
       },
     });
+
+    // The knob someone reaches for at 3am — raising a rollout, or parking a
+    // channel to stop one. It has to take effect on the next check-in, not
+    // when the TTL happens to lapse.
+    await this.cache.invalidate('release');
 
     this.logger.warn(
       `release ${version} promoted: channel=${updated.channel} ` +

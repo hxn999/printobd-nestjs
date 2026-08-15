@@ -21,6 +21,7 @@ import { FeedbackModule } from './printing/feedback/feedback.module';
 import { RoleModule } from './rbac/role/role.module';
 import { PermissionModule } from './rbac/permission/permission.module';
 import { PermissionsCacheModule } from './rbac/permissions-cache.module';
+import { CacheModule } from './lib/cache/cache.module';
 import { FileProcessModule } from './printing/file-process/file-process.module';
 import { R2Module } from './r2/r2.module';
 import { DevicesModule } from './devices/devices.module';
@@ -52,6 +53,7 @@ import { GUEST_SESSION_ROUTES } from './common/guest-session';
     PricingModule,
     FeedbackModule,
     PermissionsCacheModule,
+    CacheModule,
     RoleModule,
     PermissionModule,
     FileProcessModule,

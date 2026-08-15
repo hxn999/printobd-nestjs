@@ -1,5 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { DeviceIdentityService } from './device-identity.service';
+import { fakeCacheService } from '../test/cache-test-double';
 
 /**
  * The security-relevant question about `device_id` is not "does it resolve" but
@@ -10,7 +11,8 @@ describe('DeviceIdentityService', () => {
   const printer = { findUnique: jest.fn() };
   const device = { upsert: jest.fn() };
   const prisma = { printer, device } as any;
-  const service = new DeviceIdentityService(prisma);
+  const cache = fakeCacheService();
+  const service = new DeviceIdentityService(prisma, cache as any);
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -26,7 +28,9 @@ describe('DeviceIdentityService', () => {
 
     expect(printer.findUnique).toHaveBeenCalledWith({
       where: { connectedUserId: 42 },
-      select: { id: true },
+      // Identity only. `storedPages` must never join this list — it is
+      // decremented mid-print and a cached copy would be wrong within seconds.
+      select: { id: true, connectedUserId: true, state: true },
     });
   });
 

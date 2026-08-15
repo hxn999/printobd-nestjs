@@ -11,6 +11,8 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import { PaymentsService } from 'src/payments/payments.service';
 import { DeviceIdentityService } from 'src/devices/device-identity.service';
 import { PricingService } from 'src/printing/pricing/pricing.service';
+import { CacheService } from 'src/lib/cache/cache.service';
+import { fakeCacheService } from 'src/test/cache-test-double';
 import { ResolvedRateCard } from 'src/lib/cost';
 import { PrintOrderStatus } from './dto/update-order-status.dto';
 import {
@@ -47,7 +49,12 @@ describe('PrintOrderService (payment gating)', () => {
   let service: PrintOrderService;
   let prisma: any;
   let payments: { createPaymentSession: jest.Mock };
-  let deviceIdentity: { resolve: jest.Mock; resolvePrinterId: jest.Mock };
+  let deviceIdentity: {
+    resolve: jest.Mock;
+    resolvePrinterId: jest.Mock;
+    resolvePrinterIdentity: jest.Mock;
+  };
+  let cache: ReturnType<typeof fakeCacheService>;
   let pricing: { getActiveCard: jest.Mock };
 
   const fileProcess = {
@@ -131,7 +138,12 @@ describe('PrintOrderService (payment gating)', () => {
       // report from this device lines up with the orders that printer owns.
       resolve: jest.fn().mockResolvedValue({ id: 3, printerId: 5 }),
       resolvePrinterId: jest.fn().mockResolvedValue(5),
+      resolvePrinterIdentity: jest
+        .fn()
+        .mockResolvedValue({ id: 5, connectedUserId: 1, state: 'ONLINE' }),
     };
+
+    cache = fakeCacheService();
 
     // Prices come from the database now. A fresh object per test so a case that
     // mutates the card cannot leak into the next one.
@@ -160,6 +172,7 @@ describe('PrintOrderService (payment gating)', () => {
           useValue: deviceIdentity,
         },
         { provide: PricingService, useValue: pricing },
+        { provide: CacheService, useValue: cache },
       ],
     }).compile();
 
@@ -1013,13 +1026,14 @@ describe('PrintOrderService (payment gating)', () => {
   });
 
   describe('findPrinterOrders — printer state', () => {
+    // State now arrives with the cached printer identity rather than from a
+    // findUnique here. `storedPages` is deliberately not part of that shape —
+    // it moves mid-print and must never be served from cache.
     const inState = (state: string) =>
-      prisma.printer.findUnique.mockResolvedValue({
+      deviceIdentity.resolvePrinterIdentity.mockResolvedValue({
         id: 5,
         connectedUserId: 9,
         state,
-        storedPages: 10000,
-        minPageThreshold: 30,
       });
 
     it('withholds the queue from an OFFLINE machine', async () => {
@@ -1060,6 +1074,55 @@ describe('PrintOrderService (payment gating)', () => {
         status: 'RECEIVED',
         payments: { some: { status: 'SUCCESS' } },
       });
+    });
+
+    /**
+     * The shop polls this every ~10 seconds, so the cost of it and the risk of
+     * it are both concentrated here.
+     *
+     * The hazard the invalidation exists for is a reprint: mark a job PRINTED,
+     * poll again, and if the stale page still lists it the shop runs it a
+     * second time — real paper, real money. So the version bump at each writer
+     * is the correctness mechanism and the TTL is only a backstop.
+     */
+    describe('queue caching', () => {
+      it('reads the page through the per-printer cache scope', async () => {
+        await service.findPrinterOrders(7);
+
+        expect(cache.wrap).toHaveBeenCalledWith(
+          { ns: 'queue', scope: 5, id: 'p1:l10' },
+          10,
+          expect.any(Function),
+        );
+      });
+
+      it('keys on the clamped page and limit, never the raw input', async () => {
+        // Unbounded keys against a `noeviction` Redis is a denial of service on
+        // the job queue, not just a wasteful cache — so the clamp is the bound.
+        await service.findPrinterOrders(7, 0, 9999);
+
+        expect(cache.wrap).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 'p1:l100' }),
+          10,
+          expect.any(Function),
+        );
+      });
+
+      it('does not cache the empty page it gives an OFFLINE machine', async () => {
+        // `state` lives in the `printer` namespace, so coming back online
+        // bumps that and not `queue`. A cached empty page would outlive the
+        // machine's return by a full TTL.
+        deviceIdentity.resolvePrinterIdentity.mockResolvedValue({
+          id: 5,
+          connectedUserId: 9,
+          state: 'OFFLINE',
+        });
+
+        await service.findPrinterOrders(7);
+
+        expect(cache.wrap).not.toHaveBeenCalled();
+      });
+
     });
 
     it('does not re-send an order the shop has already printed', async () => {
@@ -1211,6 +1274,25 @@ describe('PrintOrderService (payment gating)', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
+    /**
+     * The reprint guard. A shop marks a job PRINTED, polls ~10s later, and if
+     * the cached page still lists it the job runs a second time. The bump has
+     * to happen after the transaction commits: inside it, a rollback would
+     * invalidate for nothing and a concurrent poll could repopulate the cache
+     * from the pre-commit snapshot and pin the stale list for a whole TTL.
+     */
+    it('retires the printer’s cached queue once the batch commits', async () => {
+      prisma.printOrder.findMany.mockResolvedValue([
+        { id: 1, printerId: 5, status: 'RECEIVED' },
+      ]);
+
+      await service.updateStatuses(7, {
+        orderStatus: [{ id: 1, status: 'PRINTED' as any }],
+      });
+
+      expect(cache.invalidate).toHaveBeenCalledWith('queue', 5);
+    });
+
     it('does not let SENT be walked back to RECEIVED by the guard alone', async () => {
       // The pre-check refuses this for a better message; the guard is what
       // holds if the row changes after that check.
@@ -1229,7 +1311,11 @@ describe('PrintOrderService (payment gating)', () => {
     // ── Tier 5: transitions and batch atomicity ────────────────────────────────
 
     it('404s a user with no printer connected, before reading any order', async () => {
-      prisma.printer.findUnique.mockResolvedValue(null);
+      // The 404 now comes from the shared identity resolver, which throws it
+      // for a cached null just as the inline findUnique used to.
+      deviceIdentity.resolvePrinterIdentity.mockRejectedValue(
+        new NotFoundException('No printer connected to this user'),
+      );
 
       await expect(service.updateStatuses(7, updates)).rejects.toThrow(
         NotFoundException,
@@ -1700,6 +1786,16 @@ describe('PrintOrderService (payment gating)', () => {
         NotFoundException,
       );
       expect(prisma.printOrderProgress.upsert).not.toHaveBeenCalled();
+    });
+
+    // `progress` is embedded in the cached queue page, so without this bump a
+    // NEEDS_ATTENTION report — the jam someone is meant to walk over and clear
+    // — would sit invisible behind a stale page. That is the whole reason
+    // progress is in that payload (#7).
+    it('retires the printer’s cached queue so a jam is visible', async () => {
+      await service.reportProgress(9, 42, progress);
+
+      expect(cache.invalidate).toHaveBeenCalledWith('queue', 5);
     });
 
     it('never writes PrintOrder.status', async () => {

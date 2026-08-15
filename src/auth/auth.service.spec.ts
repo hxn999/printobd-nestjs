@@ -63,6 +63,7 @@ describe('AuthService', () => {
     findOneWithPassword: jest.fn(),
     getUserRoles: jest.fn(),
     getUserPermissions: jest.fn(),
+    findOneWithRolesAndPermissions: jest.fn(),
     update: jest.fn(),
     setPasswordHash: jest.fn(),
     recordFailedLogin: jest.fn(),
@@ -923,9 +924,11 @@ describe('AuthService', () => {
 
   describe('getCurrentUser', () => {
     it('returns public fields plus roles and permissions and never the password', async () => {
-      userService.findOne.mockResolvedValue(mockUser);
-      userService.getUserRoles.mockResolvedValue(['STAFF']);
-      userService.getUserPermissions.mockResolvedValue(['user:read']);
+      userService.findOneWithRolesAndPermissions.mockResolvedValue({
+        ...mockUser,
+        roles: ['STAFF'],
+        permissions: ['user:read'],
+      });
 
       const result = await service.getCurrentUser(mockUser.id);
 
@@ -940,8 +943,26 @@ describe('AuthService', () => {
       expect(result).not.toHaveProperty('password');
     });
 
+    // One query, not three. The old shape walked the same user→roles→role
+    // subtree three times to build one response.
+    it('resolves the whole response in a single query', async () => {
+      userService.findOneWithRolesAndPermissions.mockResolvedValue({
+        ...mockUser,
+        roles: ['STAFF'],
+        permissions: ['user:read'],
+      });
+
+      await service.getCurrentUser(mockUser.id);
+
+      expect(userService.findOneWithRolesAndPermissions).toHaveBeenCalledTimes(
+        1,
+      );
+      expect(userService.getUserRoles).not.toHaveBeenCalled();
+      expect(userService.getUserPermissions).not.toHaveBeenCalled();
+    });
+
     it('throws when the user no longer exists', async () => {
-      userService.findOne.mockResolvedValue(null);
+      userService.findOneWithRolesAndPermissions.mockResolvedValue(null);
 
       await expect(service.getCurrentUser(999)).rejects.toThrow(
         NotFoundException,
