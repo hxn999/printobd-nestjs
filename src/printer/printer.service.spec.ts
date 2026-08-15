@@ -88,7 +88,7 @@ describe('PrinterService (identity cache invalidation)', () => {
 
   /**
    * The negative case, and the one worth keeping: `addPaper` touches only
-   * `storedPages`, which is deliberately absent from the cached identity
+   * `storedPlainPages`, which is deliberately absent from the cached identity
    * because it moves mid-print. Invalidating here would be cargo-culting —
    * and would throw away every shop's identity on a routine paper refill.
    */
@@ -96,5 +96,21 @@ describe('PrinterService (identity cache invalidation)', () => {
     await service.addPaper(5, { addPages: 500 } as any);
 
     expect(cache.invalidate).not.toHaveBeenCalled();
+  });
+
+  /** Same as above, for the independent blue banner pool. */
+  it('does not retire the cache on a banner paper refill', async () => {
+    await service.addBannerPaper(5, { addPages: 500 } as any);
+
+    expect(cache.invalidate).not.toHaveBeenCalled();
+  });
+
+  it('adds to storedBannerPages, not storedPlainPages', async () => {
+    await service.addBannerPaper(5, { addPages: 500 } as any);
+
+    expect(prisma.printer.update).toHaveBeenCalledWith({
+      where: { id: 5 },
+      data: { storedBannerPages: { increment: 500 } },
+    });
   });
 });

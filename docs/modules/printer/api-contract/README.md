@@ -17,6 +17,7 @@ Three things about a printer decide whether it can take an order: its `state` (b
 | `GET /:id` | ″ | `PRINTER_READ` |
 | `PATCH /:id` | ″ | `PRINTER_WRITE` |
 | `POST /:id/paper` | ″ | `PRINTER_WRITE` |
+| `POST /:id/banner-paper` | ″ | `PRINTER_WRITE` |
 | `DELETE /:id` | ″ | `PRINTER_WRITE` |
 
 Every route here is administrative — there is **no vendor self-service surface**. A shop operator cannot edit their own printer or record their own refill; both require `PRINTER_WRITE`, which today means an admin. That is a real operational constraint worth knowing about before designing a shop-facing UI on top of this.
@@ -49,22 +50,31 @@ It is also unrelated to [`FleetControl.killSwitch`](../../devices/api-contract/R
 
 ## Paper stock
 
-Two columns govern whether the printer accepts work:
+Two **independent pools** govern whether the printer accepts work — plain pages and blue banner pages. Every order draws from both: its printed pages come out of the plain pool, and exactly **one sheet** — the banner separator carrying the order's `serialNo` — comes out of the banner pool, once per order regardless of how many files it names.
 
 | Field | Meaning |
 |---|---|
-| `storedPages` | Sheets currently loaded in the tray. |
-| `minPageThreshold` | Reserve floor. Orders are refused if fulfilling them would leave the tray below this. |
+| `storedPlainPages` | Plain-page sheets currently loaded in the tray. |
+| `minPlainPageThreshold` | Reserve floor for the plain pool. Orders are refused if fulfilling them would leave the plain tray below this. |
+| `storedBannerPages` | Blue banner sheets currently loaded. |
+| `minBannerPageThreshold` | Reserve floor for the banner pool. Orders are refused if fulfilling them would leave the banner stock below this. |
 
-**Sheets, not pages.** A double-sided print puts two sides on one piece of paper, so a 10-page duplex job consumes 5 sheets. Every order also consumes **one extra sheet for the banner** — the separator carrying the order's `serialNo` — once per order, not once per print.
+**Sheets, not pages.** A double-sided print puts two sides on one piece of paper, so a 10-page duplex job consumes 5 plain sheets. The banner sheet is separate and fixed at 1 per order — it does not scale with page count.
 
-**Accepted when** `storedPages − (sheets owed by paid-but-unprinted orders) − sheetsRequired >= minPageThreshold`. The floor is inclusive: landing exactly on it is fine. Full rules and worked examples: [print-order contract](../../print-order/api-contract/README.md#paper-availability).
+**Accepted when both pools clear their reserve:**
+```
+plainAvailable  − plainSheetsRequired  >= minPlainPageThreshold
+bannerAvailable − 1                    >= minBannerPageThreshold
+```
+where each `*Available` figure already subtracts sheets owed by paid-but-unprinted orders. The floor is inclusive on both pools: landing exactly on it is fine. The plain check runs first, so an order short on both pools is refused for being short on plain paper. Full rules and worked examples: [print-order contract](../../print-order/api-contract/README.md#paper-availability).
 
-**Decremented on fulfilment.** Moving an order to `PRINTED` or `SENT` via `POST /api/print-order/update-status` subtracts its sheets, exactly once, in the same transaction as the status write. Nothing in *this* module decrements stock.
+**Decremented on fulfilment.** Moving an order to `PRINTED` or `SENT` via `POST /api/print-order/update-status` subtracts its plain sheets from `storedPlainPages` and its one banner sheet from `storedBannerPages`, in the same transaction as the status write, exactly once. Nothing in *this* module decrements stock.
 
-`storedPages` may go **negative**. A machine that printed on paper the backend did not know about is a real state, and clamping at zero would hide it; the placement check reads a negative value as "no paper", which is the right answer.
+Both columns may go **negative**. A machine that printed on paper the backend did not know about is a real state, and clamping at zero would hide it; the placement check reads a negative value as "no paper", which is the right answer.
 
-> **A printer defaults to `storedPages: 0` and therefore takes no orders.** New printers, and every printer that existed before this feature shipped, start empty. Somebody has to enter the tray count before the machine will accept anything. Defaulting to an optimistic number instead would have made the whole check a no-op that nobody noticed was unconfigured.
+> **A printer defaults to both pools at `0` and therefore takes no orders.** New printers, and every printer that existed before this feature shipped, start empty on the banner pool specifically — somebody has to enter the banner stock through `POST /:id/banner-paper` (or a `PATCH`) before the machine will accept anything, even if its plain-page tray is already full. Defaulting to an optimistic number instead would have made the whole check a no-op that nobody noticed was unconfigured.
+>
+> `storedPages` and `minPageThreshold` still exist on the row but are **deprecated and unused** — kept only because deploys never roll back the database (expand/contract rule, `prisma/MIGRATIONS.md`). They will be dropped in a later release.
 
 ## Objects
 
@@ -77,8 +87,10 @@ Two columns govern whether the printer accepts work:
   "printingPointId": 1,
   "connectedUserId": 9,
   "state": "ONLINE",
-  "storedPages": 494,
-  "minPageThreshold": 30
+  "storedPlainPages": 494,
+  "minPlainPageThreshold": 30,
+  "storedBannerPages": 120,
+  "minBannerPageThreshold": 10
 }
 ```
 
@@ -91,12 +103,16 @@ Two columns govern whether the printer accepts work:
   "printingPointId": 1,
   "connectedUserId": 9,
   "state": "ONLINE",
-  "storedPages": 494,
-  "minPageThreshold": 30,
+  "storedPlainPages": 494,
+  "minPlainPageThreshold": 30,
+  "storedBannerPages": 120,
+  "minBannerPageThreshold": 10,
   "printingPoint": { "id": 1, "varsityId": 1, "name": "Central Library" },
   "connectedUser": { "id": 9, "email": "shop@example.com", "fullName": "Front Desk" }
 }
 ```
+
+> The response also carries the deprecated `storedPages`/`minPageThreshold` columns — ignore them; see the note in [Paper stock](#paper-stock).
 
 `connectedUser` is narrowed to those three fields; the rest of the user row never leaves this API. `POST`, `PATCH` and `POST /:id/paper` return the bare printer without relations.
 
@@ -116,8 +132,10 @@ Create a printer.
 | `printingPointId` | `number` | yes | integer; must reference an existing printing point that has no printer yet |
 | `connectedUserId` | `number` | no | integer; must reference an existing user who is not already connected to another printer |
 | `state` | `ONLINE \| DRAINING \| OFFLINE` | no | default `ONLINE` |
-| `storedPages` | `number` | no | integer, min `0`, default `0` |
-| `minPageThreshold` | `number` | no | integer, min `0`, default `30` |
+| `storedPlainPages` | `number` | no | integer, min `0`, default `0` |
+| `minPlainPageThreshold` | `number` | no | integer, min `0`, default `30` |
+| `storedBannerPages` | `number` | no | integer, min `0`, default `0` |
+| `minBannerPageThreshold` | `number` | no | integer, min `0`, default `0` |
 
 ```json
 {
@@ -125,8 +143,10 @@ Create a printer.
   "printingPointId": 1,
   "connectedUserId": 9,
   "state": "ONLINE",
-  "storedPages": 500,
-  "minPageThreshold": 30
+  "storedPlainPages": 500,
+  "minPlainPageThreshold": 30,
+  "storedBannerPages": 200,
+  "minBannerPageThreshold": 10
 }
 ```
 
@@ -146,7 +166,7 @@ The created printer (bare, no relations).
 
 | Status | Cause |
 |---|---|
-| `400` | Validation failure (missing `name`, non-integer id, negative `storedPages`/`minPageThreshold`) |
+| `400` | Validation failure (missing `name`, non-integer id, negative paper/reserve fields) |
 | `401` | Missing/invalid access token |
 | `403` | Caller lacks `PRINTER_WRITE` |
 | `404` | `printingPointId` or `connectedUserId` doesn't exist |
@@ -202,7 +222,7 @@ Partial update. Every field of `CreatePrinterDto` is optional here.
 Same fields and constraints as `CreatePrinterDto`, all optional.
 
 ```json
-{ "storedPages": 500, "minPageThreshold": 30 }
+{ "storedPlainPages": 500, "minPlainPageThreshold": 30 }
 ```
 
 **This is the kill switch.** There is no dedicated toggle route — flipping a printer on or off is a one-field `PATCH`:
@@ -213,7 +233,7 @@ Same fields and constraints as `CreatePrinterDto`, all optional.
 
 See [Printer state](#printer-state) for what each value gates, and read the `OFFLINE` warning there before wiring it to a button.
 
-> **`storedPages` here is absolute — it *sets* the count.** For a refill, use `POST /:id/paper` instead. The difference matters under concurrency: reading 40, loading 500 and writing 540 silently puts back the sheets of any order that printed in between. Reserve this route for an admin correcting a figure that is simply wrong.
+> **`storedPlainPages`/`storedBannerPages` here are absolute — they *set* the count.** For a refill, use `POST /:id/paper` (plain) or `POST /:id/banner-paper` (banner) instead. The difference matters under concurrency: reading 40, loading 500 and writing 540 silently puts back the sheets of any order that printed in between. Reserve this route for an admin correcting a figure that is simply wrong.
 
 ### Validation sequence (in order)
 
@@ -240,7 +260,7 @@ The updated printer (bare, no relations).
 
 ## `POST /api/printer/:id/paper`
 
-Record a paper refill: `storedPages += addPages`.
+Record a plain-paper refill: `storedPlainPages += addPages`.
 
 **Permission:** `PRINTER_WRITE`
 
@@ -260,7 +280,7 @@ Record a paper refill: `storedPages += addPages`.
 
 ### Response — `201 Created`
 
-The updated printer, with its new `storedPages` (bare, no relations).
+The updated printer, with its new `storedPlainPages` (bare, no relations).
 
 ```json
 {
@@ -268,8 +288,50 @@ The updated printer, with its new `storedPages` (bare, no relations).
   "name": "Front desk HP",
   "printingPointId": 1,
   "connectedUserId": 9,
-  "storedPages": 994,
-  "minPageThreshold": 30
+  "storedPlainPages": 994,
+  "minPlainPageThreshold": 30
+}
+```
+
+### Errors
+
+| Status | Cause |
+|---|---|
+| `400` | `addPages` missing, not an integer, `< 1`, or `> 100000` |
+| `401` | Missing/invalid access token |
+| `403` | Caller lacks `PRINTER_WRITE` |
+| `404` | No such printer |
+
+---
+
+## `POST /api/printer/:id/banner-paper`
+
+Record a blue banner paper refill: `storedBannerPages += addPages`. Mirrors `POST /:id/paper` exactly, against the independent banner pool.
+
+**Permission:** `PRINTER_WRITE`
+
+### Body — `AddPrinterBannerPaperDto`
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `addPages` | `number` | yes | integer, min `1`, max `100000` |
+
+```json
+{ "addPages": 500 }
+```
+
+### Response — `201 Created`
+
+The updated printer, with its new `storedBannerPages` (bare, no relations).
+
+```json
+{
+  "id": 3,
+  "name": "Front desk HP",
+  "printingPointId": 1,
+  "connectedUserId": 9,
+  "storedBannerPages": 620,
+  "minBannerPageThreshold": 10
 }
 ```
 

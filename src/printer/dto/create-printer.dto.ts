@@ -56,7 +56,8 @@ export class CreatePrinterDto {
   state?: PrinterState;
 
   /**
-   * Sheets currently loaded in the tray. Absolute — this *sets* the count.
+   * Plain-page sheets currently loaded in the tray. Absolute — this *sets* the
+   * count.
    *
    * For an admin correcting a wrong figure. To record a refill use
    * `POST /printer/:id/paper`, which adds instead: an absolute write here can
@@ -64,26 +65,58 @@ export class CreatePrinterDto {
    */
   @ApiPropertyOptional({
     description:
-      'Sheets of paper loaded in the tray. Sets the count absolutely; use POST /printer/:id/paper to add to it.',
+      'Sheets of plain paper loaded in the tray. Sets the count absolutely; use POST /printer/:id/paper to add to it.',
     minimum: 0,
   })
   @IsOptional()
   @IsInt()
   @Min(0)
-  storedPages?: number;
+  storedPlainPages?: number;
 
   /**
-   * Sheets the printer refuses to go below when accepting orders. 0 disables
-   * the reserve; the order still has to fit in the paper that is actually there.
+   * Plain-page sheets the printer refuses to go below when accepting orders. 0
+   * disables the reserve; the order still has to fit in the paper that is
+   * actually there.
    */
   @ApiPropertyOptional({
     description:
-      'Reserve floor in sheets. An order is refused if fulfilling it would leave the tray below this.',
+      'Reserve floor in plain-page sheets. An order is refused if fulfilling it would leave the tray below this.',
     minimum: 0,
     default: 30,
   })
   @IsOptional()
   @IsInt()
   @Min(0)
-  minPageThreshold?: number;
+  minPlainPageThreshold?: number;
+
+  /**
+   * Blue banner sheets currently loaded. Absolute — this *sets* the count. See
+   * `storedPlainPages`; same caveat, use `POST /printer/:id/banner-paper` to
+   * add to it instead.
+   */
+  @ApiPropertyOptional({
+    description:
+      'Sheets of blue banner paper loaded. Sets the count absolutely; use POST /printer/:id/banner-paper to add to it.',
+    minimum: 0,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  storedBannerPages?: number;
+
+  /**
+   * Blue banner sheets the printer refuses to go below when accepting orders.
+   * Independent of `minPlainPageThreshold` — every order draws exactly one
+   * banner sheet regardless of how many plain pages it prints.
+   */
+  @ApiPropertyOptional({
+    description:
+      'Reserve floor in blue banner sheets. An order is refused if fulfilling it would leave the banner stock below this.',
+    minimum: 0,
+    default: 0,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  minBannerPageThreshold?: number;
 }

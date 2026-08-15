@@ -13,6 +13,7 @@ import { PrinterService } from './printer.service';
 import { CreatePrinterDto } from './dto/create-printer.dto';
 import { UpdatePrinterDto } from './dto/update-printer.dto';
 import { AddPrinterPaperDto } from './dto/add-printer-paper.dto';
+import { AddPrinterBannerPaperDto } from './dto/add-printer-banner-paper.dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { RequirePermissionGuard } from '../auth/require-permission.guard';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
@@ -80,11 +81,13 @@ export class PrinterController {
   @Post(':id/paper')
   @RequirePermissions('PRINTER_WRITE')
   @ApiOperation({
-    summary: 'Record a paper refill (adds to the stored sheet count)',
+    summary:
+      'Record a plain-paper refill (adds to the stored plain-page count)',
   })
   @ApiResponse({
     status: 201,
-    description: 'Paper added. Returns the printer with its new storedPages.',
+    description:
+      'Paper added. Returns the printer with its new storedPlainPages.',
   })
   @ApiResponse({ status: 400, description: 'Bad Request.' })
   @ApiResponse({ status: 404, description: 'Printer not found.' })
@@ -93,6 +96,26 @@ export class PrinterController {
     @Body() addPrinterPaperDto: AddPrinterPaperDto,
   ) {
     return this.printerService.addPaper(id, addPrinterPaperDto);
+  }
+
+  @Post(':id/banner-paper')
+  @RequirePermissions('PRINTER_WRITE')
+  @ApiOperation({
+    summary:
+      'Record a blue banner paper refill (adds to the stored banner-page count)',
+  })
+  @ApiResponse({
+    status: 201,
+    description:
+      'Banner paper added. Returns the printer with its new storedBannerPages.',
+  })
+  @ApiResponse({ status: 400, description: 'Bad Request.' })
+  @ApiResponse({ status: 404, description: 'Printer not found.' })
+  addBannerPaper(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() addPrinterBannerPaperDto: AddPrinterBannerPaperDto,
+  ) {
+    return this.printerService.addBannerPaper(id, addPrinterBannerPaperDto);
   }
 
   @Delete(':id')

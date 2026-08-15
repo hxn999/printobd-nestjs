@@ -98,9 +98,9 @@ describe('PrintOrderService (payment gating)', () => {
         deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
         // Paper already committed by this printer's paid-but-unprinted orders.
         // Nothing owed by default, so the placement check sees the whole tray.
-        aggregate: jest
-          .fn()
-          .mockResolvedValue({ _sum: { sheetsRequired: null } }),
+        aggregate: jest.fn().mockResolvedValue({
+          _sum: { plainSheetsRequired: null, bannerSheetsRequired: null },
+        }),
       },
       print: { findMany: jest.fn().mockResolvedValue([]) },
       printOrderProgress: { upsert: jest.fn().mockResolvedValue({}) },
@@ -112,8 +112,10 @@ describe('PrintOrderService (payment gating)', () => {
           id: 5,
           connectedUserId: 9,
           state: 'ONLINE',
-          storedPages: 10000,
-          minPageThreshold: 30,
+          storedPlainPages: 10000,
+          minPlainPageThreshold: 30,
+          storedBannerPages: 10000,
+          minBannerPageThreshold: 0,
         }),
         update: jest.fn().mockResolvedValue({}),
       },
@@ -555,8 +557,10 @@ describe('PrintOrderService (payment gating)', () => {
         id: 5,
         connectedUserId: 9,
         state,
-        storedPages: 10000,
-        minPageThreshold: 30,
+        storedPlainPages: 10000,
+        minPlainPageThreshold: 30,
+        storedBannerPages: 10000,
+        minBannerPageThreshold: 0,
       });
 
     it.each(['DRAINING', 'OFFLINE'])(
@@ -598,8 +602,10 @@ describe('PrintOrderService (payment gating)', () => {
         id: 5,
         connectedUserId: 9,
         state: 'DRAINING',
-        storedPages: 0,
-        minPageThreshold: 30,
+        storedPlainPages: 0,
+        minPlainPageThreshold: 30,
+        storedBannerPages: 0,
+        minBannerPageThreshold: 0,
       });
 
       await expect(service.create(dto, user)).rejects.toThrow(
@@ -623,46 +629,53 @@ describe('PrintOrderService (payment gating)', () => {
   });
 
   /**
-   * Paper stock. The fixture file is 2 pages, so the default order is
-   * 2 sheets + 1 banner = 3.
+   * Paper stock. The fixture file is 2 pages, so the default order needs 2
+   * plain sheets, plus 1 blue banner sheet drawn from the separate banner pool.
    *
    * Accepting an order a printer cannot finish takes the customer's money for a
    * job that will stall at OUT_OF_PAPER, so the check has to run before the
    * order row exists — not before the payment session, which is too late.
    */
   describe('create — paper stock', () => {
-    /** Load the tray with exactly `storedPages`, reserve `minPageThreshold`. */
-    const withTray = (storedPages: number, minPageThreshold = 30) =>
+    /**
+     * Load the plain-page tray with exactly `storedPlainPages`, reserve
+     * `minPlainPageThreshold`. Banner pool is left abundant (10000 / 0) so
+     * these cases exercise only the plain pool — banner-pool behaviour has its
+     * own describe block below.
+     */
+    const withTray = (storedPlainPages: number, minPlainPageThreshold = 30) =>
       prisma.printer.findUnique.mockResolvedValue({
         id: 5,
         connectedUserId: 9,
         state: 'ONLINE',
-        storedPages,
-        minPageThreshold,
+        storedPlainPages,
+        minPlainPageThreshold,
+        storedBannerPages: 10000,
+        minBannerPageThreshold: 0,
       });
 
-    it('reserves a sheet for the banner on top of the printed pages', async () => {
+    it('freezes the plain and banner sheet counts separately', async () => {
       await service.create(dto, user);
 
-      expect(prisma.printOrder.create.mock.calls[0][0].data.sheetsRequired).toBe(
-        3,
-      );
+      const { data } = prisma.printOrder.create.mock.calls[0][0];
+      expect(data.plainSheetsRequired).toBe(2);
+      expect(data.bannerSheetsRequired).toBe(1);
     });
 
     it('accepts an order that lands exactly on the reserve', async () => {
-      // The worked example: 35 loaded, 5 needed, floor of 30. 35 - 5 = 30, and
-      // the floor is inclusive — a shop that says "never below 30" means 30 is
-      // acceptable.
-      withTray(35);
-      const fiveSheets = {
+      // The worked example: 34 loaded, 4 plain sheets needed (2-page file,
+      // 2 copies), floor of 30. 34 - 4 = 30, and the floor is inclusive — a
+      // shop that says "never below 30" means 30 is acceptable.
+      withTray(34);
+      const fourSheets = {
         ...dto,
         prints: [{ fileProcessId: 1, name: 'doc', copies: 2 }],
       };
 
-      await expect(service.create(fiveSheets, user)).resolves.toBeDefined();
-      expect(prisma.printOrder.create.mock.calls[0][0].data.sheetsRequired).toBe(
-        5,
-      );
+      await expect(service.create(fourSheets, user)).resolves.toBeDefined();
+      expect(
+        prisma.printOrder.create.mock.calls[0][0].data.plainSheetsRequired,
+      ).toBe(4);
     });
 
     it('refuses an order that would break the reserve', async () => {
@@ -683,25 +696,25 @@ describe('PrintOrderService (payment gating)', () => {
     });
 
     it('counts sheets, not printed sides, for a duplex job', async () => {
-      // 2 pages duplex is one sheet, plus the banner.
+      // 2 pages duplex is one plain sheet; the banner is unaffected.
       await service.create(
         { ...dto, prints: [{ fileProcessId: 1, name: 'doc', sides: 'DOUBLE_SIDED' }] },
         user,
       );
 
-      expect(prisma.printOrder.create.mock.calls[0][0].data.sheetsRequired).toBe(
-        2,
-      );
+      const { data } = prisma.printOrder.create.mock.calls[0][0];
+      expect(data.plainSheetsRequired).toBe(1);
+      expect(data.bannerSheetsRequired).toBe(1);
     });
 
     it('subtracts paper already owed by orders that have not printed yet', async () => {
-      // The tray holds 40 but 8 sheets are spoken for by paid, unprinted jobs.
-      // 40 - 8 = 32 available, minus this order's 3 = 29, under the floor of 30.
-      // Without the committed-orders term this would be accepted and the queue
-      // would run the shop dry.
+      // The tray holds 40 but 9 plain sheets are spoken for by paid, unprinted
+      // jobs. 40 - 9 = 31 available, minus this order's 2 = 29, under the floor
+      // of 30. Without the committed-orders term this would be accepted and the
+      // queue would run the shop dry.
       withTray(40);
       prisma.printOrder.aggregate.mockResolvedValue({
-        _sum: { sheetsRequired: 8 },
+        _sum: { plainSheetsRequired: 9, bannerSheetsRequired: 0 },
       });
 
       await expect(service.create(dto, user)).rejects.toThrow(
@@ -726,11 +739,11 @@ describe('PrintOrderService (payment gating)', () => {
     });
 
     it('says how many sheets are needed and how many are spare', async () => {
-      // 32 - 30 leaves 2 spare against the 3 this order needs.
-      withTray(32);
+      // 31 - 30 leaves 1 spare against the 2 this order needs.
+      withTray(31);
 
       await expect(service.create(dto, user)).rejects.toThrow(
-        /needs 3 sheets, 2 available/,
+        /needs 2 sheets, 1 available/,
       );
     });
 
@@ -740,6 +753,89 @@ describe('PrintOrderService (payment gating)', () => {
       withTray(5);
 
       await expect(service.create(dto, user)).rejects.toThrow(/0 available/);
+    });
+  });
+
+  /**
+   * The blue banner pool. Independent of the plain-page pool above: every
+   * order draws exactly one banner sheet regardless of how many plain pages it
+   * prints, so it has its own stock, its own reserve, and its own refusal.
+   */
+  describe('create — banner paper stock', () => {
+    /**
+     * Load the banner pool with exactly `storedBannerPages`, reserve
+     * `minBannerPageThreshold`. Plain pool is left abundant (10000 / 30) so
+     * these cases exercise only the banner pool.
+     */
+    const withBannerTray = (
+      storedBannerPages: number,
+      minBannerPageThreshold = 0,
+    ) =>
+      prisma.printer.findUnique.mockResolvedValue({
+        id: 5,
+        connectedUserId: 9,
+        state: 'ONLINE',
+        storedPlainPages: 10000,
+        minPlainPageThreshold: 30,
+        storedBannerPages,
+        minBannerPageThreshold,
+      });
+
+    it('refuses an order when the banner pool is empty', async () => {
+      withBannerTray(0);
+
+      await expect(service.create(dto, user)).rejects.toThrow(
+        /blue banner paper/,
+      );
+      expect(prisma.printOrder.create).not.toHaveBeenCalled();
+      expect(payments.createPaymentSession).not.toHaveBeenCalled();
+    });
+
+    it('accepts an order that lands exactly on the banner reserve', async () => {
+      // 5 loaded, reserve 4: 5 - 1 = 4, and the floor is inclusive.
+      withBannerTray(5, 4);
+
+      await expect(service.create(dto, user)).resolves.toBeDefined();
+    });
+
+    it('refuses an order that would break the banner reserve', async () => {
+      // 4 loaded, reserve 4: 4 - 1 = 3, below the floor.
+      withBannerTray(4, 4);
+
+      await expect(service.create(dto, user)).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('subtracts banner sheets already owed by orders that have not printed yet', async () => {
+      // 5 loaded, 4 already committed by paid-but-unprinted orders: 5 - 4 = 1
+      // available, exactly enough for this order's 1 banner sheet.
+      withBannerTray(5);
+      prisma.printOrder.aggregate.mockResolvedValue({
+        _sum: { plainSheetsRequired: 0, bannerSheetsRequired: 5 },
+      });
+
+      await expect(service.create(dto, user)).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('checks the plain pool before the banner pool', async () => {
+      // Both pools are short. The plain-pool message should win, since that
+      // check runs first — same ordering as the state-vs-paper case above.
+      prisma.printer.findUnique.mockResolvedValue({
+        id: 5,
+        connectedUserId: 9,
+        state: 'ONLINE',
+        storedPlainPages: 0,
+        minPlainPageThreshold: 30,
+        storedBannerPages: 0,
+        minBannerPageThreshold: 0,
+      });
+
+      await expect(service.create(dto, user)).rejects.toThrow(
+        /plain paper/,
+      );
     });
   });
 
@@ -1027,8 +1123,9 @@ describe('PrintOrderService (payment gating)', () => {
 
   describe('findPrinterOrders — printer state', () => {
     // State now arrives with the cached printer identity rather than from a
-    // findUnique here. `storedPages` is deliberately not part of that shape —
-    // it moves mid-print and must never be served from cache.
+    // findUnique here. `storedPlainPages`/`storedBannerPages` are deliberately
+    // not part of that shape — they move mid-print and must never be served
+    // from cache.
     const inState = (state: string) =>
       deviceIdentity.resolvePrinterIdentity.mockResolvedValue({
         id: 5,
@@ -1225,7 +1322,13 @@ describe('PrintOrderService (payment gating)', () => {
 
     it('updates a paid order', async () => {
       prisma.printOrder.findMany.mockResolvedValue([
-        { id: 1, printerId: 5, status: 'RECEIVED', sheetsRequired: 3 },
+        {
+          id: 1,
+          printerId: 5,
+          status: 'RECEIVED',
+          plainSheetsRequired: 3,
+          bannerSheetsRequired: 1,
+        },
       ]);
 
       await expect(service.updateStatuses(7, updates)).resolves.toEqual({
@@ -1383,9 +1486,15 @@ describe('PrintOrderService (payment gating)', () => {
      * `paperDeductedAt`, and these cases are what pin that.
      */
     describe('paper deduction', () => {
-      const received = (sheetsRequired = 6) =>
+      const received = (plainSheetsRequired = 6, bannerSheetsRequired = 1) =>
         prisma.printOrder.findMany.mockResolvedValue([
-          { id: 1, printerId: 5, status: 'RECEIVED', sheetsRequired },
+          {
+            id: 1,
+            printerId: 5,
+            status: 'RECEIVED',
+            plainSheetsRequired,
+            bannerSheetsRequired,
+          },
         ]);
 
       /** Status write succeeds; the paper claim resolves to `claimed`. */
@@ -1394,8 +1503,8 @@ describe('PrintOrderService (payment gating)', () => {
           .mockResolvedValueOnce({ count: 1 })
           .mockResolvedValueOnce({ count: claimed ? 1 : 0 });
 
-      it('takes the order’s sheets out of the tray when it prints', async () => {
-        received(6);
+      it('takes the order’s sheets out of both trays when it prints', async () => {
+        received(6, 1);
         claim(true);
 
         await service.updateStatuses(7, {
@@ -1405,8 +1514,12 @@ describe('PrintOrderService (payment gating)', () => {
         expect(prisma.printer.update).toHaveBeenCalledWith({
           where: { id: 5 },
           // `decrement`, not a computed absolute: a refill landing at the same
-          // moment has to add to whatever this leaves behind.
-          data: { storedPages: { decrement: 6 } },
+          // moment has to add to whatever this leaves behind. Both pools move
+          // together, from the same claimed order.
+          data: {
+            storedPlainPages: { decrement: 6 },
+            storedBannerPages: { decrement: 1 },
+          },
         });
       });
 
@@ -1438,7 +1551,7 @@ describe('PrintOrderService (payment gating)', () => {
       });
 
       it('deducts for SENT too, since RECEIVED may skip PRINTED entirely', async () => {
-        received(4);
+        received(4, 1);
         claim(true);
 
         await service.updateStatuses(7, {
@@ -1447,7 +1560,10 @@ describe('PrintOrderService (payment gating)', () => {
 
         expect(prisma.printer.update).toHaveBeenCalledWith({
           where: { id: 5 },
-          data: { storedPages: { decrement: 4 } },
+          data: {
+            storedPlainPages: { decrement: 4 },
+            storedBannerPages: { decrement: 1 },
+          },
         });
       });
 
@@ -1462,7 +1578,13 @@ describe('PrintOrderService (payment gating)', () => {
         expect(prisma.printer.update).toHaveBeenCalledTimes(1);
 
         prisma.printOrder.findMany.mockResolvedValue([
-          { id: 1, printerId: 5, status: 'PRINTED', sheetsRequired: 6 },
+          {
+            id: 1,
+            printerId: 5,
+            status: 'PRINTED',
+            plainSheetsRequired: 6,
+            bannerSheetsRequired: 1,
+          },
         ]);
         claim(false);
 
@@ -1496,10 +1618,12 @@ describe('PrintOrderService (payment gating)', () => {
           id: 5,
           connectedUserId: 9,
           state: 'OFFLINE',
-          storedPages: 10000,
-          minPageThreshold: 30,
+          storedPlainPages: 10000,
+          minPlainPageThreshold: 30,
+          storedBannerPages: 10000,
+          minBannerPageThreshold: 0,
         });
-        received(6);
+        received(6, 1);
         claim(true);
 
         await expect(
@@ -1510,14 +1634,29 @@ describe('PrintOrderService (payment gating)', () => {
 
         expect(prisma.printer.update).toHaveBeenCalledWith({
           where: { id: 5 },
-          data: { storedPages: { decrement: 6 } },
+          data: {
+            storedPlainPages: { decrement: 6 },
+            storedBannerPages: { decrement: 1 },
+          },
         });
       });
 
       it('deducts each order in a batch against its own sheet count', async () => {
         prisma.printOrder.findMany.mockResolvedValue([
-          { id: 1, printerId: 5, status: 'RECEIVED', sheetsRequired: 3 },
-          { id: 2, printerId: 5, status: 'RECEIVED', sheetsRequired: 11 },
+          {
+            id: 1,
+            printerId: 5,
+            status: 'RECEIVED',
+            plainSheetsRequired: 3,
+            bannerSheetsRequired: 1,
+          },
+          {
+            id: 2,
+            printerId: 5,
+            status: 'RECEIVED',
+            plainSheetsRequired: 11,
+            bannerSheetsRequired: 1,
+          },
         ]);
         prisma.printOrder.updateMany.mockResolvedValue({ count: 1 });
 
@@ -1530,7 +1669,7 @@ describe('PrintOrderService (payment gating)', () => {
 
         expect(
           prisma.printer.update.mock.calls.map(
-            (c: any[]) => c[0].data.storedPages.decrement,
+            (c: any[]) => c[0].data.storedPlainPages.decrement,
           ),
         ).toEqual([3, 11]);
       });

@@ -64,11 +64,12 @@ export class DeviceIdentityService {
    * it is cached for 60s and invalidated by PrinterService on create/update/
    * remove — the only writers of the fields below.
    *
-   * `storedPages` is deliberately absent and must stay absent. It lives on
-   * this same row but is decremented inside the status transaction in
-   * PrintOrderService.updateStatuses, so a cached copy would be wrong within
-   * seconds — and, worse, would invite a future caller to trust it. The paper
-   * count has exactly one correct source and it is not this method.
+   * `storedPlainPages`/`storedBannerPages` are deliberately absent and must
+   * stay absent. They live on this same row but are decremented inside the
+   * status transaction in PrintOrderService.updateStatuses, so a cached copy
+   * would be wrong within seconds — and, worse, would invite a future caller to
+   * trust it. The paper counts have exactly one correct source and it is not
+   * this method.
    */
   async resolvePrinterIdentity(userId: number): Promise<PrinterIdentity> {
     const printer = await this.cache.wrap(

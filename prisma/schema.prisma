@@ -140,11 +140,21 @@ model Printer {
 
   /// Open for business, or not. See `PrinterState` for what each value gates.
   ///
-  /// Defaults to ONLINE: unlike `storedPages`, this must not change the
+  /// Defaults to ONLINE: unlike `storedPlainPages`, this must not change the
   /// behaviour of a single existing printer when it deploys.
   state PrinterState @default(ONLINE)
 
-  /// Sheets of paper currently loaded in the tray.
+  /// Deprecated: superseded by `storedPlainPages`. Kept only because
+  /// `deploy.ps1` never rolls back the database (expand/contract rule,
+  /// prisma/MIGRATIONS.md) — no code reads or writes this column any more.
+  /// Drop it in a later release, once nothing can roll back to code that still
+  /// does.
+  storedPages Int @default(0)
+
+  /// Deprecated: superseded by `minPlainPageThreshold`. See `storedPages`.
+  minPageThreshold Int @default(30)
+
+  /// Sheets of plain paper currently loaded in the tray.
   ///
   /// Decremented exactly once per order, when the order reaches PRINTED or SENT
   /// (see `PrintOrder.paperDeductedAt`). Refilled through
@@ -153,12 +163,26 @@ model Printer {
   /// Allowed to go negative. A machine that printed on paper we did not know
   /// about is a real state, and clamping at zero would hide it — the placement
   /// check reads a negative value as "no paper", which is the right answer.
-  storedPages Int @default(0)
+  storedPlainPages Int @default(0)
 
-  /// Reserve floor, in sheets. An order is refused at placement if fulfilling
-  /// it would leave the tray below this. Keeps a shop from being emptied by
-  /// customer orders with nothing left for walk-ins or a reprint.
-  minPageThreshold Int @default(30)
+  /// Reserve floor, in sheets, for the plain-page pool. An order is refused at
+  /// placement if fulfilling it would leave the tray below this. Keeps a shop
+  /// from being emptied by customer orders with nothing left for walk-ins or a
+  /// reprint.
+  minPlainPageThreshold Int @default(30)
+
+  /// Blue banner sheets currently loaded — the separator each order prints
+  /// ahead of its files (see `BANNER_SHEETS`). Independent pool from
+  /// `storedPlainPages`: every order draws exactly one sheet from here
+  /// regardless of how many plain pages it prints. Same decrement/refill
+  /// lifecycle as `storedPlainPages`, via `POST /api/printer/:id/banner-paper`.
+  storedBannerPages Int @default(0)
+
+  /// Reserve floor, in sheets, for the blue-banner pool. Same semantics as
+  /// `minPlainPageThreshold` but enforced against `storedBannerPages`.
+  /// Defaults to 0 so existing printers are not retroactively blocked by a
+  /// reserve nobody configured.
+  minBannerPageThreshold Int @default(0)
 
   printingPoint PrintingPoint @relation(fields: [printingPointId], references: [id], onDelete: Cascade)
   connectedUser User?         @relation(fields: [connectedUserId], references: [id], onDelete: SetNull)
@@ -188,17 +212,32 @@ model PrintOrder {
   /// pricing became dynamic.
   rateCardId Int?
 
-  /// Physical sheets this order will pull out of the tray, banner included.
+  /// Deprecated: superseded by `plainSheetsRequired` + `bannerSheetsRequired`.
+  /// Kept only because `deploy.ps1` never rolls back the database
+  /// (expand/contract rule, prisma/MIGRATIONS.md) — no code reads or writes
+  /// this column any more. Drop it in a later release.
+  sheetsRequired Int @default(0)
+
+  /// Physical plain-paper sheets this order will pull out of the tray. Does
+  /// NOT include the banner — that is `bannerSheetsRequired` below, a separate
+  /// pool.
   ///
   /// Computed from the line items at placement and frozen here for the same
   /// reason `platformFee` is: the check that accepted the order and the
   /// deduction that pays for it must be the same number. Recomputing at print
   /// time would let an edit to the line items change what the tray is charged.
-  sheetsRequired Int @default(0)
+  plainSheetsRequired Int @default(0)
 
-  /// When `Printer.storedPages` was decremented for this order. Null means the
-  /// order still owes its paper — the placement check counts those sheets as
-  /// already committed so two orders cannot be accepted against the same stock.
+  /// Blue banner sheets this order will pull — always `BANNER_SHEETS` (1) at
+  /// creation time, frozen here for the same reason `plainSheetsRequired` is:
+  /// the placement check and the deduction must agree on the same number even
+  /// if `BANNER_SHEETS` changes later.
+  bannerSheetsRequired Int @default(1)
+
+  /// When `Printer.storedPlainPages`/`storedBannerPages` were decremented for
+  /// this order. Null means the order still owes its paper — the placement
+  /// check counts those sheets as already committed so two orders cannot be
+  /// accepted against the same stock.
   ///
   /// This is also the exactly-once guard: `updateStatuses` is idempotent by
   /// design (a retried batch may re-apply PRINTED), so the deduction is

@@ -109,26 +109,34 @@ Create an order from one or more of the caller's own (already-processed) uploads
 
 ### Paper availability
 
-The order's sheet count is computed from the same line-item options that priced it, and the printer must be able to cover it:
+The printer's paper is two **independent pools** — plain pages and blue banner pages — and the order must clear the reserve on both:
 
 ```
-sheetsRequired = Σ sheetsForPrint(print) + 1        # the +1 is the banner
-available      = printer.storedPages − (sheets owed by committed, undeducted orders)
+plainSheetsRequired  = Σ sheetsForPrint(print)
+bannerSheetsRequired = 1                             # fixed, once per order
 
-accepted  ⟺  available − sheetsRequired >= printer.minPageThreshold
+plainAvailable  = printer.storedPlainPages  − (plain sheets owed by committed, undeducted orders)
+bannerAvailable = printer.storedBannerPages − (banner sheets owed by committed, undeducted orders)
+
+accepted  ⟺  plainAvailable  − plainSheetsRequired  >= printer.minPlainPageThreshold
+         AND bannerAvailable − bannerSheetsRequired >= printer.minBannerPageThreshold
 ```
+
+The plain check runs first — an order short on both pools is refused with the plain-pool message.
 
 **Sheets, not printed sides.** A `DOUBLE_SIDED` print puts two sides on one piece of paper, so `sheetsForPrint` is `ceil(physicalSides / 2)` for duplex and `physicalSides` for simplex, then `× copies`. The rounding is per copy — 4 copies of a 3-side duplex job is 8 sheets, not 6.
 
-**The banner counts once per order**, not once per print: it is the separator sheet carrying `serialNo`, and there is one serial per order however many files it names.
+**The banner counts once per order**, not once per print, and is drawn from its own pool: it is the separator sheet carrying `serialNo`, and there is one serial per order however many files it names. `plainSheetsRequired` and `bannerSheetsRequired` are frozen onto the order at creation, the same way `platformFee` is, so a later change to how the banner is costed cannot retroactively change what an in-flight order owes.
 
-**Committed orders hold their paper.** An order that is paid but not yet printed has claimed its sheets — it just has not taken them out of the tray. Those sheets are subtracted from what a new order may use, so a burst of orders cannot all be accepted against the same stock. `AWAITING_PAYMENT` orders are deliberately **excluded**: they are unfulfillable by construction and mostly abandoned checkouts, and letting one hold paper hostage would take a shop offline for nothing.
+**Committed orders hold their paper.** An order that is paid but not yet printed has claimed its sheets from both pools — it just has not taken them out of the tray. Those sheets are subtracted from what a new order may use, so a burst of orders cannot all be accepted against the same stock. `AWAITING_PAYMENT` orders are deliberately **excluded**: they are unfulfillable by construction and mostly abandoned checkouts, and letting one hold paper hostage would take a shop offline for nothing.
 
-The reserve is **inclusive** — landing exactly on `minPageThreshold` is accepted. With a threshold of 30 and a 5-sheet order: 35 stored → accepted (leaves exactly 30); 33 stored → refused (would leave 28).
+Each reserve is **inclusive** — landing exactly on `minPlainPageThreshold`/`minBannerPageThreshold` is accepted. With a plain threshold of 30 and a 4-sheet order: 34 stored → accepted (leaves exactly 30); 33 stored → refused (would leave 29).
 
 The check runs **before** the order row is created and therefore before the payment gateway is ever contacted: an order that cannot be printed must never take the customer's money.
 
 > **Known race.** The availability read and the order write are not serialised, so two orders placed in the same instant can both pass against the same last sheets. The window is small and the failure mode is a job that waits for a refill rather than a mischarge; locking the printer row would close it and serialise every order on a shop behind one lock, which is worse.
+>
+> **Rollout note.** `storedBannerPages` starts at `0` on every existing printer — there was no banner pool before this feature. Every printer needs its banner stock entered through `POST /api/printer/:id/banner-paper` (or a `PATCH`) before it can accept orders again, even if its plain-page tray is already full.
 
 ### Response — `201 Created`
 
@@ -186,7 +194,8 @@ Each order includes `prints` (full rows) and `payments` (narrowed to the summary
       "name": "My print job",
       "status": "AWAITING_PAYMENT",
       "platformFee": 1,
-      "sheetsRequired": 6,
+      "plainSheetsRequired": 6,
+      "bannerSheetsRequired": 1,
       "paperDeductedAt": null,
       "createdAt": "2026-08-10T12:00:00.000Z",
       "serialDate": null,
@@ -319,14 +328,14 @@ Bulk, all-or-nothing status update for orders the caller's printer fulfils.
 
 ### Side effect — printer paper is deducted here
 
-Moving an order to **`PRINTED` or `SENT`** subtracts its `sheetsRequired` from `Printer.storedPages`, in the same transaction as the status write.
+Moving an order to **`PRINTED` or `SENT`** subtracts its `plainSheetsRequired` from `Printer.storedPlainPages` and its `bannerSheetsRequired` from `Printer.storedBannerPages`, in the same transaction as the status write. Both pools move together — one order, one claim.
 
 - **`SENT` as well as `PRINTED`**, because `RECEIVED → SENT` is a legal move that skips `PRINTED` entirely, and that order consumed paper just the same.
 - **Exactly once, forever.** The deduction is guarded on `PrintOrder.paperDeductedAt IS NULL`, not on the status transition — that transition is deliberately idempotent (re-sending a status you already sent is a success, not a `400`), so keying the decrement off it would subtract the sheets again on every retry. The first call claims the row and stamps the timestamp; every later call matches nothing and changes no stock. An order that goes `PRINTED` then `SENT` is deducted once, at `PRINTED`.
 - **Nothing is deducted if the batch rolls back** — the two writes share the transaction.
-- `storedPages` **may go negative.** A machine that printed on paper the backend did not know about is a real state; clamping at zero would hide it. The placement check reads a negative value as "no paper available", which is the correct response.
+- Both `storedPlainPages` and `storedBannerPages` **may go negative.** A machine that printed on paper the backend did not know about is a real state; clamping at zero would hide it. The placement check reads a negative value as "no paper available", which is the correct response.
 
-Clients do not opt into this and cannot suppress it. Refill through [`POST /api/printer/:id/paper`](../../printer/api-contract/README.md).
+Clients do not opt into this and cannot suppress it. Refill through [`POST /api/printer/:id/paper`](../../printer/api-contract/README.md) (plain) and [`POST /api/printer/:id/banner-paper`](../../printer/api-contract/README.md) (banner).
 
 ### Response — `200 OK`
 

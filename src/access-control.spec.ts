@@ -252,6 +252,7 @@ const ROUTES: RouteSpec[] = [
   R('PrinterController',      'findOne',           'get',    ':id',               '/api/printer/1',                     { permission: 'PRINTER_READ' }),
   R('PrinterController',      'update',            'patch',  ':id',               '/api/printer/1',                     { permission: 'PRINTER_WRITE' }, { name: 'x' }),
   R('PrinterController',      'addPaper',          'post',   ':id/paper',         '/api/printer/1/paper',               { permission: 'PRINTER_WRITE' }, { addPages: 500 }),
+  R('PrinterController',      'addBannerPaper',    'post',   ':id/banner-paper',  '/api/printer/1/banner-paper',        { permission: 'PRINTER_WRITE' }, { addPages: 500 }),
   R('PrinterController',      'remove',            'delete', ':id',               '/api/printer/1',                     { permission: 'PRINTER_WRITE' }),
 
   R('PermissionController',   'create',            'post',   '/',                 '/api/permission',                    { permission: 'PERMISSION_WRITE' }, { code: 'XX_R', module: 'X' }),

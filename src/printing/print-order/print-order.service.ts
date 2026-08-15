@@ -205,8 +205,10 @@ export class PrintOrderService {
         id: true,
         connectedUserId: true,
         state: true,
-        storedPages: true,
-        minPageThreshold: true,
+        storedPlainPages: true,
+        minPlainPageThreshold: true,
+        storedBannerPages: true,
+        minBannerPageThreshold: true,
       },
     });
 
@@ -340,11 +342,12 @@ export class PrintOrderService {
     // ─── 3. The printer must be holding enough paper to finish this ───────────
     // After pricing, because both walk the same resolved line-item options and
     // an unpriceable job should fail as unpriceable, not as out of paper.
-    const sheetsRequired = await this.assertPaperAvailable(
-      printer,
-      dto,
-      new Map([...fpMap].map(([id, fp]) => [id, fp.totalPages])),
-    );
+    const { plainSheetsRequired, bannerSheetsRequired } =
+      await this.assertPaperAvailable(
+        printer,
+        dto,
+        new Map([...fpMap].map(([id, fp]) => [id, fp.totalPages])),
+      );
 
     // ─── 4. Atomically create PrintOrder + all Prints ─────────────────────────
     // The `alreadyPrinted` check above reads and this writes, so two concurrent
@@ -357,7 +360,8 @@ export class PrintOrderService {
       dto,
       printsWithCost,
       rateCard,
-      sheetsRequired,
+      plainSheetsRequired,
+      bannerSheetsRequired,
     );
 
     this.logger.log(
@@ -416,16 +420,17 @@ export class PrintOrderService {
 
   /**
    * Refuse the order unless the printer can finish it and still hold its
-   * reserve, and return the sheets it will consume.
+   * reserve — on *both* pools, plain pages and blue banner pages — and return
+   * the sheets it will consume from each.
    *
-   * Availability is not simply `storedPages`. An order that is paid but not yet
-   * printed has already claimed its paper — it just has not taken it out of the
-   * tray. Counting only the stored figure would let ten orders arrive in a
-   * minute, each see a full tray, each be accepted, and nine of them stall at
-   * OUT_OF_PAPER having already taken the customer's money. So the sum below
-   * subtracts what is already committed:
+   * Availability is not simply `storedPlainPages`/`storedBannerPages`. An order
+   * that is paid but not yet printed has already claimed its paper — it just
+   * has not taken it out of the tray. Counting only the stored figure would let
+   * ten orders arrive in a minute, each see a full tray, each be accepted, and
+   * nine of them stall at OUT_OF_PAPER having already taken the customer's
+   * money. So the sum below subtracts what is already committed, per pool:
    *
-   *     available = storedPages - (sheets owed by orders not yet deducted)
+   *     available = storedXPages - (sheets owed by orders not yet deducted)
    *
    * `AWAITING_PAYMENT` is deliberately excluded from that sum. Those orders are
    * unfulfillable by construction and most of them are abandoned checkouts;
@@ -440,26 +445,33 @@ export class PrintOrderService {
    * than an occasional over-commit.
    */
   private async assertPaperAvailable(
-    printer: { id: number; storedPages: number; minPageThreshold: number },
+    printer: {
+      id: number;
+      storedPlainPages: number;
+      minPlainPageThreshold: number;
+      storedBannerPages: number;
+      minBannerPageThreshold: number;
+    },
     dto: CreatePrintOrderDto,
     totalPagesById: Map<number, number>,
-  ): Promise<number> {
+  ): Promise<{ plainSheetsRequired: number; bannerSheetsRequired: number }> {
     // Same defaults as pricing and as the persisted rows — a line item that
     // omits `sides` is single-sided everywhere or nowhere.
-    const sheetsRequired =
-      dto.prints.reduce(
-        (sum, p) =>
-          sum +
-          sheetsForPrint({
-            totalPages: totalPagesById.get(p.fileProcessId)!,
-            copies: p.copies ?? 1,
-            sides: p.sides ?? 'SINGLE_SIDED',
-            printPages: p.printPages ?? 'ALL',
-            pagesPerSlide: p.pagesPerSlide ?? 1,
-            pageRange: p.pageRange ?? null,
-          }),
-        0,
-      ) + BANNER_SHEETS;
+    const plainSheetsRequired = dto.prints.reduce(
+      (sum, p) =>
+        sum +
+        sheetsForPrint({
+          totalPages: totalPagesById.get(p.fileProcessId)!,
+          copies: p.copies ?? 1,
+          sides: p.sides ?? 'SINGLE_SIDED',
+          printPages: p.printPages ?? 'ALL',
+          pagesPerSlide: p.pagesPerSlide ?? 1,
+          pageRange: p.pageRange ?? null,
+        }),
+      0,
+    );
+    // Every order draws exactly one banner sheet, however many files it names.
+    const bannerSheetsRequired = BANNER_SHEETS;
 
     const owed = await this.prisma.printOrder.aggregate({
       where: {
@@ -467,29 +479,43 @@ export class PrintOrderService {
         status: { in: ['RECEIVED', 'PRINTED', 'SENT'] },
         paperDeductedAt: null,
       },
-      _sum: { sheetsRequired: true },
+      _sum: { plainSheetsRequired: true, bannerSheetsRequired: true },
     });
 
-    const committed = owed._sum.sheetsRequired ?? 0;
-    const available = printer.storedPages - committed;
-    const spare = available - printer.minPageThreshold;
+    const plainCommitted = owed._sum.plainSheetsRequired ?? 0;
+    const plainAvailable = printer.storedPlainPages - plainCommitted;
+    const plainSpare = plainAvailable - printer.minPlainPageThreshold;
 
-    if (sheetsRequired > spare) {
+    if (plainSheetsRequired > plainSpare) {
       // Names the shortfall rather than saying "out of paper": the customer can
       // see that a smaller job would go through, and the shop can see how much
-      // to load. `spare` is clamped at 0 in the message because a negative
+      // to load. `plainSpare` is clamped at 0 in the message because a negative
       // number here means the tray is already below its reserve, which is a
       // fact about the printer, not about this order.
       throw new BadRequestException(
-        `Printer ${printer.id} does not have enough paper for this order ` +
-          `(needs ${sheetsRequired} sheet${sheetsRequired === 1 ? '' : 's'}, ` +
-          `${Math.max(spare, 0)} available above its ` +
-          `${printer.minPageThreshold}-sheet reserve). Please try a smaller ` +
-          `job or another printing point.`,
+        `Printer ${printer.id} does not have enough plain paper for this ` +
+          `order (needs ${plainSheetsRequired} sheet${plainSheetsRequired === 1 ? '' : 's'}, ` +
+          `${Math.max(plainSpare, 0)} available above its ` +
+          `${printer.minPlainPageThreshold}-sheet reserve). Please try a ` +
+          `smaller job or another printing point.`,
       );
     }
 
-    return sheetsRequired;
+    const bannerCommitted = owed._sum.bannerSheetsRequired ?? 0;
+    const bannerAvailable = printer.storedBannerPages - bannerCommitted;
+    const bannerSpare = bannerAvailable - printer.minBannerPageThreshold;
+
+    if (bannerSheetsRequired > bannerSpare) {
+      throw new BadRequestException(
+        `Printer ${printer.id} does not have enough blue banner paper for ` +
+          `this order (needs ${bannerSheetsRequired} sheet, ` +
+          `${Math.max(bannerSpare, 0)} available above its ` +
+          `${printer.minBannerPageThreshold}-sheet reserve). Please choose ` +
+          `another printing point.`,
+      );
+    }
+
+    return { plainSheetsRequired, bannerSheetsRequired };
   }
 
   /**
@@ -501,7 +527,8 @@ export class PrintOrderService {
     dto: CreatePrintOrderDto,
     printsWithCost: Array<CreatePrintOrderDto['prints'][number] & { cost: number }>,
     rateCard: ResolvedRateCard,
-    sheetsRequired: number,
+    plainSheetsRequired: number,
+    bannerSheetsRequired: number,
   ) {
     try {
       return await this.createOrderTransaction(
@@ -509,7 +536,8 @@ export class PrintOrderService {
         dto,
         printsWithCost,
         rateCard,
-        sheetsRequired,
+        plainSheetsRequired,
+        bannerSheetsRequired,
       );
     } catch (err) {
       if (
@@ -529,7 +557,8 @@ export class PrintOrderService {
     dto: CreatePrintOrderDto,
     printsWithCost: Array<CreatePrintOrderDto['prints'][number] & { cost: number }>,
     rateCard: ResolvedRateCard,
-    sheetsRequired: number,
+    plainSheetsRequired: number,
+    bannerSheetsRequired: number,
   ) {
     return this.prisma.$transaction(async (tx) => {
       const createdOrder = await tx.printOrder.create({
@@ -550,10 +579,11 @@ export class PrintOrderService {
           // customer is asked to pay.
           platformFee: rateCard.platformFee,
           rateCardId: rateCard.id,
-          // Frozen for the same reason as the fee above: this is the number
-          // `updateStatuses` will subtract from the tray, and it must be the
-          // number the availability check accepted the order against.
-          sheetsRequired,
+          // Frozen for the same reason as the fee above: these are the numbers
+          // `updateStatuses` will subtract from the two trays, and they must be
+          // the numbers the availability check accepted the order against.
+          plainSheetsRequired,
+          bannerSheetsRequired,
           prints: {
             create: printsWithCost.map((p) => ({
               fileProcessId: p.fileProcessId,
@@ -922,9 +952,9 @@ export class PrintOrderService {
   }
 
   async updateStatuses(userId: number, updates: BulkUpdateOrderStatusDto) {
-    // Same cached identity as findPrinterOrders — `storedPages` is not among
-    // the fields it returns, and the paper decrement below reads it inside the
-    // transaction where it is correct.
+    // Same cached identity as findPrinterOrders — `storedPlainPages` and
+    // `storedBannerPages` are not among the fields it returns, and the paper
+    // decrement below reads them inside the transaction where it is correct.
     const printer = await this.deviceIdentity.resolvePrinterIdentity(userId);
 
     const orderIds = updates.orderStatus.map((u) => u.id);
@@ -947,8 +977,9 @@ export class PrintOrderService {
         id: true,
         printerId: true,
         status: true,
-        // The sheets this order will take out of the tray when it prints.
-        sheetsRequired: true,
+        // The sheets this order will take out of each tray when it prints.
+        plainSheetsRequired: true,
+        bannerSheetsRequired: true,
       },
     });
 
@@ -1045,8 +1076,14 @@ export class PrintOrderService {
               where: { id: printer.id },
               data: {
                 // `decrement`, not a read-modify-write: a refill landing at the
-                // same moment must add to whatever this leaves behind.
-                storedPages: { decrement: byId.get(u.id)!.sheetsRequired },
+                // same moment must add to whatever this leaves behind. Both
+                // pools decrement together — one order, one exactly-once claim.
+                storedPlainPages: {
+                  decrement: byId.get(u.id)!.plainSheetsRequired,
+                },
+                storedBannerPages: {
+                  decrement: byId.get(u.id)!.bannerSheetsRequired,
+                },
               },
             });
           }

@@ -6,6 +6,7 @@ import {
 import { CreatePrinterDto } from './dto/create-printer.dto';
 import { UpdatePrinterDto } from './dto/update-printer.dto';
 import { AddPrinterPaperDto } from './dto/add-printer-paper.dto';
+import { AddPrinterBannerPaperDto } from './dto/add-printer-banner-paper.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { CacheService } from '../lib/cache/cache.service';
 
@@ -135,7 +136,7 @@ export class PrinterService {
   }
 
   /**
-   * Record a paper refill: `storedPages += addPages`.
+   * Record a plain-paper refill: `storedPlainPages += addPages`.
    *
    * The increment is done by the database, not by reading the row and writing
    * a sum back. An order reaching PRINTED decrements the same column, and the
@@ -149,7 +150,25 @@ export class PrinterService {
     try {
       return await this.prisma.printer.update({
         where: { id },
-        data: { storedPages: { increment: dto.addPages } },
+        data: { storedPlainPages: { increment: dto.addPages } },
+      });
+    } catch (e) {
+      if (e.code === 'P2025') {
+        throw new NotFoundException(`Printer with ID ${id} not found`);
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * Record a blue banner paper refill: `storedBannerPages += addPages`.
+   * Mirrors `addPaper` exactly, against the independent banner pool.
+   */
+  async addBannerPaper(id: number, dto: AddPrinterBannerPaperDto) {
+    try {
+      return await this.prisma.printer.update({
+        where: { id },
+        data: { storedBannerPages: { increment: dto.addPages } },
       });
     } catch (e) {
       if (e.code === 'P2025') {

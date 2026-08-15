@@ -199,7 +199,11 @@ export const PrinterScalarFieldEnum = {
   connectedUserId: 'connectedUserId',
   state: 'state',
   storedPages: 'storedPages',
-  minPageThreshold: 'minPageThreshold'
+  minPageThreshold: 'minPageThreshold',
+  storedPlainPages: 'storedPlainPages',
+  minPlainPageThreshold: 'minPlainPageThreshold',
+  storedBannerPages: 'storedBannerPages',
+  minBannerPageThreshold: 'minBannerPageThreshold'
 } as const
 
 export type PrinterScalarFieldEnum = (typeof PrinterScalarFieldEnum)[keyof typeof PrinterScalarFieldEnum]
@@ -216,6 +220,8 @@ export const PrintOrderScalarFieldEnum = {
   createdAt: 'createdAt',
   rateCardId: 'rateCardId',
   sheetsRequired: 'sheetsRequired',
+  plainSheetsRequired: 'plainSheetsRequired',
+  bannerSheetsRequired: 'bannerSheetsRequired',
   paperDeductedAt: 'paperDeductedAt',
   serialDate: 'serialDate',
   serialSeq: 'serialSeq',
