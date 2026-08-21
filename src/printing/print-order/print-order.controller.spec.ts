@@ -43,6 +43,7 @@ describe('PrintOrderController', () => {
         'findAll',
         'findMine',
         'findOne',
+        'findOneForAdmin',
         'findPrinterOrders',
         'reportProgress',
         'updateStatus',
@@ -67,6 +68,26 @@ describe('PrintOrderController', () => {
         Reflect.getMetadata(
           PERMISSIONS_KEY,
           PrintOrderController.prototype.findAll,
+        ),
+      ).toEqual(['PRINT_ORDER_READ']);
+    });
+
+    /**
+     * The cross-tenant *detail* route, and the one that returns pricing inputs
+     * — per-page ink coverage and the rate grid behind a charge. It sits one
+     * character away from the owner-scoped `GET /:id`, so it is asserted
+     * separately rather than trusted to the blanket "declares a guard" case.
+     */
+    it('the cross-tenant detail route needs a permission too', () => {
+      const guards = Reflect.getMetadata(
+        GUARDS_METADATA,
+        PrintOrderController.prototype.findOneForAdmin,
+      );
+      expect(guards).toEqual([AuthGuard, RequirePermissionGuard]);
+      expect(
+        Reflect.getMetadata(
+          PERMISSIONS_KEY,
+          PrintOrderController.prototype.findOneForAdmin,
         ),
       ).toEqual(['PRINT_ORDER_READ']);
     });

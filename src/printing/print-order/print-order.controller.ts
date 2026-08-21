@@ -118,6 +118,31 @@ export class PrintOrderController {
     await this.printOrderService.reportProgress((req as any).user.id, id, dto);
   }
 
+  /**
+   * GET /print-order/:id/details
+   *
+   * The whole order, for an administrator: every line item's print settings,
+   * the upload behind it, its per-page ink coverage, the rate card that priced
+   * the order, and a per-side recomputation of how each price was reached.
+   *
+   * Separate from `GET /:id` below rather than a widening of it, because the two
+   * answer different questions for different callers. That route is owner- and
+   * operator-scoped and returns what a customer is entitled to see about their
+   * own order; this one is cross-tenant, gated on `PRINT_ORDER_READ`, and
+   * returns the pricing inputs — the same split as `GET /` versus
+   * `GET /my-prints`. An admin hitting `GET /:id` on a customer's order gets a
+   * 404, which is the whole reason this exists.
+   *
+   * Still no object keys: the nested `fileProcess` is narrowed to the
+   * processing facts, never `fileKey`/`fileUrl`/`printableKey`.
+   */
+  @Get(':id/details')
+  @UseGuards(AuthGuard, RequirePermissionGuard)
+  @RequirePermissions('PRINT_ORDER_READ')
+  findOneForAdmin(@Param('id', ParseIntPipe) id: number) {
+    return this.printOrderService.findOneForAdmin(id);
+  }
+
   @Get(':id')
   @UseGuards(PublicAuthGuard)
   findOne(@Param('id', ParseIntPipe) id: number, @Owner() owner: OwnerContext) {

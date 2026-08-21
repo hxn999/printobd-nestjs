@@ -120,6 +120,30 @@ export class PricingService {
   }
 
   /**
+   * One specific card, flattened for `cost.ts` — the card an *existing* order
+   * was priced by, not the one pricing new orders now.
+   *
+   * `getActiveCard` above is the wrong function for that and the difference is
+   * the whole point: a published card is immutable and every order records the
+   * `rateCardId` that priced it, so re-deriving an old order's price against
+   * today's active card would produce a confident, wrong answer the moment
+   * anyone changed the prices. Used by the admin order breakdown
+   * (`PrintOrderService.findOneForAdmin`).
+   *
+   * Returns `null` rather than throwing for a card that is missing or too
+   * incomplete to price with: the caller is explaining a charge that has
+   * already happened, and an unexplainable one must still render the order.
+   */
+  async getCardById(id: number): Promise<ResolvedRateCard | null> {
+    const card = await this.prisma.rateCard.findUnique({
+      where: { id },
+      include: CARD_INCLUDE,
+    });
+
+    return card ? this.resolve(card) : null;
+  }
+
+  /**
    * The active card as the public route returns it.
    *
    * Cached, unlike `getActiveCard` above, and the difference is worth being

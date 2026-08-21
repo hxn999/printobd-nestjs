@@ -55,7 +55,7 @@ describe('PrintOrderService (payment gating)', () => {
     resolvePrinterIdentity: jest.Mock;
   };
   let cache: ReturnType<typeof fakeCacheService>;
-  let pricing: { getActiveCard: jest.Mock };
+  let pricing: { getActiveCard: jest.Mock; getCardById: jest.Mock };
 
   const fileProcess = {
     id: 1,
@@ -88,6 +88,7 @@ describe('PrintOrderService (payment gating)', () => {
       printOrder: {
         create: jest.fn(),
         findFirst: jest.fn().mockResolvedValue(null),
+        findUnique: jest.fn().mockResolvedValue(null),
         findMany: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
         update: jest.fn().mockResolvedValue({}),
@@ -154,6 +155,9 @@ describe('PrintOrderService (payment gating)', () => {
         ...RATE_CARD,
         rates: { ...RATE_CARD.rates },
       }),
+      // The card an existing order was priced by — see findOneForAdmin. Null by
+      // default so a test that means to exercise it has to say so.
+      getCardById: jest.fn().mockResolvedValue(null),
     };
 
     payments = {
@@ -1118,6 +1122,184 @@ describe('PrintOrderService (payment gating)', () => {
       const where = prisma.printOrder.findFirst.mock.calls[0][0].where;
       expect(where.OR).toBeUndefined();
       expect(where).toEqual({ id: 1, userId: null, anonId: 'guest-a' });
+    });
+  });
+
+  /**
+   * The admin breakdown. Its job is to be *answerable* about a charge, so the
+   * cases here are: it reaches the coverage data at all, it prices against the
+   * card the order recorded rather than today's, it never widens the file join
+   * to an object key, and it survives inputs it can no longer re-derive instead
+   * of 500ing on a read-only screen.
+   */
+  describe('findOneForAdmin', () => {
+    /** Distinct per-tier rates, unlike RATE_CARD — otherwise tiering proves nothing. */
+    const TIERED_CARD: ResolvedRateCard = {
+      ...RATE_CARD,
+      id: 4,
+      rates: {
+        ...RATE_CARD.rates,
+        B_W_SINGLE_SIDED: [1.0, 2.0, 3.0],
+      },
+    };
+
+    // 5%, 20%, 60% against cutoffs 10/50 → tiers 0, 1, 2 → 1 + 2 + 3 = 6/copy.
+    const orderRow = {
+      id: 42,
+      userId: 7,
+      anonId: null,
+      printerId: 5,
+      name: 'order',
+      status: 'RECEIVED',
+      platformFee: 1,
+      rateCardId: 4,
+      plainSheetsRequired: 6,
+      bannerSheetsRequired: 1,
+      paperDeductedAt: null,
+      createdAt: new Date(),
+      prints: [
+        {
+          id: 1,
+          printOrderId: 42,
+          fileProcessId: 11,
+          name: 'doc',
+          copies: 2,
+          sides: 'SINGLE_SIDED',
+          printColor: 'B_W',
+          printPages: 'ALL',
+          pageRange: null,
+          pagesPerSlide: 1,
+          cost: 12,
+          fileProcess: {
+            id: 11,
+            jobId: 'job-11',
+            fileName: 'doc.pdf',
+            status: 'DONE',
+            totalPages: 3,
+            inkCoveragePct: [0.05, 0.2, 0.6],
+          },
+        },
+      ],
+      payments: [],
+      progress: null,
+      printer: { id: 5, name: 'P1', state: 'ONLINE' },
+      user: { id: 7, email: 'real@example.com', fullName: 'Real Name' },
+    };
+
+    beforeEach(() => {
+      prisma.printOrder.findUnique.mockResolvedValue(orderRow);
+      pricing.getCardById.mockResolvedValue({
+        ...TIERED_CARD,
+        rates: { ...TIERED_CARD.rates },
+      });
+    });
+
+    it('404s on an order that does not exist', async () => {
+      prisma.printOrder.findUnique.mockResolvedValue(null);
+
+      await expect(service.findOneForAdmin(999)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+
+    it('prices each side from its own page coverage', async () => {
+      const result = await service.findOneForAdmin(42);
+      const breakdown = result.prints[0].breakdown!;
+
+      expect(breakdown.pageCoveragePct).toEqual([5, 20, 60]);
+      expect(breakdown.sides.map((s) => s.tier)).toEqual([0, 1, 2]);
+      expect(breakdown.sides.map((s) => s.rate)).toEqual([1, 2, 3]);
+      expect(breakdown.sides.map((s) => s.pages)).toEqual([[1], [2], [3]]);
+      expect(breakdown.costPerCopy).toBe(6);
+      expect(breakdown.total).toBe(12);
+    });
+
+    it('prices against the card the ORDER recorded, not the active one', async () => {
+      await service.findOneForAdmin(42);
+
+      expect(pricing.getCardById).toHaveBeenCalledWith(4);
+      expect(pricing.getActiveCard).not.toHaveBeenCalled();
+    });
+
+    it('returns the stored cost as the price and the recomputation beside it', async () => {
+      const result = await service.findOneForAdmin(42);
+
+      expect(result.prints[0].cost).toBe(12);
+      expect(result.prints[0].recomputedCost).toBe(12);
+      expect(result.prints[0].matchesStoredCost).toBe(true);
+      expect(result.totals).toMatchObject({
+        printsCost: 12,
+        platformFee: 1,
+        total: 13,
+      });
+    });
+
+    it('flags a stored cost that no longer follows from the inputs', async () => {
+      prisma.printOrder.findUnique.mockResolvedValue({
+        ...orderRow,
+        prints: [{ ...orderRow.prints[0], cost: 99 }],
+      });
+
+      const result = await service.findOneForAdmin(42);
+
+      expect(result.prints[0].cost).toBe(99);
+      expect(result.prints[0].recomputedCost).toBe(12);
+      expect(result.prints[0].matchesStoredCost).toBe(false);
+      // The charge stands; the recomputation is an explanation, not a price.
+      expect(result.totals.printsCost).toBe(99);
+      expect(result.totals.matchesStored).toBe(false);
+    });
+
+    it('never selects an R2 object key on the nested fileProcess', async () => {
+      await service.findOneForAdmin(42);
+
+      const select =
+        prisma.printOrder.findUnique.mock.calls[0][0].include.prints.include
+          .fileProcess.select;
+
+      expect(select).not.toHaveProperty('fileKey');
+      expect(select).not.toHaveProperty('fileUrl');
+      expect(select).not.toHaveProperty('printableKey');
+      expect(select.inkCoveragePct).toBe(true);
+    });
+
+    it('explains itself instead of throwing when the order has no rate card', async () => {
+      prisma.printOrder.findUnique.mockResolvedValue({
+        ...orderRow,
+        rateCardId: null,
+      });
+
+      const result = await service.findOneForAdmin(42);
+
+      expect(pricing.getCardById).not.toHaveBeenCalled();
+      expect(result.prints[0].breakdown).toBeNull();
+      expect(result.prints[0].breakdownUnavailableReason).toContain(
+        'no rate card',
+      );
+      // Still renders the order and the money that actually changed hands.
+      expect(result.totals.total).toBe(13);
+      expect(result.totals.recomputedTotal).toBeNull();
+    });
+
+    it('reports an unpriceable line item rather than 500ing', async () => {
+      prisma.printOrder.findUnique.mockResolvedValue({
+        ...orderRow,
+        prints: [
+          {
+            ...orderRow.prints[0],
+            printPages: 'CUSTOM',
+            pageRange: '900-999',
+          },
+        ],
+      });
+
+      const result = await service.findOneForAdmin(42);
+
+      expect(result.prints[0].breakdown).toBeNull();
+      expect(result.prints[0].breakdownUnavailableReason).toContain(
+        'Cannot be re-derived',
+      );
+      expect(result.prints[0].matchesStoredCost).toBeNull();
     });
   });
 

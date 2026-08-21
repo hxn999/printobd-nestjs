@@ -16,6 +16,7 @@ A `PrintOrder` is a customer's purchase: one or more `Print` line items, a print
 | `GET /my-printer-orders` | `AuthGuard` | JWT (`req.user.id`) |
 | `POST /update-status` | `AuthGuard` | JWT (`req.user.id`) |
 | `POST /:id/progress` | `AuthGuard` | JWT (`req.user.id`) — the print client authenticates as the printer-connected user |
+| `GET /:id/details` | `AuthGuard` + `RequirePermissionGuard` (`PRINT_ORDER_READ`) | JWT (admin) |
 | `GET /:id` | `PublicAuthGuard` | `@Owner()` |
 | `DELETE /:id` | `PublicAuthGuard` | `@Owner()` |
 
@@ -44,6 +45,7 @@ AWAITING_PAYMENT --(verified payment)--> RECEIVED --> PRINTED --> SENT
 
 - Payment data is always narrowed to `PAYMENT_SUMMARY_SELECT`: `{ id, status, amount, currency, paidAt, createdAt }`. Raw gateway fields (`initResponse`, `callbackPayload`, `validationResponse`, `gatewayPageUrl`, `cardType`, `riskLevel`, `bankTranId`, etc.) never leave this API.
 - `findPrinterOrders` additionally narrows each print's nested `fileProcess` to `{ totalPages, inkCoveragePct }` and flattens those two fields onto the print itself — never `fileKey`/`fileUrl`.
+- `findOneForAdmin` (`GET /:id/details`) narrows the nested `fileProcess` to the processing facts — `{ id, jobId, fileName, status, totalPages, inkCoveragePct, createdAt, updatedAt }` — under the same rule: no `fileKey`/`fileUrl`/`printableKey`, ever.
 - `platformFee` is an integer taken from the **active rate card** and added once on top of the summed, rounded per-print costs. It is copied onto the order at creation, not read back at charge time, so a price change cannot alter what an existing order costs. The order also records `rateCardId` — the card that priced it. See the [Pricing module](../../pricing/api-contract/README.md).
 
 ---
@@ -404,6 +406,136 @@ The order must belong to the printer the resolved device is attached to, **and**
 
 ---
 
+## `GET /api/print-order/:id/details`
+
+Everything about one order, for an operator who has to answer a question about it — most often *why does this cost this much*.
+
+**Permission:** `PRINT_ORDER_READ`
+
+Unscoped and cross-tenant, like `GET /`, and deliberately **not** a widening of `GET /:id` below. That route is scoped to the owner (or the operator of the printer fulfilling the order), so an administrator opening a customer's order there gets a `404`. The split mirrors `GET /` versus `GET /my-prints`: one route answers "what is this customer entitled to see about their own order", this one answers "what did we charge, and why".
+
+### Path params
+
+| Param | Type |
+|---|---|
+| `id` | integer |
+
+### What it carries that the listing does not
+
+1. **The `fileProcess` behind each line item** — narrowed to the processing facts (`id`, `jobId`, `fileName`, `status`, `totalPages`, `inkCoveragePct`, `createdAt`, `updatedAt`). Never `fileKey` / `fileUrl` / `printableKey`: an R2 object key does not leave this API, and `GET /file-process/:id/download-url` stays the only path to the bytes. `inkCoveragePct` is the field this route exists for — it decides the rate tier every printed side is billed at, and before this route it was reachable from no admin-scoped endpoint at all.
+2. **The order's own rate card**, resolved from `rateCardId` — not the active one. A published card is immutable and every order records which card priced it, so this stays correct after a price change, which is exactly when someone asks.
+3. **A per-side cost breakdown** from `explainCostWithCoverages` (`src/lib/cost.ts`) — the same function whose `.total` charged the customer. `calculateCostWithCoverages` is now a thin read of it, so the number and its explanation cannot drift apart.
+
+### The breakdown explains the price, it is not the price
+
+`Print.cost` is what was charged and is returned untouched. `recomputedCost` sits beside it, with `matchesStoredCost` false where the two disagree — a coverage array rewritten by a reprocess, say. The stored number still stands; rendering the recomputed one as "the price" would make this display a second, unauthoritative pricing engine.
+
+Anything unpriceable is reported, never thrown: `breakdown` is `null` and `breakdownUnavailableReason` says why (no `rateCardId`, deleted upload, a page range that no longer selects a page). A read-only admin screen must not 500 on history the database no longer holds intact.
+
+### Response — `200 OK`
+
+```jsonc
+{
+  "id": 15,
+  "userId": 1,
+  "printerId": 3,
+  "name": "My print job",
+  "status": "RECEIVED",
+  "platformFee": 1,
+  "rateCardId": 4,
+  "serialNo": "08-100",
+  "createdAt": "2026-08-10T12:00:00.000Z",
+
+  "printer": {
+    "id": 3, "name": "Printer A", "state": "ONLINE",
+    "printingPoint": { "id": 2, "name": "Library", "varsity": { "id": 1, "name": "BUET" } }
+  },
+  "user": { "id": 1, "email": "a@b.com", "fullName": "A B" },
+  "payments": [ { "id": 101, "status": "SUCCESS", "amount": "13.00", "currency": "BDT", "paidAt": "...", "createdAt": "..." } ],
+  "progress": { "state": "PRINTING", "chunksDone": 1, "chunksTotal": 3, "sheetsDone": 2, "attentionReason": null },
+
+  "rateCard": {
+    "id": 4, "platformFee": 1, "tier0MaxPct": 10, "tier1MaxPct": 50,
+    "rates": { "B_W_SINGLE_SIDED": [1, 2, 3], "B_W_DOUBLE_SIDED": [1, 2, 3], "COLOR_SINGLE_SIDED": [2, 4, 6], "COLOR_DOUBLE_SIDED": [2, 4, 6] }
+  },
+
+  "prints": [
+    {
+      "id": 7, "printOrderId": 15, "fileProcessId": 11, "name": "doc",
+      "copies": 2, "sides": "SINGLE_SIDED", "printColor": "B_W",
+      "printPages": "ALL", "pageRange": null, "pagesPerSlide": 1,
+      "cost": 12,
+
+      "fileProcess": {
+        "id": 11, "jobId": "job-11", "fileName": "doc.pdf", "status": "DONE",
+        "totalPages": 3, "inkCoveragePct": [0.05, 0.2, 0.6],
+        "createdAt": "...", "updatedAt": "..."
+      },
+
+      "breakdown": {
+        "rateCardId": 4, "tier0MaxPct": 10, "tier1MaxPct": 50,
+        "rateKey": "B_W_SINGLE_SIDED", "rates": [1, 2, 3],
+        "totalPages": 3,
+        "selectedPages": [1, 2, 3],
+        "pageCoveragePct": [5, 20, 60],      // 0–100, as pricing saw them
+        "pageCoverageKnown": [true, true, true],
+        "pagesPerSlide": 1,
+        "sides": [
+          { "side": 1, "pages": [1], "coveragePct": 5,  "tier": 0, "ratedAs": "SINGLE_SIDED", "rate": 1 },
+          { "side": 2, "pages": [2], "coveragePct": 20, "tier": 1, "ratedAs": "SINGLE_SIDED", "rate": 2 },
+          { "side": 3, "pages": [3], "coveragePct": 60, "tier": 2, "ratedAs": "SINGLE_SIDED", "rate": 3 }
+        ],
+        "sheetsPerCopy": 3,
+        "costPerCopy": 6,
+        "copies": 2,
+        "total": 12,
+        "lastSideBilledSingle": false
+      },
+      "breakdownUnavailableReason": null,
+      "recomputedCost": 12,
+      "matchesStoredCost": true
+    }
+  ],
+
+  "totals": {
+    "printsCost": 12,          // summed, already-rounded Print.cost
+    "platformFee": 1,          // frozen on the order, not read back from the card
+    "total": 13,
+    "recomputedPrintsCost": 12,
+    "recomputedTotal": 13,
+    "matchesStored": true
+  },
+
+  "paper": {
+    "plainSheetsRequired": 6,
+    "bannerSheetsRequired": 1,
+    "totalSheetsRequired": 7,
+    "paperDeductedAt": null    // null while the order still owes its paper
+  }
+}
+```
+
+Field-level notes on the breakdown:
+
+| Field | Meaning |
+|---|---|
+| `sides` | The unit the price is computed in. Under N-up several source pages share a side; under duplex two sides share a sheet. A per-page display would misdescribe exactly the jobs someone asks about. |
+| `sides[].coveragePct` | The sum of the side's page coverages divided by `pagesPerSlide` — **not** by how many pages landed on it, so a partial final slide is cheaper. Reproduces what the customer was charged rather than tidying it up. |
+| `sides[].ratedAs` | The row the side billed from. `SINGLE_SIDED` on the last side of an odd-length duplex job — that sheet has a blank back and went through the machine single-sided. |
+| `pageCoveragePct` | What pricing *saw*, not what the worker wrote: 0–100, padded to `totalPages`, with anything missing or unparseable already defaulted to 100. |
+| `pageCoverageKnown` | `false` where the entry above is that default rather than a measurement — i.e. where the customer paid top tier for want of data. |
+
+### Errors
+
+| Status | Cause |
+|---|---|
+| `400` | `id` is not an integer |
+| `401` | Missing/invalid access token |
+| `403` | Missing `PRINT_ORDER_READ` |
+| `404` | Order doesn't exist |
+
+---
+
 ## `GET /api/print-order/:id`
 
 Fetch one order.
@@ -485,5 +617,6 @@ Cancel/abandon an order, releasing its files for reuse. Owner-only (a printer op
 | GET | `/api/print-order/my-printer-orders` | `AuthGuard` | — | `200` |
 | POST | `/api/print-order/update-status` | `AuthGuard` | `BulkUpdateOrderStatusDto` | `200` |
 | POST | `/api/print-order/:id/progress` | `AuthGuard` | `ReportProgressDto` | `204` |
+| GET | `/api/print-order/:id/details` | `AuthGuard` + `PRINT_ORDER_READ` | — | `200` |
 | GET | `/api/print-order/:id` | `PublicAuthGuard` | — | `200` |
 | DELETE | `/api/print-order/:id` | `PublicAuthGuard` | — | `200` |

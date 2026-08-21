@@ -216,6 +216,11 @@ const ROUTES: RouteSpec[] = [
   R('FileProcessController',  'findAll',           'get',    '/',                 '/api/file-process',                  { permission: 'FILE_PROCESS_READ' }),
   R('PrintController',        'findAll',           'get',    '/',                 '/api/print',                         { permission: 'PRINT_READ' }),
   R('PrintOrderController',   'findAll',           'get',    '/',                 '/api/print-order',                   { permission: 'PRINT_ORDER_READ' }),
+  // The cross-tenant *detail* route: per-page ink coverage, the rate card an
+  // order was priced by, and the per-side arithmetic behind each charge. Same
+  // permission as the listing, and deliberately not a widening of the
+  // owner-scoped `GET /print-order/:id` two blocks up.
+  R('PrintOrderController',   'findOneForAdmin',   'get',    ':id/details',       '/api/print-order/1/details',          { permission: 'PRINT_ORDER_READ' }),
 
   // Reading the *active* card is open: a customer is entitled to know the price
   // before they upload anything, and the public projection carries prices only.

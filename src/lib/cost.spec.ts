@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import {
   calculateCostWithCoverages,
+  explainCostWithCoverages,
   parsePageRange,
   sheetsForPrint,
   BANNER_SHEETS,
@@ -887,5 +888,128 @@ describe('parsePageRange', () => {
         expect(parse(input, 10).length).toBeGreaterThan(0);
       }
     });
+  });
+});
+
+/**
+ * The breakdown behind the number — what the admin order screen renders to
+ * answer "why does this cost this much".
+ *
+ * The contract worth defending is that it is not a *second* pricing engine:
+ * `calculateCostWithCoverages` is a read of `.total`, so every price assertion
+ * in the block above is already a test of this function. What is left to prove
+ * is that the per-side detail describes the same arithmetic — the tier each
+ * side landed in, the row it billed from, and the pages that made up its
+ * coverage.
+ */
+describe('explainCostWithCoverages', () => {
+  const explain = (overrides: Partial<CostInput> = {}) =>
+    explainCostWithCoverages({ ...base, ...overrides } as CostInput);
+
+  it('totals exactly what the money function charges', () => {
+    const input = {
+      totalPages: 7,
+      copies: 3,
+      sides: 'DOUBLE_SIDED',
+      coverages: [0.05, 0.6, 0.2, 0.9, 0.05, 0.3, 0.7],
+      rateCard: SIDED_CARD,
+    };
+
+    expect(explain(input).total).toBe(cost(input));
+  });
+
+  it('tiers each side from its own page coverage', () => {
+    const result = explain({
+      totalPages: 3,
+      coverages: [0.05, 0.2, 0.6],
+      rateCard: TIERED_CARD,
+    });
+
+    expect(result.sides.map((s) => s.tier)).toEqual([0, 1, 2]);
+    expect(result.sides.map((s) => s.rate)).toEqual([1, 10, 100]);
+    expect(result.costPerCopy).toBe(111);
+  });
+
+  it('names the source pages laid onto each side under N-up', () => {
+    const result = explain({
+      totalPages: 5,
+      pagesPerSlide: 2,
+      coverages: fullCoverage(5),
+    });
+
+    expect(result.sides.map((s) => s.pages)).toEqual([[1, 2], [3, 4], [5]]);
+  });
+
+  it('reports the odd last side of a duplex job as billed single-sided', () => {
+    const result = explain({
+      totalPages: 3,
+      sides: 'DOUBLE_SIDED',
+      coverages: fullCoverage(3),
+      rateCard: SIDED_CARD,
+    });
+
+    expect(result.lastSideBilledSingle).toBe(true);
+    expect(result.sides.map((s) => s.ratedAs)).toEqual([
+      'DOUBLE_SIDED',
+      'DOUBLE_SIDED',
+      'SINGLE_SIDED',
+    ]);
+    // The blank-backed sheet bills from the single-sided row: 2 + 2 + 5.
+    expect(result.costPerCopy).toBe(9);
+  });
+
+  it('reports a page charged at the unknown-coverage default as unmeasured', () => {
+    const result = explain({
+      totalPages: 3,
+      // Only the first page was measured; the rest are missing entirely.
+      coverages: [0.05],
+      rateCard: TIERED_CARD,
+    });
+
+    expect(result.pageCoveragePct).toEqual([5, 100, 100]);
+    expect(result.pageCoverageKnown).toEqual([true, false, false]);
+    // Missing coverage is charged top tier, not cheapest — the point of the
+    // default. This is what makes an inflated price explainable after the fact.
+    expect(result.sides.map((s) => s.tier)).toEqual([0, 2, 2]);
+  });
+
+  it('lists only the pages a custom range actually prints', () => {
+    const result = explain({
+      totalPages: 10,
+      printPages: 'CUSTOM',
+      pageRange: '2-4,9',
+      coverages: fullCoverage(10),
+    });
+
+    expect(result.selectedPages).toEqual([2, 3, 4, 9]);
+    expect(result.sides).toHaveLength(4);
+    // Coverage is still reported for the whole document, not just the selection.
+    expect(result.pageCoveragePct).toHaveLength(10);
+  });
+
+  it('counts sheets, not sides, for a duplex job', () => {
+    const result = explain({
+      totalPages: 5,
+      sides: 'DOUBLE_SIDED',
+      coverages: fullCoverage(5),
+    });
+
+    expect(result.sides).toHaveLength(5);
+    expect(result.sheetsPerCopy).toBe(3);
+    expect(result.sheetsPerCopy).toBe(
+      sheetsForPrint({
+        totalPages: 5,
+        copies: 1,
+        sides: 'DOUBLE_SIDED',
+        printPages: 'ALL',
+        pagesPerSlide: 1,
+      }),
+    );
+  });
+
+  it('refuses what pricing refuses, rather than explaining a made-up price', () => {
+    expect(() =>
+      explain({ totalPages: 3, printPages: 'CUSTOM', pageRange: '900-999' }),
+    ).toThrow(BadRequestException);
   });
 });

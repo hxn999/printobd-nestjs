@@ -9,6 +9,8 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import {
   BANNER_SHEETS,
   calculateCostWithCoverages,
+  CostBreakdown,
+  explainCostWithCoverages,
   ResolvedRateCard,
   sheetsForPrint,
 } from 'src/lib/cost';
@@ -64,6 +66,29 @@ const PAYMENT_SUMMARY_SELECT = {
   paidAt: true,
   createdAt: true,
 } satisfies Prisma.PaymentTransactionSelect;
+
+/**
+ * The processing facts about an upload, for the admin order breakdown.
+ *
+ * `select`, not `include`, and for the reason stated at `loadPrinterOrdersPage`:
+ * an `include` carries `fileKey`, `fileUrl` and `printableKey`, and an R2 object
+ * key must never leave this API. `GET /file-process/:id/download-url` is the
+ * only sanctioned path to the bytes and it re-authorises before it signs.
+ *
+ * `inkCoveragePct` is the field this whole route exists for — it is the input
+ * that decides which rate tier every printed side is billed at, and until now it
+ * was reachable from no admin-scoped route at all.
+ */
+const ADMIN_FILE_PROCESS_SELECT = {
+  id: true,
+  jobId: true,
+  fileName: true,
+  status: true,
+  totalPages: true,
+  inkCoveragePct: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.FileProcessSelect;
 
 const STATUS_RANK: Record<string, number> = {
   AWAITING_PAYMENT: 0,
@@ -696,6 +721,190 @@ export class PrintOrderService {
       throw new NotFoundException(`PrintOrder ${id} not found`);
     }
     return record;
+  }
+
+  /**
+   * Everything about one order, for an operator who has to answer a question
+   * about it — most often "why does this cost this much".
+   *
+   * Unscoped, cross-tenant, `PRINT_ORDER_READ`. It exists because `findOne`
+   * above cannot serve this: that route is scoped to the owner (or the operator
+   * of the printer fulfilling it), so an administrator looking at someone
+   * else's order gets a 404. `findAll` returns the same order rows but without
+   * the uploads behind them, so ink coverage — the input that decides the tier
+   * every side is billed at — was reachable nowhere in the admin API.
+   *
+   * Three things are joined here that the listing does not carry:
+   *
+   * 1. the `fileProcess` behind each line item, narrowed to the processing
+   *    facts — never `fileKey`/`fileUrl`/`printableKey`. The rule the rest of
+   *    this file follows holds here too: an object key must not leave this API,
+   *    and `GET /file-process/:id/download-url` stays the only way to bytes;
+   * 2. the **order's own** rate card (`rateCardId`), not the active one. A
+   *    published card is immutable and the order records which one priced it,
+   *    so this stays correct after a price change — which is exactly when
+   *    somebody asks;
+   * 3. a per-side cost breakdown recomputed by `explainCostWithCoverages`, the
+   *    same function whose `.total` charged the customer.
+   *
+   * The breakdown is an *explanation*, never the price: `Print.cost` is what was
+   * charged and is returned untouched beside it. Where the two disagree —
+   * a coverage array rewritten by a reprocess, a rate row edited on a draft that
+   * was later activated — `matchesStoredCost` is false and the stored number
+   * still wins. Silently rendering the recomputed figure as "the price" would
+   * turn a display into a second, unauthoritative pricing engine.
+   */
+  async findOneForAdmin(id: number) {
+    const order = await this.prisma.printOrder.findUnique({
+      where: { id },
+      include: {
+        prints: {
+          include: {
+            fileProcess: { select: ADMIN_FILE_PROCESS_SELECT },
+          },
+          orderBy: { id: 'asc' },
+        },
+        payments: { select: PAYMENT_SUMMARY_SELECT },
+        progress: true,
+        printer: {
+          select: {
+            id: true,
+            name: true,
+            state: true,
+            printingPoint: {
+              select: {
+                id: true,
+                name: true,
+                varsity: { select: { id: true, name: true } },
+              },
+            },
+          },
+        },
+        user: { select: { id: true, email: true, fullName: true } },
+      },
+    });
+
+    if (!order) {
+      throw new NotFoundException(`PrintOrder ${id} not found`);
+    }
+
+    // One read for the whole order, not one per line item: every print on an
+    // order was priced by the same card (see `create` — the card is fetched once,
+    // outside the map, for exactly this reason).
+    const rateCard = order.rateCardId
+      ? await this.pricingService.getCardById(order.rateCardId)
+      : null;
+
+    const prints = order.prints.map((print) => {
+      const { breakdown, reason } = this.explainPrintCost(print, rateCard);
+      const recomputedCost = breakdown ? Math.round(breakdown.total) : null;
+
+      return {
+        ...print,
+        breakdown,
+        /** Why there is no breakdown, in words, when there is none. */
+        breakdownUnavailableReason: reason,
+        recomputedCost,
+        matchesStoredCost:
+          recomputedCost === null ? null : recomputedCost === print.cost,
+      };
+    });
+
+    const printsCost = order.prints.reduce((sum, p) => sum + p.cost, 0);
+    const recomputable = prints.every((p) => p.recomputedCost !== null);
+    const recomputedPrintsCost = recomputable
+      ? prints.reduce((sum, p) => sum + (p.recomputedCost ?? 0), 0)
+      : null;
+
+    return {
+      ...order,
+      prints,
+      // The flattened card, plus the platform fee as the card states it *today*.
+      // `order.platformFee` is the one that was charged; they differ only if the
+      // card was somehow edited after activation, and seeing both is the point.
+      rateCard,
+      totals: {
+        /** Summed, already-rounded `Print.cost` — what the line items cost. */
+        printsCost,
+        /** Frozen on the order at creation, not read back from the card. */
+        platformFee: order.platformFee,
+        total: printsCost + order.platformFee,
+        recomputedPrintsCost,
+        recomputedTotal:
+          recomputedPrintsCost === null
+            ? null
+            : recomputedPrintsCost + order.platformFee,
+        /** False means a stored price no longer follows from today's inputs. */
+        matchesStored:
+          recomputedPrintsCost === null
+            ? null
+            : recomputedPrintsCost === printsCost,
+      },
+      paper: {
+        /** Frozen at placement; the tray is charged these, not a recount. */
+        plainSheetsRequired: order.plainSheetsRequired,
+        bannerSheetsRequired: order.bannerSheetsRequired,
+        totalSheetsRequired:
+          order.plainSheetsRequired + order.bannerSheetsRequired,
+        /** Null while the order still owes its paper. */
+        paperDeductedAt: order.paperDeductedAt,
+      },
+    };
+  }
+
+  /**
+   * Re-derive one line item's price, or say why it cannot be.
+   *
+   * Every failure here is a *missing input*, not a bad request: the order was
+   * priced successfully once, so anything unpriceable now is history the
+   * database no longer holds intact. `explainCostWithCoverages` throws on those
+   * — it is the checkout path's refusal to charge a wrong amount — and that
+   * refusal must not become a 500 on a read-only admin screen, so it is caught
+   * and reported as text next to the price that was actually charged.
+   */
+  private explainPrintCost(
+    print: Prisma.PrintGetPayload<{
+      include: { fileProcess: { select: typeof ADMIN_FILE_PROCESS_SELECT } };
+    }>,
+    rateCard: ResolvedRateCard | null,
+  ): { breakdown: CostBreakdown | null; reason: string | null } {
+    if (!rateCard) {
+      return {
+        breakdown: null,
+        reason:
+          'This order records no rate card, or the card it records no longer exists. ' +
+          'Orders placed before pricing became dynamic carry no rateCardId.',
+      };
+    }
+    if (!print.fileProcess) {
+      return {
+        breakdown: null,
+        reason:
+          'The upload behind this line item is no longer in the database.',
+      };
+    }
+
+    try {
+      return {
+        breakdown: explainCostWithCoverages({
+          totalPages: print.fileProcess.totalPages,
+          copies: print.copies,
+          sides: print.sides,
+          printColor: print.printColor,
+          printPages: print.printPages,
+          pagesPerSlide: print.pagesPerSlide,
+          pageRange: print.pageRange,
+          coverages: print.fileProcess.inkCoveragePct,
+          rateCard,
+        }),
+        reason: null,
+      };
+    } catch (error) {
+      return {
+        breakdown: null,
+        reason: `Cannot be re-derived: ${(error as Error).message}`,
+      };
+    }
   }
 
   /**

@@ -206,16 +206,94 @@ function normaliseCoverages(coverages: unknown[]): number[] {
 }
 
 /**
- * Calculate cost considering individual page coverage.
- * Useful for PDFs where coverage varies per page.
+ * One physical side of paper, as it was priced.
+ *
+ * The unit pricing actually works in — not a source page. Under N-up several
+ * source pages share a side; under duplex two sides share a sheet. Any
+ * explanation of a price that talks in source pages is therefore wrong for
+ * exactly the jobs where someone bothers to ask.
+ */
+export type PricedSide = {
+  /** 1-based position of this side within the document, in print order. */
+  side: number;
+  /**
+   * The 1-based source pages laid onto this side — `pagesPerSlide` of them,
+   * or fewer on a partial final slide.
+   */
+  pages: number[];
+  /**
+   * The coverage this side was tiered on: the sum of its pages' coverages
+   * divided by `pagesPerSlide` — **not** by how many pages actually landed on
+   * it. A partial final slide is therefore cheaper than a full one, which is
+   * the behaviour customers were charged under and is reproduced here rather
+   * than tidied up.
+   */
+  coveragePct: number;
+  tier: 0 | 1 | 2;
+  /**
+   * The rate row this side billed from. `SINGLE_SIDED` on the last side of an
+   * odd-length duplex job — that sheet has a blank back and went through the
+   * machine single-sided.
+   */
+  ratedAs: 'SINGLE_SIDED' | 'DOUBLE_SIDED';
+  /** Tk charged for this one side, before `copies`. */
+  rate: number;
+};
+
+/**
+ * Everything that went into one line item's price, at the granularity the
+ * price was actually computed at.
+ *
+ * Produced by the same pass that produces the number — see
+ * `calculateCostWithCoverages`, which is now this function's `.total`. An
+ * explanation derived by a second, parallel implementation would drift from the
+ * charge the first time either changed, and the whole point of it is to be
+ * answerable about money.
+ */
+export type CostBreakdown = {
+  /** The card these rates came from. */
+  rateCardId: number;
+  tier0MaxPct: number;
+  tier1MaxPct: number;
+  /** The `${printColor}_${sides}` row most sides billed from. */
+  rateKey: RateCardKey;
+  /** That row's three tier prices, Tk per side. */
+  rates: [number, number, number];
+  totalPages: number;
+  /** 1-based source pages this job prints — every page unless `printPages` is CUSTOM. */
+  selectedPages: number[];
+  /**
+   * Normalised 0–100 coverage for every source page, in page order and padded
+   * to `totalPages`. This is what pricing saw, not what the worker wrote:
+   * anything missing or unparseable reads as `UNKNOWN_COVERAGE_PCT`.
+   */
+  pageCoveragePct: number[];
+  /**
+   * `false` where the entry above is the unknown-coverage default rather than a
+   * measurement — i.e. where the customer was charged top tier for want of data.
+   */
+  pageCoverageKnown: boolean[];
+  pagesPerSlide: number;
+  sides: PricedSide[];
+  /** Sheets of paper one copy pulls; duplex puts two sides on one sheet. */
+  sheetsPerCopy: number;
+  /** Sum of `sides[].rate` — the cost of a single copy. */
+  costPerCopy: number;
+  copies: number;
+  /** `costPerCopy * copies`, unrounded. `Print.cost` is this, rounded. */
+  total: number;
+  /** True when the odd last side was billed from the single-sided row. */
+  lastSideBilledSingle: boolean;
+};
+
+/**
+ * Calculate cost considering individual page coverage, and show the working.
  *
  * Throws `BadRequestException` on any input it cannot price. It deliberately
  * has no "give up and return 0" path: this function's output *is* the money
  * charged, so a silent 0 is a free print order.
- *
- * @returns total cost in Tk (integer-safe float), always > 0
  */
-export function calculateCostWithCoverages({
+export function explainCostWithCoverages({
   totalPages,
   copies,
   sides,
@@ -236,7 +314,7 @@ export function calculateCostWithCoverages({
   coverages?: number[];
   /** Required. There is no default card: an unpriceable job must not be free. */
   rateCard: ResolvedRateCard;
-}): number {
+}): CostBreakdown {
   // ─── 0. Validate everything that divides or multiplies the price ───────────
   assertPositiveInt(totalPages, 'totalPages');
   assertPositiveInt(copies, 'copies');
@@ -284,6 +362,7 @@ export function calculateCostWithCoverages({
 
   // ─── 2. Group pages into physical slides (pagesPerSlide pages per side) ────
   const physicalSidesCoverages: number[] = [];
+  const sidePageNumbers: number[][] = [];
   for (let i = 0; i < selectedIndices.length; i += pagesPerSlide) {
     const group = selectedIndices.slice(i, i + pagesPerSlide);
     let totalCov = 0;
@@ -291,6 +370,7 @@ export function calculateCostWithCoverages({
       totalCov += coveragePercents[idx] ?? UNKNOWN_COVERAGE_PCT;
     }
     physicalSidesCoverages.push(totalCov / pagesPerSlide);
+    sidePageNumbers.push(group.map((idx) => idx + 1));
   }
 
   // ─── 3. Charge per printed side, at the rate the side was actually printed at ─
@@ -309,17 +389,78 @@ export function calculateCostWithCoverages({
   const lastSideIndex = physicalSidesCoverages.length - 1;
   const lastSideIsSingle = isDuplex && physicalSidesCoverages.length % 2 === 1;
 
-  let totalCost = 0;
+  let costPerCopy = 0;
+  const pricedSides: PricedSide[] = [];
 
   for (const [i, cov] of physicalSidesCoverages.entries()) {
-    const row =
-      lastSideIsSingle && i === lastSideIndex ? singleSidedRates : rates;
-    totalCost +=
-      row[coverageTier(cov, rateCard.tier0MaxPct, rateCard.tier1MaxPct)];
+    const billedSingle = lastSideIsSingle && i === lastSideIndex;
+    const row = billedSingle ? singleSidedRates : rates;
+    const tier = coverageTier(cov, rateCard.tier0MaxPct, rateCard.tier1MaxPct);
+    const rate = row[tier];
+    costPerCopy += rate;
+    pricedSides.push({
+      side: i + 1,
+      pages: sidePageNumbers[i],
+      coveragePct: cov,
+      tier,
+      ratedAs: isDuplex && !billedSingle ? 'DOUBLE_SIDED' : 'SINGLE_SIDED',
+      rate,
+    });
   }
 
-  // Every copy is the same document, so every copy has the same odd last sheet.
-  return totalCost * copies;
+  return {
+    rateCardId: rateCard.id,
+    tier0MaxPct: rateCard.tier0MaxPct,
+    tier1MaxPct: rateCard.tier1MaxPct,
+    rateKey: key,
+    rates,
+    totalPages,
+    selectedPages: selectedIndices.map((idx) => idx + 1),
+    pageCoveragePct: Array.from(
+      { length: totalPages },
+      (_, i) => coveragePercents[i] ?? UNKNOWN_COVERAGE_PCT,
+    ),
+    pageCoverageKnown: Array.from(
+      { length: totalPages },
+      (_, i) =>
+        coveragePercents[i] !== undefined &&
+        coveragePercents[i] !== UNKNOWN_COVERAGE_PCT,
+    ),
+    pagesPerSlide,
+    sides: pricedSides,
+    sheetsPerCopy: isDuplex
+      ? Math.ceil(physicalSidesCoverages.length / 2)
+      : physicalSidesCoverages.length,
+    costPerCopy,
+    copies,
+    // Every copy is the same document, so every copy has the same odd last sheet.
+    total: costPerCopy * copies,
+    lastSideBilledSingle: lastSideIsSingle,
+  };
+}
+
+/**
+ * Calculate cost considering individual page coverage.
+ * Useful for PDFs where coverage varies per page.
+ *
+ * The money. A thin read of `explainCostWithCoverages` rather than a second
+ * implementation — the number charged and the breakdown shown to whoever has to
+ * justify it come from the same pass, so they cannot disagree.
+ *
+ * @returns total cost in Tk (integer-safe float), always > 0
+ */
+export function calculateCostWithCoverages(args: {
+  totalPages: number;
+  copies: number;
+  sides: string;
+  printColor: string;
+  printPages: string;
+  pagesPerSlide: number;
+  pageRange?: string | null;
+  coverages?: number[];
+  rateCard: ResolvedRateCard;
+}): number {
+  return explainCostWithCoverages(args).total;
 }
 
 /**
