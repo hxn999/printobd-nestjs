@@ -1,4 +1,4 @@
-import { IsInt, IsNotEmpty, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsNotEmpty, IsOptional, Max, Min } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 /**
@@ -27,4 +27,19 @@ export class AddPrinterPaperDto {
   // never runs out again.
   @Max(100000)
   addPages: number;
+
+  @ApiProperty({
+    description:
+      'Which cassette was refilled. Omitted means cassette 1, so callers that ' +
+      'predate per-cassette stock keep working unchanged.',
+    enum: [1, 2],
+    required: false,
+    example: 1,
+  })
+  // Optional, defaulting to cassette 1 in the service rather than here: an
+  // absent value and an explicit 1 must be indistinguishable, and a @Min/@Max
+  // pair would let 0 through as "unset" on a client that marshals zero values.
+  @IsOptional()
+  @IsIn([1, 2])
+  cassette?: number;
 }

@@ -61,6 +61,7 @@ export const ModelName = {
   Varsity: 'Varsity',
   PrintingPoint: 'PrintingPoint',
   Printer: 'Printer',
+  PrinterPaperConsumption: 'PrinterPaperConsumption',
   PrintOrder: 'PrintOrder',
   PrintOrderSerialCounter: 'PrintOrderSerialCounter',
   Print: 'Print',
@@ -203,10 +204,27 @@ export const PrinterScalarFieldEnum = {
   storedPlainPages: 'storedPlainPages',
   minPlainPageThreshold: 'minPlainPageThreshold',
   storedBannerPages: 'storedBannerPages',
-  minBannerPageThreshold: 'minBannerPageThreshold'
+  minBannerPageThreshold: 'minBannerPageThreshold',
+  storedPlainPagesC1: 'storedPlainPagesC1',
+  storedPlainPagesC2: 'storedPlainPagesC2',
+  minPlainPageThresholdC1: 'minPlainPageThresholdC1',
+  plainCassetteCapacity: 'plainCassetteCapacity'
 } as const
 
 export type PrinterScalarFieldEnum = (typeof PrinterScalarFieldEnum)[keyof typeof PrinterScalarFieldEnum]
+
+
+export const PrinterPaperConsumptionScalarFieldEnum = {
+  id: 'id',
+  printerId: 'printerId',
+  printOrderId: 'printOrderId',
+  idemKey: 'idemKey',
+  cassette: 'cassette',
+  sheets: 'sheets',
+  createdAt: 'createdAt'
+} as const
+
+export type PrinterPaperConsumptionScalarFieldEnum = (typeof PrinterPaperConsumptionScalarFieldEnum)[keyof typeof PrinterPaperConsumptionScalarFieldEnum]
 
 
 export const PrintOrderScalarFieldEnum = {
@@ -223,6 +241,7 @@ export const PrintOrderScalarFieldEnum = {
   plainSheetsRequired: 'plainSheetsRequired',
   bannerSheetsRequired: 'bannerSheetsRequired',
   paperDeductedAt: 'paperDeductedAt',
+  plainSheetsConsumed: 'plainSheetsConsumed',
   serialDate: 'serialDate',
   serialSeq: 'serialSeq',
   serialNo: 'serialNo'

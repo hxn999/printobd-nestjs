@@ -4,10 +4,11 @@
 // Get a free hosted Postgres database in seconds: `npx create-db`
 
 generator client {
-  provider        = "prisma-client"
-  output          = "../src/generated/prisma"
-  moduleFormat    = "cjs"
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
 }
+
 datasource db {
   provider = "postgresql"
 }
@@ -184,12 +185,75 @@ model Printer {
   /// reserve nobody configured.
   minBannerPageThreshold Int @default(0)
 
+  /// Plain sheets in cassette 1 and cassette 2, the two physical trays the
+  /// print client pulls from. Together these supersede `storedPlainPages`: the
+  /// placement check reads their sum, and the client is told which one to use
+  /// per chunk (`GET /api/printer/paper/next-tray`).
+  ///
+  /// Unlike `storedPlainPages`, these are decremented **incrementally, as each
+  /// chunk finishes printing**, not once when the order completes. That is what
+  /// makes per-chunk tray selection possible at all: if stock only moved at
+  /// PRINTED the tray answer could not change while an order was still running,
+  /// so an order could never switch cassettes mid-way.
+  ///
+  /// Allowed to go negative, for the same reason `storedPlainPages` is.
+  storedPlainPagesC1 Int @default(0)
+
+  storedPlainPagesC2 Int @default(0)
+
+  /// Switch point, in sheets, for cassette 1. Once `storedPlainPagesC1` is at
+  /// or below this, the client is sent to cassette 2 instead.
+  ///
+  /// Deliberately not the same knob as `minPlainPageThreshold`: this decides
+  /// *which tray* an accepted order prints from, while `minPlainPageThreshold`
+  /// decides whether an order is accepted at all. A shop hands cassette 1 over
+  /// to cassette 2 long before it is anywhere near refusing work.
+  minPlainPageThresholdC1 Int @default(30)
+
+  /// How many sheets a cassette holds when full. Display only, for the refill
+  /// UI — the refill endpoint does not clamp to it, because the operator
+  /// holding the ream is a better authority on what just went in than a number
+  /// in this column.
+  plainCassetteCapacity Int @default(500)
+
   printingPoint PrintingPoint @relation(fields: [printingPointId], references: [id], onDelete: Cascade)
   connectedUser User?         @relation(fields: [connectedUserId], references: [id], onDelete: SetNull)
 
-  printOrders    PrintOrder[]
-  serialCounters PrintOrderSerialCounter[]
-  devices        Device[]
+  printOrders      PrintOrder[]
+  serialCounters   PrintOrderSerialCounter[]
+  devices          Device[]
+  paperConsumption PrinterPaperConsumption[]
+}
+
+/// One chunk's worth of plain paper, already pulled out of a named cassette.
+///
+/// The print client splits a document into chunks and reports each one as it
+/// finishes, so stock falls while an order is still printing rather than in a
+/// single jump at the end. That is what lets the next chunk be sent to a
+/// different cassette than the last.
+///
+/// `idemKey` is the client's own per-chunk idempotency key (`printo:208:1:1:1`)
+/// — the same string it already uses to reconcile a chunk against CUPS. It is
+/// the dedupe guarantee: the client retries a failed report, and the unique
+/// index below is what stops a retry from charging the cassette twice. Nothing
+/// here is derived from the request's timing or ordering, so a report that
+/// arrives late, twice, or out of order still lands exactly once.
+model PrinterPaperConsumption {
+  id           Int      @id @default(autoincrement())
+  printerId    Int
+  printOrderId Int
+  idemKey      String
+  cassette     Int
+  sheets       Int
+  createdAt    DateTime @default(now())
+
+  printer    Printer    @relation(fields: [printerId], references: [id], onDelete: Cascade)
+  printOrder PrintOrder @relation(fields: [printOrderId], references: [id], onDelete: Cascade)
+
+  /// Scoped to the printer, not global: the key is only ever unique within the
+  /// machine that minted it, exactly like `Device.deviceId`.
+  @@unique([printerId, idemKey])
+  @@index([printOrderId])
 }
 
 // ============================================================
@@ -197,14 +261,14 @@ model Printer {
 // ============================================================
 
 model PrintOrder {
-  id        Int              @id @default(autoincrement())
-  userId    Int?
-  anonId    String? // UUID stored as String
-  printerId Int
-  name      String
-  status    PrintOrderStatus @default(AWAITING_PAYMENT)
-  platformFee Int            @default(1)
-  createdAt DateTime         @default(now())
+  id          Int              @id @default(autoincrement())
+  userId      Int?
+  anonId      String? // UUID stored as String
+  printerId   Int
+  name        String
+  status      PrintOrderStatus @default(AWAITING_PAYMENT)
+  platformFee Int              @default(1)
+  createdAt   DateTime         @default(now())
 
   /// The rate card that priced this order. `Print.cost` and `platformFee` above
   /// are the money — this only records *which* rates produced them, so a price
@@ -242,7 +306,22 @@ model PrintOrder {
   /// This is also the exactly-once guard: `updateStatuses` is idempotent by
   /// design (a retried batch may re-apply PRINTED), so the deduction is
   /// conditioned on this being null rather than on the status transition.
+  ///
+  /// Note that as of per-cassette stock most of an order's plain paper is
+  /// already gone by the time this is set — see `plainSheetsConsumed`. The
+  /// claim now settles the *remainder* rather than the whole order.
   paperDeductedAt DateTime?
+
+  /// Plain sheets this order has already had deducted, chunk by chunk, as the
+  /// client reported them (`POST /api/printer/paper/consume`).
+  ///
+  /// The placement check subtracts this from `plainSheetsRequired` so sheets
+  /// are not counted as still-owed once they have actually been taken out of a
+  /// cassette, and `updateStatuses` deducts only the difference. A client that
+  /// printed and then died without reporting leaves this short of
+  /// `plainSheetsRequired`, and that gap is exactly what the `paperDeductedAt`
+  /// claim exists to settle.
+  plainSheetsConsumed Int @default(0)
 
   // Counter-facing order number, minted only once a payment is verified (see
   // PrintOrderSerialCounter). Null for an order nobody ever paid for.
@@ -250,17 +329,18 @@ model PrintOrder {
   serialSeq  Int? // the numeric part: 100, 101, ...
   serialNo   String? // rendered for humans: "08-100"
 
-  user    User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  printer Printer @relation(fields: [printerId], references: [id], onDelete: Cascade)
+  user     User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  printer  Printer   @relation(fields: [printerId], references: [id], onDelete: Cascade)
   // Restrict, not SetNull: a card that priced real money must not be erasable.
   // Only drafts are deletable and a draft has never priced anything, so this
   // never fires in practice — it is here so that stays true.
   rateCard RateCard? @relation(fields: [rateCardId], references: [id], onDelete: Restrict)
 
-  prints   Print[]
-  payments PaymentTransaction[]
-  progress PrintOrderProgress?
-  feedback Feedback[]
+  prints           Print[]
+  payments         PaymentTransaction[]
+  progress         PrintOrderProgress?
+  feedback         Feedback[]
+  paperConsumption PrinterPaperConsumption[]
 
   @@unique([printerId, serialDate, serialSeq])
   @@index([printerId, serialDate])
@@ -284,11 +364,11 @@ model PrintOrderSerialCounter {
 }
 
 model Print {
-  id           Int    @id @default(autoincrement())
-  printOrderId Int
-  fileProcessId Int   @unique
-  name         String
-  copies       Int    @default(1)
+  id            Int    @id @default(autoincrement())
+  printOrderId  Int
+  fileProcessId Int    @unique
+  name          String
+  copies        Int    @default(1)
 
   sides         PrintSides @default(SINGLE_SIDED)
   printColor    PrintColor @default(B_W)
@@ -320,8 +400,8 @@ model FileProcess {
   // `fileUrl` is legacy — it held a permanent, publicly readable URL. Nullable
   // and no longer written for new uploads; kept only so rows created before
   // 20260728020000 stay downloadable.
-  fileKey        String?
-  fileUrl        String?
+  fileKey String?
+  fileUrl String?
 
   // The R2 key of the PDF the print client is actually served.
   //
@@ -339,7 +419,7 @@ model FileProcess {
   // NULL means no printable exists: a row from before this column, or one that
   // never reached DONE. Those are refused at download time rather than handing
   // the client something it cannot print; there is deliberately no backfill.
-  printableKey   String?
+  printableKey String?
 
   fileName       String? // display name; never used to build the R2 object key
   inkCoveragePct Float[]           @default([11])
@@ -355,7 +435,6 @@ model FileProcess {
   @@index([userId])
   @@index([anonId])
 }
-
 
 model PaymentTransaction {
   id Int @id @default(autoincrement())
@@ -484,22 +563,22 @@ model Device {
 /// One shipped log record. The device spools these to disk and retries until
 /// acknowledged, so the same batch arrives more than once as a matter of course.
 model DeviceLogEvent {
-  id           BigInt @id @default(autoincrement())
-  deviceRowId  Int
-  source       String // "client" | "updater" — seq is monotonic per source
+  id          BigInt   @id @default(autoincrement())
+  deviceRowId Int
+  source      String // "client" | "updater" — seq is monotonic per source
   /// Monotonic per (device, source). The dedupe key below is what makes a
   /// replayed batch a no-op instead of a duplicate.
-  seq          BigInt
+  seq         BigInt
   /// Device clock, unix ms. Kept alongside `receivedAt` because these machines
   /// often have no RTC and can believe it is 1970.
-  tsMs         BigInt
-  level        String
-  component    String
-  event        String?
-  orderId      Int?
-  message      String  @db.VarChar(200)
-  version      String?
-  receivedAt   DateTime @default(now())
+  tsMs        BigInt
+  level       String
+  component   String
+  event       String?
+  orderId     Int?
+  message     String   @db.VarChar(200)
+  version     String?
+  receivedAt  DateTime @default(now())
 
   device Device @relation(fields: [deviceRowId], references: [id], onDelete: Cascade)
 
@@ -577,10 +656,10 @@ model ReleaseSignature {
   id             Int    @id @default(autoincrement())
   releaseVersion String
   /// GOOS-GOARCH, with 32-bit arm rendered as armv7 — matches ReleaseArtifact.
-  arch  String
-  alg   String
-  keyId String
-  value String
+  arch           String
+  alg            String
+  keyId          String
+  value          String
 
   release Release @relation(fields: [releaseVersion], references: [version], onDelete: Cascade)
 

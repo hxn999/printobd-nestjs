@@ -36,6 +36,10 @@ export type PrinterAvgAggregateOutputType = {
   minPlainPageThreshold: number | null
   storedBannerPages: number | null
   minBannerPageThreshold: number | null
+  storedPlainPagesC1: number | null
+  storedPlainPagesC2: number | null
+  minPlainPageThresholdC1: number | null
+  plainCassetteCapacity: number | null
 }
 
 export type PrinterSumAggregateOutputType = {
@@ -48,6 +52,10 @@ export type PrinterSumAggregateOutputType = {
   minPlainPageThreshold: number | null
   storedBannerPages: number | null
   minBannerPageThreshold: number | null
+  storedPlainPagesC1: number | null
+  storedPlainPagesC2: number | null
+  minPlainPageThresholdC1: number | null
+  plainCassetteCapacity: number | null
 }
 
 export type PrinterMinAggregateOutputType = {
@@ -62,6 +70,10 @@ export type PrinterMinAggregateOutputType = {
   minPlainPageThreshold: number | null
   storedBannerPages: number | null
   minBannerPageThreshold: number | null
+  storedPlainPagesC1: number | null
+  storedPlainPagesC2: number | null
+  minPlainPageThresholdC1: number | null
+  plainCassetteCapacity: number | null
 }
 
 export type PrinterMaxAggregateOutputType = {
@@ -76,6 +88,10 @@ export type PrinterMaxAggregateOutputType = {
   minPlainPageThreshold: number | null
   storedBannerPages: number | null
   minBannerPageThreshold: number | null
+  storedPlainPagesC1: number | null
+  storedPlainPagesC2: number | null
+  minPlainPageThresholdC1: number | null
+  plainCassetteCapacity: number | null
 }
 
 export type PrinterCountAggregateOutputType = {
@@ -90,6 +106,10 @@ export type PrinterCountAggregateOutputType = {
   minPlainPageThreshold: number
   storedBannerPages: number
   minBannerPageThreshold: number
+  storedPlainPagesC1: number
+  storedPlainPagesC2: number
+  minPlainPageThresholdC1: number
+  plainCassetteCapacity: number
   _all: number
 }
 
@@ -104,6 +124,10 @@ export type PrinterAvgAggregateInputType = {
   minPlainPageThreshold?: true
   storedBannerPages?: true
   minBannerPageThreshold?: true
+  storedPlainPagesC1?: true
+  storedPlainPagesC2?: true
+  minPlainPageThresholdC1?: true
+  plainCassetteCapacity?: true
 }
 
 export type PrinterSumAggregateInputType = {
@@ -116,6 +140,10 @@ export type PrinterSumAggregateInputType = {
   minPlainPageThreshold?: true
   storedBannerPages?: true
   minBannerPageThreshold?: true
+  storedPlainPagesC1?: true
+  storedPlainPagesC2?: true
+  minPlainPageThresholdC1?: true
+  plainCassetteCapacity?: true
 }
 
 export type PrinterMinAggregateInputType = {
@@ -130,6 +158,10 @@ export type PrinterMinAggregateInputType = {
   minPlainPageThreshold?: true
   storedBannerPages?: true
   minBannerPageThreshold?: true
+  storedPlainPagesC1?: true
+  storedPlainPagesC2?: true
+  minPlainPageThresholdC1?: true
+  plainCassetteCapacity?: true
 }
 
 export type PrinterMaxAggregateInputType = {
@@ -144,6 +176,10 @@ export type PrinterMaxAggregateInputType = {
   minPlainPageThreshold?: true
   storedBannerPages?: true
   minBannerPageThreshold?: true
+  storedPlainPagesC1?: true
+  storedPlainPagesC2?: true
+  minPlainPageThresholdC1?: true
+  plainCassetteCapacity?: true
 }
 
 export type PrinterCountAggregateInputType = {
@@ -158,6 +194,10 @@ export type PrinterCountAggregateInputType = {
   minPlainPageThreshold?: true
   storedBannerPages?: true
   minBannerPageThreshold?: true
+  storedPlainPagesC1?: true
+  storedPlainPagesC2?: true
+  minPlainPageThresholdC1?: true
+  plainCassetteCapacity?: true
   _all?: true
 }
 
@@ -259,6 +299,10 @@ export type PrinterGroupByOutputType = {
   minPlainPageThreshold: number
   storedBannerPages: number
   minBannerPageThreshold: number
+  storedPlainPagesC1: number
+  storedPlainPagesC2: number
+  minPlainPageThresholdC1: number
+  plainCassetteCapacity: number
   _count: PrinterCountAggregateOutputType | null
   _avg: PrinterAvgAggregateOutputType | null
   _sum: PrinterSumAggregateOutputType | null
@@ -296,11 +340,16 @@ export type PrinterWhereInput = {
   minPlainPageThreshold?: Prisma.IntFilter<"Printer"> | number
   storedBannerPages?: Prisma.IntFilter<"Printer"> | number
   minBannerPageThreshold?: Prisma.IntFilter<"Printer"> | number
+  storedPlainPagesC1?: Prisma.IntFilter<"Printer"> | number
+  storedPlainPagesC2?: Prisma.IntFilter<"Printer"> | number
+  minPlainPageThresholdC1?: Prisma.IntFilter<"Printer"> | number
+  plainCassetteCapacity?: Prisma.IntFilter<"Printer"> | number
   printingPoint?: Prisma.XOR<Prisma.PrintingPointScalarRelationFilter, Prisma.PrintingPointWhereInput>
   connectedUser?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
   printOrders?: Prisma.PrintOrderListRelationFilter
   serialCounters?: Prisma.PrintOrderSerialCounterListRelationFilter
   devices?: Prisma.DeviceListRelationFilter
+  paperConsumption?: Prisma.PrinterPaperConsumptionListRelationFilter
 }
 
 export type PrinterOrderByWithRelationInput = {
@@ -315,11 +364,16 @@ export type PrinterOrderByWithRelationInput = {
   minPlainPageThreshold?: Prisma.SortOrder
   storedBannerPages?: Prisma.SortOrder
   minBannerPageThreshold?: Prisma.SortOrder
+  storedPlainPagesC1?: Prisma.SortOrder
+  storedPlainPagesC2?: Prisma.SortOrder
+  minPlainPageThresholdC1?: Prisma.SortOrder
+  plainCassetteCapacity?: Prisma.SortOrder
   printingPoint?: Prisma.PrintingPointOrderByWithRelationInput
   connectedUser?: Prisma.UserOrderByWithRelationInput
   printOrders?: Prisma.PrintOrderOrderByRelationAggregateInput
   serialCounters?: Prisma.PrintOrderSerialCounterOrderByRelationAggregateInput
   devices?: Prisma.DeviceOrderByRelationAggregateInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionOrderByRelationAggregateInput
 }
 
 export type PrinterWhereUniqueInput = Prisma.AtLeast<{
@@ -337,11 +391,16 @@ export type PrinterWhereUniqueInput = Prisma.AtLeast<{
   minPlainPageThreshold?: Prisma.IntFilter<"Printer"> | number
   storedBannerPages?: Prisma.IntFilter<"Printer"> | number
   minBannerPageThreshold?: Prisma.IntFilter<"Printer"> | number
+  storedPlainPagesC1?: Prisma.IntFilter<"Printer"> | number
+  storedPlainPagesC2?: Prisma.IntFilter<"Printer"> | number
+  minPlainPageThresholdC1?: Prisma.IntFilter<"Printer"> | number
+  plainCassetteCapacity?: Prisma.IntFilter<"Printer"> | number
   printingPoint?: Prisma.XOR<Prisma.PrintingPointScalarRelationFilter, Prisma.PrintingPointWhereInput>
   connectedUser?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
   printOrders?: Prisma.PrintOrderListRelationFilter
   serialCounters?: Prisma.PrintOrderSerialCounterListRelationFilter
   devices?: Prisma.DeviceListRelationFilter
+  paperConsumption?: Prisma.PrinterPaperConsumptionListRelationFilter
 }, "id" | "printingPointId" | "connectedUserId">
 
 export type PrinterOrderByWithAggregationInput = {
@@ -356,6 +415,10 @@ export type PrinterOrderByWithAggregationInput = {
   minPlainPageThreshold?: Prisma.SortOrder
   storedBannerPages?: Prisma.SortOrder
   minBannerPageThreshold?: Prisma.SortOrder
+  storedPlainPagesC1?: Prisma.SortOrder
+  storedPlainPagesC2?: Prisma.SortOrder
+  minPlainPageThresholdC1?: Prisma.SortOrder
+  plainCassetteCapacity?: Prisma.SortOrder
   _count?: Prisma.PrinterCountOrderByAggregateInput
   _avg?: Prisma.PrinterAvgOrderByAggregateInput
   _max?: Prisma.PrinterMaxOrderByAggregateInput
@@ -378,6 +441,10 @@ export type PrinterScalarWhereWithAggregatesInput = {
   minPlainPageThreshold?: Prisma.IntWithAggregatesFilter<"Printer"> | number
   storedBannerPages?: Prisma.IntWithAggregatesFilter<"Printer"> | number
   minBannerPageThreshold?: Prisma.IntWithAggregatesFilter<"Printer"> | number
+  storedPlainPagesC1?: Prisma.IntWithAggregatesFilter<"Printer"> | number
+  storedPlainPagesC2?: Prisma.IntWithAggregatesFilter<"Printer"> | number
+  minPlainPageThresholdC1?: Prisma.IntWithAggregatesFilter<"Printer"> | number
+  plainCassetteCapacity?: Prisma.IntWithAggregatesFilter<"Printer"> | number
 }
 
 export type PrinterCreateInput = {
@@ -389,11 +456,16 @@ export type PrinterCreateInput = {
   minPlainPageThreshold?: number
   storedBannerPages?: number
   minBannerPageThreshold?: number
+  storedPlainPagesC1?: number
+  storedPlainPagesC2?: number
+  minPlainPageThresholdC1?: number
+  plainCassetteCapacity?: number
   printingPoint: Prisma.PrintingPointCreateNestedOneWithoutPrinterInput
   connectedUser?: Prisma.UserCreateNestedOneWithoutConnectedPrinterInput
   printOrders?: Prisma.PrintOrderCreateNestedManyWithoutPrinterInput
   serialCounters?: Prisma.PrintOrderSerialCounterCreateNestedManyWithoutPrinterInput
   devices?: Prisma.DeviceCreateNestedManyWithoutPrinterInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionCreateNestedManyWithoutPrinterInput
 }
 
 export type PrinterUncheckedCreateInput = {
@@ -408,9 +480,14 @@ export type PrinterUncheckedCreateInput = {
   minPlainPageThreshold?: number
   storedBannerPages?: number
   minBannerPageThreshold?: number
+  storedPlainPagesC1?: number
+  storedPlainPagesC2?: number
+  minPlainPageThresholdC1?: number
+  plainCassetteCapacity?: number
   printOrders?: Prisma.PrintOrderUncheckedCreateNestedManyWithoutPrinterInput
   serialCounters?: Prisma.PrintOrderSerialCounterUncheckedCreateNestedManyWithoutPrinterInput
   devices?: Prisma.DeviceUncheckedCreateNestedManyWithoutPrinterInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedCreateNestedManyWithoutPrinterInput
 }
 
 export type PrinterUpdateInput = {
@@ -422,11 +499,16 @@ export type PrinterUpdateInput = {
   minPlainPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
   storedBannerPages?: Prisma.IntFieldUpdateOperationsInput | number
   minBannerPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC1?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC2?: Prisma.IntFieldUpdateOperationsInput | number
+  minPlainPageThresholdC1?: Prisma.IntFieldUpdateOperationsInput | number
+  plainCassetteCapacity?: Prisma.IntFieldUpdateOperationsInput | number
   printingPoint?: Prisma.PrintingPointUpdateOneRequiredWithoutPrinterNestedInput
   connectedUser?: Prisma.UserUpdateOneWithoutConnectedPrinterNestedInput
   printOrders?: Prisma.PrintOrderUpdateManyWithoutPrinterNestedInput
   serialCounters?: Prisma.PrintOrderSerialCounterUpdateManyWithoutPrinterNestedInput
   devices?: Prisma.DeviceUpdateManyWithoutPrinterNestedInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionUpdateManyWithoutPrinterNestedInput
 }
 
 export type PrinterUncheckedUpdateInput = {
@@ -441,9 +523,14 @@ export type PrinterUncheckedUpdateInput = {
   minPlainPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
   storedBannerPages?: Prisma.IntFieldUpdateOperationsInput | number
   minBannerPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC1?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC2?: Prisma.IntFieldUpdateOperationsInput | number
+  minPlainPageThresholdC1?: Prisma.IntFieldUpdateOperationsInput | number
+  plainCassetteCapacity?: Prisma.IntFieldUpdateOperationsInput | number
   printOrders?: Prisma.PrintOrderUncheckedUpdateManyWithoutPrinterNestedInput
   serialCounters?: Prisma.PrintOrderSerialCounterUncheckedUpdateManyWithoutPrinterNestedInput
   devices?: Prisma.DeviceUncheckedUpdateManyWithoutPrinterNestedInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedUpdateManyWithoutPrinterNestedInput
 }
 
 export type PrinterCreateManyInput = {
@@ -458,6 +545,10 @@ export type PrinterCreateManyInput = {
   minPlainPageThreshold?: number
   storedBannerPages?: number
   minBannerPageThreshold?: number
+  storedPlainPagesC1?: number
+  storedPlainPagesC2?: number
+  minPlainPageThresholdC1?: number
+  plainCassetteCapacity?: number
 }
 
 export type PrinterUpdateManyMutationInput = {
@@ -469,6 +560,10 @@ export type PrinterUpdateManyMutationInput = {
   minPlainPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
   storedBannerPages?: Prisma.IntFieldUpdateOperationsInput | number
   minBannerPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC1?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC2?: Prisma.IntFieldUpdateOperationsInput | number
+  minPlainPageThresholdC1?: Prisma.IntFieldUpdateOperationsInput | number
+  plainCassetteCapacity?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
 export type PrinterUncheckedUpdateManyInput = {
@@ -483,6 +578,10 @@ export type PrinterUncheckedUpdateManyInput = {
   minPlainPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
   storedBannerPages?: Prisma.IntFieldUpdateOperationsInput | number
   minBannerPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC1?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC2?: Prisma.IntFieldUpdateOperationsInput | number
+  minPlainPageThresholdC1?: Prisma.IntFieldUpdateOperationsInput | number
+  plainCassetteCapacity?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
 export type PrinterNullableScalarRelationFilter = {
@@ -502,6 +601,10 @@ export type PrinterCountOrderByAggregateInput = {
   minPlainPageThreshold?: Prisma.SortOrder
   storedBannerPages?: Prisma.SortOrder
   minBannerPageThreshold?: Prisma.SortOrder
+  storedPlainPagesC1?: Prisma.SortOrder
+  storedPlainPagesC2?: Prisma.SortOrder
+  minPlainPageThresholdC1?: Prisma.SortOrder
+  plainCassetteCapacity?: Prisma.SortOrder
 }
 
 export type PrinterAvgOrderByAggregateInput = {
@@ -514,6 +617,10 @@ export type PrinterAvgOrderByAggregateInput = {
   minPlainPageThreshold?: Prisma.SortOrder
   storedBannerPages?: Prisma.SortOrder
   minBannerPageThreshold?: Prisma.SortOrder
+  storedPlainPagesC1?: Prisma.SortOrder
+  storedPlainPagesC2?: Prisma.SortOrder
+  minPlainPageThresholdC1?: Prisma.SortOrder
+  plainCassetteCapacity?: Prisma.SortOrder
 }
 
 export type PrinterMaxOrderByAggregateInput = {
@@ -528,6 +635,10 @@ export type PrinterMaxOrderByAggregateInput = {
   minPlainPageThreshold?: Prisma.SortOrder
   storedBannerPages?: Prisma.SortOrder
   minBannerPageThreshold?: Prisma.SortOrder
+  storedPlainPagesC1?: Prisma.SortOrder
+  storedPlainPagesC2?: Prisma.SortOrder
+  minPlainPageThresholdC1?: Prisma.SortOrder
+  plainCassetteCapacity?: Prisma.SortOrder
 }
 
 export type PrinterMinOrderByAggregateInput = {
@@ -542,6 +653,10 @@ export type PrinterMinOrderByAggregateInput = {
   minPlainPageThreshold?: Prisma.SortOrder
   storedBannerPages?: Prisma.SortOrder
   minBannerPageThreshold?: Prisma.SortOrder
+  storedPlainPagesC1?: Prisma.SortOrder
+  storedPlainPagesC2?: Prisma.SortOrder
+  minPlainPageThresholdC1?: Prisma.SortOrder
+  plainCassetteCapacity?: Prisma.SortOrder
 }
 
 export type PrinterSumOrderByAggregateInput = {
@@ -554,6 +669,10 @@ export type PrinterSumOrderByAggregateInput = {
   minPlainPageThreshold?: Prisma.SortOrder
   storedBannerPages?: Prisma.SortOrder
   minBannerPageThreshold?: Prisma.SortOrder
+  storedPlainPagesC1?: Prisma.SortOrder
+  storedPlainPagesC2?: Prisma.SortOrder
+  minPlainPageThresholdC1?: Prisma.SortOrder
+  plainCassetteCapacity?: Prisma.SortOrder
 }
 
 export type PrinterScalarRelationFilter = {
@@ -637,6 +756,20 @@ export type NullableIntFieldUpdateOperationsInput = {
   divide?: number
 }
 
+export type PrinterCreateNestedOneWithoutPaperConsumptionInput = {
+  create?: Prisma.XOR<Prisma.PrinterCreateWithoutPaperConsumptionInput, Prisma.PrinterUncheckedCreateWithoutPaperConsumptionInput>
+  connectOrCreate?: Prisma.PrinterCreateOrConnectWithoutPaperConsumptionInput
+  connect?: Prisma.PrinterWhereUniqueInput
+}
+
+export type PrinterUpdateOneRequiredWithoutPaperConsumptionNestedInput = {
+  create?: Prisma.XOR<Prisma.PrinterCreateWithoutPaperConsumptionInput, Prisma.PrinterUncheckedCreateWithoutPaperConsumptionInput>
+  connectOrCreate?: Prisma.PrinterCreateOrConnectWithoutPaperConsumptionInput
+  upsert?: Prisma.PrinterUpsertWithoutPaperConsumptionInput
+  connect?: Prisma.PrinterWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.PrinterUpdateToOneWithWhereWithoutPaperConsumptionInput, Prisma.PrinterUpdateWithoutPaperConsumptionInput>, Prisma.PrinterUncheckedUpdateWithoutPaperConsumptionInput>
+}
+
 export type PrinterCreateNestedOneWithoutPrintOrdersInput = {
   create?: Prisma.XOR<Prisma.PrinterCreateWithoutPrintOrdersInput, Prisma.PrinterUncheckedCreateWithoutPrintOrdersInput>
   connectOrCreate?: Prisma.PrinterCreateOrConnectWithoutPrintOrdersInput
@@ -688,10 +821,15 @@ export type PrinterCreateWithoutConnectedUserInput = {
   minPlainPageThreshold?: number
   storedBannerPages?: number
   minBannerPageThreshold?: number
+  storedPlainPagesC1?: number
+  storedPlainPagesC2?: number
+  minPlainPageThresholdC1?: number
+  plainCassetteCapacity?: number
   printingPoint: Prisma.PrintingPointCreateNestedOneWithoutPrinterInput
   printOrders?: Prisma.PrintOrderCreateNestedManyWithoutPrinterInput
   serialCounters?: Prisma.PrintOrderSerialCounterCreateNestedManyWithoutPrinterInput
   devices?: Prisma.DeviceCreateNestedManyWithoutPrinterInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionCreateNestedManyWithoutPrinterInput
 }
 
 export type PrinterUncheckedCreateWithoutConnectedUserInput = {
@@ -705,9 +843,14 @@ export type PrinterUncheckedCreateWithoutConnectedUserInput = {
   minPlainPageThreshold?: number
   storedBannerPages?: number
   minBannerPageThreshold?: number
+  storedPlainPagesC1?: number
+  storedPlainPagesC2?: number
+  minPlainPageThresholdC1?: number
+  plainCassetteCapacity?: number
   printOrders?: Prisma.PrintOrderUncheckedCreateNestedManyWithoutPrinterInput
   serialCounters?: Prisma.PrintOrderSerialCounterUncheckedCreateNestedManyWithoutPrinterInput
   devices?: Prisma.DeviceUncheckedCreateNestedManyWithoutPrinterInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedCreateNestedManyWithoutPrinterInput
 }
 
 export type PrinterCreateOrConnectWithoutConnectedUserInput = {
@@ -735,10 +878,15 @@ export type PrinterUpdateWithoutConnectedUserInput = {
   minPlainPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
   storedBannerPages?: Prisma.IntFieldUpdateOperationsInput | number
   minBannerPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC1?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC2?: Prisma.IntFieldUpdateOperationsInput | number
+  minPlainPageThresholdC1?: Prisma.IntFieldUpdateOperationsInput | number
+  plainCassetteCapacity?: Prisma.IntFieldUpdateOperationsInput | number
   printingPoint?: Prisma.PrintingPointUpdateOneRequiredWithoutPrinterNestedInput
   printOrders?: Prisma.PrintOrderUpdateManyWithoutPrinterNestedInput
   serialCounters?: Prisma.PrintOrderSerialCounterUpdateManyWithoutPrinterNestedInput
   devices?: Prisma.DeviceUpdateManyWithoutPrinterNestedInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionUpdateManyWithoutPrinterNestedInput
 }
 
 export type PrinterUncheckedUpdateWithoutConnectedUserInput = {
@@ -752,9 +900,14 @@ export type PrinterUncheckedUpdateWithoutConnectedUserInput = {
   minPlainPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
   storedBannerPages?: Prisma.IntFieldUpdateOperationsInput | number
   minBannerPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC1?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC2?: Prisma.IntFieldUpdateOperationsInput | number
+  minPlainPageThresholdC1?: Prisma.IntFieldUpdateOperationsInput | number
+  plainCassetteCapacity?: Prisma.IntFieldUpdateOperationsInput | number
   printOrders?: Prisma.PrintOrderUncheckedUpdateManyWithoutPrinterNestedInput
   serialCounters?: Prisma.PrintOrderSerialCounterUncheckedUpdateManyWithoutPrinterNestedInput
   devices?: Prisma.DeviceUncheckedUpdateManyWithoutPrinterNestedInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedUpdateManyWithoutPrinterNestedInput
 }
 
 export type PrinterCreateWithoutPrintingPointInput = {
@@ -766,10 +919,15 @@ export type PrinterCreateWithoutPrintingPointInput = {
   minPlainPageThreshold?: number
   storedBannerPages?: number
   minBannerPageThreshold?: number
+  storedPlainPagesC1?: number
+  storedPlainPagesC2?: number
+  minPlainPageThresholdC1?: number
+  plainCassetteCapacity?: number
   connectedUser?: Prisma.UserCreateNestedOneWithoutConnectedPrinterInput
   printOrders?: Prisma.PrintOrderCreateNestedManyWithoutPrinterInput
   serialCounters?: Prisma.PrintOrderSerialCounterCreateNestedManyWithoutPrinterInput
   devices?: Prisma.DeviceCreateNestedManyWithoutPrinterInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionCreateNestedManyWithoutPrinterInput
 }
 
 export type PrinterUncheckedCreateWithoutPrintingPointInput = {
@@ -783,9 +941,14 @@ export type PrinterUncheckedCreateWithoutPrintingPointInput = {
   minPlainPageThreshold?: number
   storedBannerPages?: number
   minBannerPageThreshold?: number
+  storedPlainPagesC1?: number
+  storedPlainPagesC2?: number
+  minPlainPageThresholdC1?: number
+  plainCassetteCapacity?: number
   printOrders?: Prisma.PrintOrderUncheckedCreateNestedManyWithoutPrinterInput
   serialCounters?: Prisma.PrintOrderSerialCounterUncheckedCreateNestedManyWithoutPrinterInput
   devices?: Prisma.DeviceUncheckedCreateNestedManyWithoutPrinterInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedCreateNestedManyWithoutPrinterInput
 }
 
 export type PrinterCreateOrConnectWithoutPrintingPointInput = {
@@ -813,10 +976,15 @@ export type PrinterUpdateWithoutPrintingPointInput = {
   minPlainPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
   storedBannerPages?: Prisma.IntFieldUpdateOperationsInput | number
   minBannerPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC1?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC2?: Prisma.IntFieldUpdateOperationsInput | number
+  minPlainPageThresholdC1?: Prisma.IntFieldUpdateOperationsInput | number
+  plainCassetteCapacity?: Prisma.IntFieldUpdateOperationsInput | number
   connectedUser?: Prisma.UserUpdateOneWithoutConnectedPrinterNestedInput
   printOrders?: Prisma.PrintOrderUpdateManyWithoutPrinterNestedInput
   serialCounters?: Prisma.PrintOrderSerialCounterUpdateManyWithoutPrinterNestedInput
   devices?: Prisma.DeviceUpdateManyWithoutPrinterNestedInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionUpdateManyWithoutPrinterNestedInput
 }
 
 export type PrinterUncheckedUpdateWithoutPrintingPointInput = {
@@ -830,6 +998,109 @@ export type PrinterUncheckedUpdateWithoutPrintingPointInput = {
   minPlainPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
   storedBannerPages?: Prisma.IntFieldUpdateOperationsInput | number
   minBannerPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC1?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC2?: Prisma.IntFieldUpdateOperationsInput | number
+  minPlainPageThresholdC1?: Prisma.IntFieldUpdateOperationsInput | number
+  plainCassetteCapacity?: Prisma.IntFieldUpdateOperationsInput | number
+  printOrders?: Prisma.PrintOrderUncheckedUpdateManyWithoutPrinterNestedInput
+  serialCounters?: Prisma.PrintOrderSerialCounterUncheckedUpdateManyWithoutPrinterNestedInput
+  devices?: Prisma.DeviceUncheckedUpdateManyWithoutPrinterNestedInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedUpdateManyWithoutPrinterNestedInput
+}
+
+export type PrinterCreateWithoutPaperConsumptionInput = {
+  name: string
+  state?: $Enums.PrinterState
+  storedPages?: number
+  minPageThreshold?: number
+  storedPlainPages?: number
+  minPlainPageThreshold?: number
+  storedBannerPages?: number
+  minBannerPageThreshold?: number
+  storedPlainPagesC1?: number
+  storedPlainPagesC2?: number
+  minPlainPageThresholdC1?: number
+  plainCassetteCapacity?: number
+  printingPoint: Prisma.PrintingPointCreateNestedOneWithoutPrinterInput
+  connectedUser?: Prisma.UserCreateNestedOneWithoutConnectedPrinterInput
+  printOrders?: Prisma.PrintOrderCreateNestedManyWithoutPrinterInput
+  serialCounters?: Prisma.PrintOrderSerialCounterCreateNestedManyWithoutPrinterInput
+  devices?: Prisma.DeviceCreateNestedManyWithoutPrinterInput
+}
+
+export type PrinterUncheckedCreateWithoutPaperConsumptionInput = {
+  id?: number
+  printingPointId: number
+  name: string
+  connectedUserId?: number | null
+  state?: $Enums.PrinterState
+  storedPages?: number
+  minPageThreshold?: number
+  storedPlainPages?: number
+  minPlainPageThreshold?: number
+  storedBannerPages?: number
+  minBannerPageThreshold?: number
+  storedPlainPagesC1?: number
+  storedPlainPagesC2?: number
+  minPlainPageThresholdC1?: number
+  plainCassetteCapacity?: number
+  printOrders?: Prisma.PrintOrderUncheckedCreateNestedManyWithoutPrinterInput
+  serialCounters?: Prisma.PrintOrderSerialCounterUncheckedCreateNestedManyWithoutPrinterInput
+  devices?: Prisma.DeviceUncheckedCreateNestedManyWithoutPrinterInput
+}
+
+export type PrinterCreateOrConnectWithoutPaperConsumptionInput = {
+  where: Prisma.PrinterWhereUniqueInput
+  create: Prisma.XOR<Prisma.PrinterCreateWithoutPaperConsumptionInput, Prisma.PrinterUncheckedCreateWithoutPaperConsumptionInput>
+}
+
+export type PrinterUpsertWithoutPaperConsumptionInput = {
+  update: Prisma.XOR<Prisma.PrinterUpdateWithoutPaperConsumptionInput, Prisma.PrinterUncheckedUpdateWithoutPaperConsumptionInput>
+  create: Prisma.XOR<Prisma.PrinterCreateWithoutPaperConsumptionInput, Prisma.PrinterUncheckedCreateWithoutPaperConsumptionInput>
+  where?: Prisma.PrinterWhereInput
+}
+
+export type PrinterUpdateToOneWithWhereWithoutPaperConsumptionInput = {
+  where?: Prisma.PrinterWhereInput
+  data: Prisma.XOR<Prisma.PrinterUpdateWithoutPaperConsumptionInput, Prisma.PrinterUncheckedUpdateWithoutPaperConsumptionInput>
+}
+
+export type PrinterUpdateWithoutPaperConsumptionInput = {
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  state?: Prisma.EnumPrinterStateFieldUpdateOperationsInput | $Enums.PrinterState
+  storedPages?: Prisma.IntFieldUpdateOperationsInput | number
+  minPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPages?: Prisma.IntFieldUpdateOperationsInput | number
+  minPlainPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
+  storedBannerPages?: Prisma.IntFieldUpdateOperationsInput | number
+  minBannerPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC1?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC2?: Prisma.IntFieldUpdateOperationsInput | number
+  minPlainPageThresholdC1?: Prisma.IntFieldUpdateOperationsInput | number
+  plainCassetteCapacity?: Prisma.IntFieldUpdateOperationsInput | number
+  printingPoint?: Prisma.PrintingPointUpdateOneRequiredWithoutPrinterNestedInput
+  connectedUser?: Prisma.UserUpdateOneWithoutConnectedPrinterNestedInput
+  printOrders?: Prisma.PrintOrderUpdateManyWithoutPrinterNestedInput
+  serialCounters?: Prisma.PrintOrderSerialCounterUpdateManyWithoutPrinterNestedInput
+  devices?: Prisma.DeviceUpdateManyWithoutPrinterNestedInput
+}
+
+export type PrinterUncheckedUpdateWithoutPaperConsumptionInput = {
+  id?: Prisma.IntFieldUpdateOperationsInput | number
+  printingPointId?: Prisma.IntFieldUpdateOperationsInput | number
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  connectedUserId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  state?: Prisma.EnumPrinterStateFieldUpdateOperationsInput | $Enums.PrinterState
+  storedPages?: Prisma.IntFieldUpdateOperationsInput | number
+  minPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPages?: Prisma.IntFieldUpdateOperationsInput | number
+  minPlainPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
+  storedBannerPages?: Prisma.IntFieldUpdateOperationsInput | number
+  minBannerPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC1?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC2?: Prisma.IntFieldUpdateOperationsInput | number
+  minPlainPageThresholdC1?: Prisma.IntFieldUpdateOperationsInput | number
+  plainCassetteCapacity?: Prisma.IntFieldUpdateOperationsInput | number
   printOrders?: Prisma.PrintOrderUncheckedUpdateManyWithoutPrinterNestedInput
   serialCounters?: Prisma.PrintOrderSerialCounterUncheckedUpdateManyWithoutPrinterNestedInput
   devices?: Prisma.DeviceUncheckedUpdateManyWithoutPrinterNestedInput
@@ -844,10 +1115,15 @@ export type PrinterCreateWithoutPrintOrdersInput = {
   minPlainPageThreshold?: number
   storedBannerPages?: number
   minBannerPageThreshold?: number
+  storedPlainPagesC1?: number
+  storedPlainPagesC2?: number
+  minPlainPageThresholdC1?: number
+  plainCassetteCapacity?: number
   printingPoint: Prisma.PrintingPointCreateNestedOneWithoutPrinterInput
   connectedUser?: Prisma.UserCreateNestedOneWithoutConnectedPrinterInput
   serialCounters?: Prisma.PrintOrderSerialCounterCreateNestedManyWithoutPrinterInput
   devices?: Prisma.DeviceCreateNestedManyWithoutPrinterInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionCreateNestedManyWithoutPrinterInput
 }
 
 export type PrinterUncheckedCreateWithoutPrintOrdersInput = {
@@ -862,8 +1138,13 @@ export type PrinterUncheckedCreateWithoutPrintOrdersInput = {
   minPlainPageThreshold?: number
   storedBannerPages?: number
   minBannerPageThreshold?: number
+  storedPlainPagesC1?: number
+  storedPlainPagesC2?: number
+  minPlainPageThresholdC1?: number
+  plainCassetteCapacity?: number
   serialCounters?: Prisma.PrintOrderSerialCounterUncheckedCreateNestedManyWithoutPrinterInput
   devices?: Prisma.DeviceUncheckedCreateNestedManyWithoutPrinterInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedCreateNestedManyWithoutPrinterInput
 }
 
 export type PrinterCreateOrConnectWithoutPrintOrdersInput = {
@@ -891,10 +1172,15 @@ export type PrinterUpdateWithoutPrintOrdersInput = {
   minPlainPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
   storedBannerPages?: Prisma.IntFieldUpdateOperationsInput | number
   minBannerPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC1?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC2?: Prisma.IntFieldUpdateOperationsInput | number
+  minPlainPageThresholdC1?: Prisma.IntFieldUpdateOperationsInput | number
+  plainCassetteCapacity?: Prisma.IntFieldUpdateOperationsInput | number
   printingPoint?: Prisma.PrintingPointUpdateOneRequiredWithoutPrinterNestedInput
   connectedUser?: Prisma.UserUpdateOneWithoutConnectedPrinterNestedInput
   serialCounters?: Prisma.PrintOrderSerialCounterUpdateManyWithoutPrinterNestedInput
   devices?: Prisma.DeviceUpdateManyWithoutPrinterNestedInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionUpdateManyWithoutPrinterNestedInput
 }
 
 export type PrinterUncheckedUpdateWithoutPrintOrdersInput = {
@@ -909,8 +1195,13 @@ export type PrinterUncheckedUpdateWithoutPrintOrdersInput = {
   minPlainPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
   storedBannerPages?: Prisma.IntFieldUpdateOperationsInput | number
   minBannerPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC1?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC2?: Prisma.IntFieldUpdateOperationsInput | number
+  minPlainPageThresholdC1?: Prisma.IntFieldUpdateOperationsInput | number
+  plainCassetteCapacity?: Prisma.IntFieldUpdateOperationsInput | number
   serialCounters?: Prisma.PrintOrderSerialCounterUncheckedUpdateManyWithoutPrinterNestedInput
   devices?: Prisma.DeviceUncheckedUpdateManyWithoutPrinterNestedInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedUpdateManyWithoutPrinterNestedInput
 }
 
 export type PrinterCreateWithoutSerialCountersInput = {
@@ -922,10 +1213,15 @@ export type PrinterCreateWithoutSerialCountersInput = {
   minPlainPageThreshold?: number
   storedBannerPages?: number
   minBannerPageThreshold?: number
+  storedPlainPagesC1?: number
+  storedPlainPagesC2?: number
+  minPlainPageThresholdC1?: number
+  plainCassetteCapacity?: number
   printingPoint: Prisma.PrintingPointCreateNestedOneWithoutPrinterInput
   connectedUser?: Prisma.UserCreateNestedOneWithoutConnectedPrinterInput
   printOrders?: Prisma.PrintOrderCreateNestedManyWithoutPrinterInput
   devices?: Prisma.DeviceCreateNestedManyWithoutPrinterInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionCreateNestedManyWithoutPrinterInput
 }
 
 export type PrinterUncheckedCreateWithoutSerialCountersInput = {
@@ -940,8 +1236,13 @@ export type PrinterUncheckedCreateWithoutSerialCountersInput = {
   minPlainPageThreshold?: number
   storedBannerPages?: number
   minBannerPageThreshold?: number
+  storedPlainPagesC1?: number
+  storedPlainPagesC2?: number
+  minPlainPageThresholdC1?: number
+  plainCassetteCapacity?: number
   printOrders?: Prisma.PrintOrderUncheckedCreateNestedManyWithoutPrinterInput
   devices?: Prisma.DeviceUncheckedCreateNestedManyWithoutPrinterInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedCreateNestedManyWithoutPrinterInput
 }
 
 export type PrinterCreateOrConnectWithoutSerialCountersInput = {
@@ -969,10 +1270,15 @@ export type PrinterUpdateWithoutSerialCountersInput = {
   minPlainPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
   storedBannerPages?: Prisma.IntFieldUpdateOperationsInput | number
   minBannerPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC1?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC2?: Prisma.IntFieldUpdateOperationsInput | number
+  minPlainPageThresholdC1?: Prisma.IntFieldUpdateOperationsInput | number
+  plainCassetteCapacity?: Prisma.IntFieldUpdateOperationsInput | number
   printingPoint?: Prisma.PrintingPointUpdateOneRequiredWithoutPrinterNestedInput
   connectedUser?: Prisma.UserUpdateOneWithoutConnectedPrinterNestedInput
   printOrders?: Prisma.PrintOrderUpdateManyWithoutPrinterNestedInput
   devices?: Prisma.DeviceUpdateManyWithoutPrinterNestedInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionUpdateManyWithoutPrinterNestedInput
 }
 
 export type PrinterUncheckedUpdateWithoutSerialCountersInput = {
@@ -987,8 +1293,13 @@ export type PrinterUncheckedUpdateWithoutSerialCountersInput = {
   minPlainPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
   storedBannerPages?: Prisma.IntFieldUpdateOperationsInput | number
   minBannerPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC1?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC2?: Prisma.IntFieldUpdateOperationsInput | number
+  minPlainPageThresholdC1?: Prisma.IntFieldUpdateOperationsInput | number
+  plainCassetteCapacity?: Prisma.IntFieldUpdateOperationsInput | number
   printOrders?: Prisma.PrintOrderUncheckedUpdateManyWithoutPrinterNestedInput
   devices?: Prisma.DeviceUncheckedUpdateManyWithoutPrinterNestedInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedUpdateManyWithoutPrinterNestedInput
 }
 
 export type PrinterCreateWithoutDevicesInput = {
@@ -1000,10 +1311,15 @@ export type PrinterCreateWithoutDevicesInput = {
   minPlainPageThreshold?: number
   storedBannerPages?: number
   minBannerPageThreshold?: number
+  storedPlainPagesC1?: number
+  storedPlainPagesC2?: number
+  minPlainPageThresholdC1?: number
+  plainCassetteCapacity?: number
   printingPoint: Prisma.PrintingPointCreateNestedOneWithoutPrinterInput
   connectedUser?: Prisma.UserCreateNestedOneWithoutConnectedPrinterInput
   printOrders?: Prisma.PrintOrderCreateNestedManyWithoutPrinterInput
   serialCounters?: Prisma.PrintOrderSerialCounterCreateNestedManyWithoutPrinterInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionCreateNestedManyWithoutPrinterInput
 }
 
 export type PrinterUncheckedCreateWithoutDevicesInput = {
@@ -1018,8 +1334,13 @@ export type PrinterUncheckedCreateWithoutDevicesInput = {
   minPlainPageThreshold?: number
   storedBannerPages?: number
   minBannerPageThreshold?: number
+  storedPlainPagesC1?: number
+  storedPlainPagesC2?: number
+  minPlainPageThresholdC1?: number
+  plainCassetteCapacity?: number
   printOrders?: Prisma.PrintOrderUncheckedCreateNestedManyWithoutPrinterInput
   serialCounters?: Prisma.PrintOrderSerialCounterUncheckedCreateNestedManyWithoutPrinterInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedCreateNestedManyWithoutPrinterInput
 }
 
 export type PrinterCreateOrConnectWithoutDevicesInput = {
@@ -1047,10 +1368,15 @@ export type PrinterUpdateWithoutDevicesInput = {
   minPlainPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
   storedBannerPages?: Prisma.IntFieldUpdateOperationsInput | number
   minBannerPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC1?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC2?: Prisma.IntFieldUpdateOperationsInput | number
+  minPlainPageThresholdC1?: Prisma.IntFieldUpdateOperationsInput | number
+  plainCassetteCapacity?: Prisma.IntFieldUpdateOperationsInput | number
   printingPoint?: Prisma.PrintingPointUpdateOneRequiredWithoutPrinterNestedInput
   connectedUser?: Prisma.UserUpdateOneWithoutConnectedPrinterNestedInput
   printOrders?: Prisma.PrintOrderUpdateManyWithoutPrinterNestedInput
   serialCounters?: Prisma.PrintOrderSerialCounterUpdateManyWithoutPrinterNestedInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionUpdateManyWithoutPrinterNestedInput
 }
 
 export type PrinterUncheckedUpdateWithoutDevicesInput = {
@@ -1065,8 +1391,13 @@ export type PrinterUncheckedUpdateWithoutDevicesInput = {
   minPlainPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
   storedBannerPages?: Prisma.IntFieldUpdateOperationsInput | number
   minBannerPageThreshold?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC1?: Prisma.IntFieldUpdateOperationsInput | number
+  storedPlainPagesC2?: Prisma.IntFieldUpdateOperationsInput | number
+  minPlainPageThresholdC1?: Prisma.IntFieldUpdateOperationsInput | number
+  plainCassetteCapacity?: Prisma.IntFieldUpdateOperationsInput | number
   printOrders?: Prisma.PrintOrderUncheckedUpdateManyWithoutPrinterNestedInput
   serialCounters?: Prisma.PrintOrderSerialCounterUncheckedUpdateManyWithoutPrinterNestedInput
+  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedUpdateManyWithoutPrinterNestedInput
 }
 
 
@@ -1078,12 +1409,14 @@ export type PrinterCountOutputType = {
   printOrders: number
   serialCounters: number
   devices: number
+  paperConsumption: number
 }
 
 export type PrinterCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   printOrders?: boolean | PrinterCountOutputTypeCountPrintOrdersArgs
   serialCounters?: boolean | PrinterCountOutputTypeCountSerialCountersArgs
   devices?: boolean | PrinterCountOutputTypeCountDevicesArgs
+  paperConsumption?: boolean | PrinterCountOutputTypeCountPaperConsumptionArgs
 }
 
 /**
@@ -1117,6 +1450,13 @@ export type PrinterCountOutputTypeCountDevicesArgs<ExtArgs extends runtime.Types
   where?: Prisma.DeviceWhereInput
 }
 
+/**
+ * PrinterCountOutputType without action
+ */
+export type PrinterCountOutputTypeCountPaperConsumptionArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.PrinterPaperConsumptionWhereInput
+}
+
 
 export type PrinterSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -1130,11 +1470,16 @@ export type PrinterSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   minPlainPageThreshold?: boolean
   storedBannerPages?: boolean
   minBannerPageThreshold?: boolean
+  storedPlainPagesC1?: boolean
+  storedPlainPagesC2?: boolean
+  minPlainPageThresholdC1?: boolean
+  plainCassetteCapacity?: boolean
   printingPoint?: boolean | Prisma.PrintingPointDefaultArgs<ExtArgs>
   connectedUser?: boolean | Prisma.Printer$connectedUserArgs<ExtArgs>
   printOrders?: boolean | Prisma.Printer$printOrdersArgs<ExtArgs>
   serialCounters?: boolean | Prisma.Printer$serialCountersArgs<ExtArgs>
   devices?: boolean | Prisma.Printer$devicesArgs<ExtArgs>
+  paperConsumption?: boolean | Prisma.Printer$paperConsumptionArgs<ExtArgs>
   _count?: boolean | Prisma.PrinterCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["printer"]>
 
@@ -1150,6 +1495,10 @@ export type PrinterSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exten
   minPlainPageThreshold?: boolean
   storedBannerPages?: boolean
   minBannerPageThreshold?: boolean
+  storedPlainPagesC1?: boolean
+  storedPlainPagesC2?: boolean
+  minPlainPageThresholdC1?: boolean
+  plainCassetteCapacity?: boolean
   printingPoint?: boolean | Prisma.PrintingPointDefaultArgs<ExtArgs>
   connectedUser?: boolean | Prisma.Printer$connectedUserArgs<ExtArgs>
 }, ExtArgs["result"]["printer"]>
@@ -1166,6 +1515,10 @@ export type PrinterSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exten
   minPlainPageThreshold?: boolean
   storedBannerPages?: boolean
   minBannerPageThreshold?: boolean
+  storedPlainPagesC1?: boolean
+  storedPlainPagesC2?: boolean
+  minPlainPageThresholdC1?: boolean
+  plainCassetteCapacity?: boolean
   printingPoint?: boolean | Prisma.PrintingPointDefaultArgs<ExtArgs>
   connectedUser?: boolean | Prisma.Printer$connectedUserArgs<ExtArgs>
 }, ExtArgs["result"]["printer"]>
@@ -1182,15 +1535,20 @@ export type PrinterSelectScalar = {
   minPlainPageThreshold?: boolean
   storedBannerPages?: boolean
   minBannerPageThreshold?: boolean
+  storedPlainPagesC1?: boolean
+  storedPlainPagesC2?: boolean
+  minPlainPageThresholdC1?: boolean
+  plainCassetteCapacity?: boolean
 }
 
-export type PrinterOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "printingPointId" | "name" | "connectedUserId" | "state" | "storedPages" | "minPageThreshold" | "storedPlainPages" | "minPlainPageThreshold" | "storedBannerPages" | "minBannerPageThreshold", ExtArgs["result"]["printer"]>
+export type PrinterOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "printingPointId" | "name" | "connectedUserId" | "state" | "storedPages" | "minPageThreshold" | "storedPlainPages" | "minPlainPageThreshold" | "storedBannerPages" | "minBannerPageThreshold" | "storedPlainPagesC1" | "storedPlainPagesC2" | "minPlainPageThresholdC1" | "plainCassetteCapacity", ExtArgs["result"]["printer"]>
 export type PrinterInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   printingPoint?: boolean | Prisma.PrintingPointDefaultArgs<ExtArgs>
   connectedUser?: boolean | Prisma.Printer$connectedUserArgs<ExtArgs>
   printOrders?: boolean | Prisma.Printer$printOrdersArgs<ExtArgs>
   serialCounters?: boolean | Prisma.Printer$serialCountersArgs<ExtArgs>
   devices?: boolean | Prisma.Printer$devicesArgs<ExtArgs>
+  paperConsumption?: boolean | Prisma.Printer$paperConsumptionArgs<ExtArgs>
   _count?: boolean | Prisma.PrinterCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type PrinterIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1210,6 +1568,7 @@ export type $PrinterPayload<ExtArgs extends runtime.Types.Extensions.InternalArg
     printOrders: Prisma.$PrintOrderPayload<ExtArgs>[]
     serialCounters: Prisma.$PrintOrderSerialCounterPayload<ExtArgs>[]
     devices: Prisma.$DevicePayload<ExtArgs>[]
+    paperConsumption: Prisma.$PrinterPaperConsumptionPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: number
@@ -1269,6 +1628,39 @@ export type $PrinterPayload<ExtArgs extends runtime.Types.Extensions.InternalArg
      * reserve nobody configured.
      */
     minBannerPageThreshold: number
+    /**
+     * Plain sheets in cassette 1 and cassette 2, the two physical trays the
+     * print client pulls from. Together these supersede `storedPlainPages`: the
+     * placement check reads their sum, and the client is told which one to use
+     * per chunk (`GET /api/printer/paper/next-tray`).
+     * 
+     * Unlike `storedPlainPages`, these are decremented **incrementally, as each
+     * chunk finishes printing**, not once when the order completes. That is what
+     * makes per-chunk tray selection possible at all: if stock only moved at
+     * PRINTED the tray answer could not change while an order was still running,
+     * so an order could never switch cassettes mid-way.
+     * 
+     * Allowed to go negative, for the same reason `storedPlainPages` is.
+     */
+    storedPlainPagesC1: number
+    storedPlainPagesC2: number
+    /**
+     * Switch point, in sheets, for cassette 1. Once `storedPlainPagesC1` is at
+     * or below this, the client is sent to cassette 2 instead.
+     * 
+     * Deliberately not the same knob as `minPlainPageThreshold`: this decides
+     * *which tray* an accepted order prints from, while `minPlainPageThreshold`
+     * decides whether an order is accepted at all. A shop hands cassette 1 over
+     * to cassette 2 long before it is anywhere near refusing work.
+     */
+    minPlainPageThresholdC1: number
+    /**
+     * How many sheets a cassette holds when full. Display only, for the refill
+     * UI — the refill endpoint does not clamp to it, because the operator
+     * holding the ream is a better authority on what just went in than a number
+     * in this column.
+     */
+    plainCassetteCapacity: number
   }, ExtArgs["result"]["printer"]>
   composites: {}
 }
@@ -1668,6 +2060,7 @@ export interface Prisma__PrinterClient<T, Null = never, ExtArgs extends runtime.
   printOrders<T extends Prisma.Printer$printOrdersArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Printer$printOrdersArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PrintOrderPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   serialCounters<T extends Prisma.Printer$serialCountersArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Printer$serialCountersArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PrintOrderSerialCounterPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   devices<T extends Prisma.Printer$devicesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Printer$devicesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$DevicePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  paperConsumption<T extends Prisma.Printer$paperConsumptionArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Printer$paperConsumptionArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PrinterPaperConsumptionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -1708,6 +2101,10 @@ export interface PrinterFieldRefs {
   readonly minPlainPageThreshold: Prisma.FieldRef<"Printer", 'Int'>
   readonly storedBannerPages: Prisma.FieldRef<"Printer", 'Int'>
   readonly minBannerPageThreshold: Prisma.FieldRef<"Printer", 'Int'>
+  readonly storedPlainPagesC1: Prisma.FieldRef<"Printer", 'Int'>
+  readonly storedPlainPagesC2: Prisma.FieldRef<"Printer", 'Int'>
+  readonly minPlainPageThresholdC1: Prisma.FieldRef<"Printer", 'Int'>
+  readonly plainCassetteCapacity: Prisma.FieldRef<"Printer", 'Int'>
 }
     
 
@@ -2197,6 +2594,30 @@ export type Printer$devicesArgs<ExtArgs extends runtime.Types.Extensions.Interna
   take?: number
   skip?: number
   distinct?: Prisma.DeviceScalarFieldEnum | Prisma.DeviceScalarFieldEnum[]
+}
+
+/**
+ * Printer.paperConsumption
+ */
+export type Printer$paperConsumptionArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the PrinterPaperConsumption
+   */
+  select?: Prisma.PrinterPaperConsumptionSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the PrinterPaperConsumption
+   */
+  omit?: Prisma.PrinterPaperConsumptionOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.PrinterPaperConsumptionInclude<ExtArgs> | null
+  where?: Prisma.PrinterPaperConsumptionWhereInput
+  orderBy?: Prisma.PrinterPaperConsumptionOrderByWithRelationInput | Prisma.PrinterPaperConsumptionOrderByWithRelationInput[]
+  cursor?: Prisma.PrinterPaperConsumptionWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.PrinterPaperConsumptionScalarFieldEnum | Prisma.PrinterPaperConsumptionScalarFieldEnum[]
 }
 
 /**

@@ -68,6 +68,23 @@ export type PrintingPoint = Prisma.PrintingPointModel
  */
 export type Printer = Prisma.PrinterModel
 /**
+ * Model PrinterPaperConsumption
+ * One chunk's worth of plain paper, already pulled out of a named cassette.
+ * 
+ * The print client splits a document into chunks and reports each one as it
+ * finishes, so stock falls while an order is still printing rather than in a
+ * single jump at the end. That is what lets the next chunk be sent to a
+ * different cassette than the last.
+ * 
+ * `idemKey` is the client's own per-chunk idempotency key (`printo:208:1:1:1`)
+ * — the same string it already uses to reconcile a chunk against CUPS. It is
+ * the dedupe guarantee: the client retries a failed report, and the unique
+ * index below is what stops a retry from charging the cassette twice. Nothing
+ * here is derived from the request's timing or ordering, so a report that
+ * arrives late, twice, or out of order still lands exactly once.
+ */
+export type PrinterPaperConsumption = Prisma.PrinterPaperConsumptionModel
+/**
  * Model PrintOrder
  * 
  */

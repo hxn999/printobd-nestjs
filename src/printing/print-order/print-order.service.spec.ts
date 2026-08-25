@@ -114,6 +114,8 @@ describe('PrintOrderService (payment gating)', () => {
           connectedUserId: 9,
           state: 'ONLINE',
           storedPlainPages: 10000,
+          storedPlainPagesC1: 10000,
+          storedPlainPagesC2: 0,
           minPlainPageThreshold: 30,
           storedBannerPages: 10000,
           minBannerPageThreshold: 0,
@@ -562,6 +564,8 @@ describe('PrintOrderService (payment gating)', () => {
         connectedUserId: 9,
         state,
         storedPlainPages: 10000,
+        storedPlainPagesC1: 10000,
+        storedPlainPagesC2: 0,
         minPlainPageThreshold: 30,
         storedBannerPages: 10000,
         minBannerPageThreshold: 0,
@@ -607,6 +611,8 @@ describe('PrintOrderService (payment gating)', () => {
         connectedUserId: 9,
         state: 'DRAINING',
         storedPlainPages: 0,
+        storedPlainPagesC1: 0,
+        storedPlainPagesC2: 0,
         minPlainPageThreshold: 30,
         storedBannerPages: 0,
         minBannerPageThreshold: 0,
@@ -653,6 +659,11 @@ describe('PrintOrderService (payment gating)', () => {
         connectedUserId: 9,
         state: 'ONLINE',
         storedPlainPages,
+        // All of it in cassette 1, the tray the client prefers. The sum of the
+        // two cassettes is what the placement check reads, so every worked
+        // example below keeps the arithmetic it was written for.
+        storedPlainPagesC1: storedPlainPages,
+        storedPlainPagesC2: 0,
         minPlainPageThreshold,
         storedBannerPages: 10000,
         minBannerPageThreshold: 0,
@@ -780,6 +791,8 @@ describe('PrintOrderService (payment gating)', () => {
         connectedUserId: 9,
         state: 'ONLINE',
         storedPlainPages: 10000,
+        storedPlainPagesC1: 10000,
+        storedPlainPagesC2: 0,
         minPlainPageThreshold: 30,
         storedBannerPages,
         minBannerPageThreshold,
@@ -832,6 +845,8 @@ describe('PrintOrderService (payment gating)', () => {
         connectedUserId: 9,
         state: 'ONLINE',
         storedPlainPages: 0,
+        storedPlainPagesC1: 0,
+        storedPlainPagesC2: 0,
         minPlainPageThreshold: 30,
         storedBannerPages: 0,
         minBannerPageThreshold: 0,
@@ -1667,8 +1682,111 @@ describe('PrintOrderService (payment gating)', () => {
      * printed. So the decrement cannot key off the transition — it keys off
      * `paperDeductedAt`, and these cases are what pin that.
      */
+    /**
+     * Backward compatibility with print clients that predate per-cassette
+     * paper.
+     *
+     * The fleet updates on its own schedule and an old binary can run against
+     * this backend for weeks. Such a client never calls
+     * `POST /api/printer/paper/consume`, so `plainSheetsConsumed` stays 0 and
+     * every one of these cases must behave exactly as it did before the
+     * feature shipped.
+     */
+    describe('paper deduction (old print client)', () => {
+      const oldClientOrder = (plainSheetsRequired = 6) =>
+        prisma.printOrder.findMany.mockResolvedValue([
+          {
+            id: 1,
+            printerId: 5,
+            status: 'RECEIVED',
+            plainSheetsRequired,
+            bannerSheetsRequired: 1,
+            // Never reported a chunk, because it does not know how to.
+            plainSheetsConsumed: 0,
+          },
+        ]);
+
+      const claimOld = () =>
+        prisma.printOrder.updateMany
+          .mockResolvedValueOnce({ count: 1 })
+          .mockResolvedValueOnce({ count: 1 });
+
+      it('accepts the exact body an old client sends', async () => {
+        // No new required fields: {id, status} is still the whole contract.
+        oldClientOrder();
+        claimOld();
+
+        await expect(
+          service.updateStatuses(7, {
+            orderStatus: [{ id: 1, status: 'PRINTED' as any }],
+          }),
+        ).resolves.toMatchObject({ success: true, updatedCount: 1 });
+      });
+
+      it('takes the whole order out of cassette 1, as it always did', async () => {
+        oldClientOrder(6);
+        claimOld();
+
+        await service.updateStatuses(7, {
+          orderStatus: [{ id: 1, status: 'PRINTED' as any }],
+        });
+
+        expect(prisma.printer.update).toHaveBeenCalledWith({
+          where: { id: 5 },
+          data: {
+            storedPlainPagesC1: { decrement: 6 },
+            storedPlainPages: { decrement: 6 },
+            storedBannerPages: { decrement: 1 },
+          },
+        });
+      });
+
+      /**
+       * The legacy column is the rollback escape hatch: if deploy.ps1 rolls
+       * the image back, the previous release reads `storedPlainPages` to
+       * decide whether a shop can accept work.
+       *
+       * It must therefore stay equal to what that release would have computed
+       * — no more, no less. An earlier draft of this feature decremented it
+       * per chunk AND again in full here, which halved a shop's apparent
+       * stock and would have refused orders the machine could print.
+       */
+      it('keeps the legacy pool equal to the sheets the order really took', async () => {
+        oldClientOrder(6);
+        claimOld();
+
+        await service.updateStatuses(7, {
+          orderStatus: [{ id: 1, status: 'PRINTED' as any }],
+        });
+
+        const { data } = prisma.printer.update.mock.calls[0][0];
+        expect(data.storedPlainPages).toEqual({ decrement: 6 });
+        // And the two views of plain paper agree with each other.
+        expect(data.storedPlainPages).toEqual(data.storedPlainPagesC1);
+      });
+
+      it('is still exactly-once when an old client re-sends PRINTED', async () => {
+        // Old clients retry a status they already sent; that has always been
+        // safe and must stay safe.
+        oldClientOrder();
+        prisma.printOrder.updateMany
+          .mockResolvedValueOnce({ count: 1 })
+          .mockResolvedValueOnce({ count: 0 });
+
+        await service.updateStatuses(7, {
+          orderStatus: [{ id: 1, status: 'PRINTED' as any }],
+        });
+
+        expect(prisma.printer.update).not.toHaveBeenCalled();
+      });
+    });
+
     describe('paper deduction', () => {
-      const received = (plainSheetsRequired = 6, bannerSheetsRequired = 1) =>
+      const received = (
+        plainSheetsRequired = 6,
+        bannerSheetsRequired = 1,
+        plainSheetsConsumed = 0,
+      ) =>
         prisma.printOrder.findMany.mockResolvedValue([
           {
             id: 1,
@@ -1676,6 +1794,11 @@ describe('PrintOrderService (payment gating)', () => {
             status: 'RECEIVED',
             plainSheetsRequired,
             bannerSheetsRequired,
+            // What the client already reported chunk by chunk while printing.
+            // Zero here means it reported nothing, so the claim below settles
+            // the whole order — which is what every case in this block that
+            // predates per-cassette stock was written to assert.
+            plainSheetsConsumed,
           },
         ]);
 
@@ -1699,6 +1822,7 @@ describe('PrintOrderService (payment gating)', () => {
           // moment has to add to whatever this leaves behind. Both pools move
           // together, from the same claimed order.
           data: {
+            storedPlainPagesC1: { decrement: 6 },
             storedPlainPages: { decrement: 6 },
             storedBannerPages: { decrement: 1 },
           },
@@ -1743,10 +1867,71 @@ describe('PrintOrderService (payment gating)', () => {
         expect(prisma.printer.update).toHaveBeenCalledWith({
           where: { id: 5 },
           data: {
+            storedPlainPagesC1: { decrement: 4 },
             storedPlainPages: { decrement: 4 },
             storedBannerPages: { decrement: 1 },
           },
         });
+      });
+
+      /**
+       * The per-chunk half of the deduction. Plain paper now leaves the
+       * cassettes while the order is still printing, so by the time an order
+       * reaches PRINTED its sheets are normally already gone and this claim
+       * settles nothing at all.
+       */
+      it('settles nothing when the client reported every sheet it printed', async () => {
+        received(6, 1, 6);
+        claim(true);
+
+        await service.updateStatuses(7, {
+          orderStatus: [{ id: 1, status: 'PRINTED' as any }],
+        });
+
+        expect(prisma.printer.update).toHaveBeenCalledWith({
+          where: { id: 5 },
+          data: {
+            storedPlainPagesC1: { decrement: 0 },
+            storedPlainPages: { decrement: 0 },
+            storedBannerPages: { decrement: 1 },
+          },
+        });
+      });
+
+      it('settles only the gap a client left behind', async () => {
+        // Printed all six, reported four, then died before reporting the rest.
+        // Those two sheets really are missing from the tray, and this claim is
+        // the only thing that will ever charge for them.
+        received(6, 1, 4);
+        claim(true);
+
+        await service.updateStatuses(7, {
+          orderStatus: [{ id: 1, status: 'PRINTED' as any }],
+        });
+
+        expect(prisma.printer.update).toHaveBeenCalledWith({
+          where: { id: 5 },
+          data: {
+            storedPlainPagesC1: { decrement: 2 },
+            storedPlainPages: { decrement: 2 },
+            storedBannerPages: { decrement: 1 },
+          },
+        });
+      });
+
+      it('never hands sheets back when more was reported than priced', async () => {
+        // A client that reported more than the order was priced for has
+        // already had every one of those sheets deducted per chunk. A negative
+        // decrement here would put them back on the shelf.
+        received(6, 1, 9);
+        claim(true);
+
+        await service.updateStatuses(7, {
+          orderStatus: [{ id: 1, status: 'PRINTED' as any }],
+        });
+
+        const { data } = prisma.printer.update.mock.calls[0][0];
+        expect(data.storedPlainPagesC1).toEqual({ decrement: 0 });
       });
 
       it('deducts only once across PRINTED then SENT', async () => {
@@ -1801,6 +1986,8 @@ describe('PrintOrderService (payment gating)', () => {
           connectedUserId: 9,
           state: 'OFFLINE',
           storedPlainPages: 10000,
+          storedPlainPagesC1: 10000,
+          storedPlainPagesC2: 0,
           minPlainPageThreshold: 30,
           storedBannerPages: 10000,
           minBannerPageThreshold: 0,
@@ -1817,6 +2004,7 @@ describe('PrintOrderService (payment gating)', () => {
         expect(prisma.printer.update).toHaveBeenCalledWith({
           where: { id: 5 },
           data: {
+            storedPlainPagesC1: { decrement: 6 },
             storedPlainPages: { decrement: 6 },
             storedBannerPages: { decrement: 1 },
           },

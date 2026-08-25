@@ -18,9 +18,13 @@ Three things about a printer decide whether it can take an order: its `state` (b
 | `PATCH /:id` | ″ | `PRINTER_WRITE` |
 | `POST /:id/paper` | ″ | `PRINTER_WRITE` |
 | `POST /:id/banner-paper` | ″ | `PRINTER_WRITE` |
+| `GET /paper/next-tray` | `AuthGuard` only | **none** — see below |
+| `POST /paper/consume` | `AuthGuard` only | **none** — see below |
 | `DELETE /:id` | ″ | `PRINTER_WRITE` |
 
-Every route here is administrative — there is **no vendor self-service surface**. A shop operator cannot edit their own printer or record their own refill; both require `PRINTER_WRITE`, which today means an admin. That is a real operational constraint worth knowing about before designing a shop-facing UI on top of this.
+> **The two `paper/*` routes are the exception, and carry no permission on purpose.** They are called by the print client, which authenticates as the printer's own operator account — and that account holds no RBAC permissions at all. Requiring one would `403` every device in the fleet. `RequirePermissionGuard` passes a handler that declares no permissions, and this controller declares them per-method rather than at class level, so leaving the decorator off is sufficient and safe. Same reasoning as `DeviceController`.
+
+Every other route here is administrative — there is **no vendor self-service surface**. A shop operator cannot edit their own printer or record their own refill; both require `PRINTER_WRITE`, which today means an admin. That is a real operational constraint worth knowing about before designing a shop-facing UI on top of this.
 
 > The printer catalogue *is* readable without any of this, indirectly: `POST /api/print-order` looks a printer up unscoped, because which printing points exist is public information. What is not public is anything on this module's responses.
 
@@ -54,25 +58,43 @@ Two **independent pools** govern whether the printer accepts work — plain page
 
 | Field | Meaning |
 |---|---|
-| `storedPlainPages` | Plain-page sheets currently loaded in the tray. |
-| `minPlainPageThreshold` | Reserve floor for the plain pool. Orders are refused if fulfilling them would leave the plain tray below this. |
+| `storedPlainPagesC1` | Plain sheets in **cassette 1**, the tray the client prefers. |
+| `storedPlainPagesC2` | Plain sheets in **cassette 2**, used once cassette 1 drops below its switch point. |
+| `minPlainPageThresholdC1` | Switch point for cassette 1. Not an admission rule — see below. |
+| `plainCassetteCapacity` | How many sheets a cassette holds when full. Display only; the refill endpoint does not clamp to it. |
+| `storedPlainPages` | Deprecated flat pool. Still written this release for rollback safety; no longer read for admission. |
+| `minPlainPageThreshold` | Reserve floor for plain paper as a whole (both cassettes). Orders are refused if fulfilling them would leave the machine below this. |
 | `storedBannerPages` | Blue banner sheets currently loaded. |
 | `minBannerPageThreshold` | Reserve floor for the banner pool. Orders are refused if fulfilling them would leave the banner stock below this. |
 
 **Sheets, not pages.** A double-sided print puts two sides on one piece of paper, so a 10-page duplex job consumes 5 plain sheets. The banner sheet is separate and fixed at 1 per order — it does not scale with page count.
 
+**Two thresholds, and they are not interchangeable.** `minPlainPageThreshold` decides whether an order is *accepted at all*, against both cassettes summed. `minPlainPageThresholdC1` decides only *which tray* an already-accepted order prints from. A shop hands cassette 1 over to cassette 2 long before it is anywhere near refusing work.
+
 **Accepted when both pools clear their reserve:**
 ```
-plainAvailable  − plainSheetsRequired  >= minPlainPageThreshold
+plainAvailable  − plainSheetsRequired  >= minPlainPageThreshold   // C1 + C2
 bannerAvailable − 1                    >= minBannerPageThreshold
 ```
 where each `*Available` figure already subtracts sheets owed by paid-but-unprinted orders. The floor is inclusive on both pools: landing exactly on it is fine. The plain check runs first, so an order short on both pools is refused for being short on plain paper. Full rules and worked examples: [print-order contract](../../print-order/api-contract/README.md#paper-availability).
 
-**Decremented on fulfilment.** Moving an order to `PRINTED` or `SENT` via `POST /api/print-order/update-status` subtracts its plain sheets from `storedPlainPages` and its one banner sheet from `storedBannerPages`, in the same transaction as the status write, exactly once. Nothing in *this* module decrements stock.
+**Plain paper is decremented per chunk, not per order.** The print client splits a document into chunks, asks which cassette to use before each one (`GET /paper/next-tray`), and reports each chunk's sheets as it finishes (`POST /paper/consume`). Stock therefore falls *while an order is still printing*.
+
+That is not an optimisation, it is what makes the feature work: if stock only moved when an order reached `PRINTED`, the tray answer could not change while the order was running and an order could never switch cassettes mid-way.
+
+`PrintOrder.plainSheetsConsumed` accumulates what has been reported. The placement check nets it off the sheets an order still owes, so a half-printed order is not charged for twice over.
+
+**`paperDeductedAt` still settles the order, but only the remainder.** Moving to `PRINTED`/`SENT` claims the row exactly once as before, and deducts `max(plainSheetsRequired − plainSheetsConsumed, 0)` from cassette 1 plus the one banner sheet. With a healthy client that remainder is **zero**. It is non-zero exactly when a client printed and then died before reporting — those sheets really are missing from the tray, and this claim is the only thing that will ever charge for them.
+
+Banner paper is unchanged: one sheet, one pool, deducted once at fulfilment.
+
+**A print client that predates all of this keeps working unchanged.** It never calls `/paper/consume`, so `plainSheetsConsumed` stays `0`, the remainder is the whole order, and cassette 1 is charged exactly what the flat pool used to be. The `update-status` request shape gained no fields. The only visible difference is that such a client's orders always draw from cassette 1, since it cannot say which tray it used.
 
 Both columns may go **negative**. A machine that printed on paper the backend did not know about is a real state, and clamping at zero would hide it; the placement check reads a negative value as "no paper", which is the right answer.
 
 > **A printer defaults to both pools at `0` and therefore takes no orders.** New printers, and every printer that existed before this feature shipped, start empty on the banner pool specifically — somebody has to enter the banner stock through `POST /:id/banner-paper` (or a `PATCH`) before the machine will accept anything, even if its plain-page tray is already full. Defaulting to an optimistic number instead would have made the whole check a no-op that nobody noticed was unconfigured.
+>
+> `storedPlainPages`/`minPlainPageThreshold` are **not** in that category yet: `storedPlainPages` is still written (both refills and deductions keep it in step) so a rolled-back image finds a stock number it recognises, and `minPlainPageThreshold` is still the live admission reserve.
 >
 > `storedPages` and `minPageThreshold` still exist on the row but are **deprecated and unused** — kept only because deploys never roll back the database (expand/contract rule, `prisma/MIGRATIONS.md`). They will be dropped in a later release.
 
@@ -258,6 +280,78 @@ The updated printer (bare, no relations).
 
 ---
 
+## `GET /api/printer/paper/next-tray`
+
+Which cassette the print client should pull its next chunk from. Called **once per chunk**, not once per order.
+
+`AuthGuard` only, no permission — the caller is the machine, signed in as the printer's operator account.
+
+### Query
+
+| Field | Type | Notes |
+|---|---|---|
+| `device_id` | string, ≤255 | Reported attribute, never a credential. The tenant comes from the verified session; this only narrows *within* the printer the caller has already proven they are. |
+
+### Response — `200 OK`
+
+```json
+{ "tray": "cassette-1", "cassette_1_sheets": 420, "cassette_2_sheets": 500 }
+```
+
+snake_case, matching the dialect the Go client already marshals.
+
+**Rule:** `storedPlainPagesC1 > minPlainPageThresholdC1` → `cassette-1`, else `cassette-2`.
+
+Raw stored counts, with no allowance for accepted-but-unprinted work. That allowance belongs to the placement check, which decides whether an order is taken at all; subtracting it here as well would hold the answer constant for the whole of an order and defeat the per-chunk question being asked.
+
+Counts are read **fresh**, never through `DeviceIdentityService`'s cached identity — that method's own doc comment forbids paper counts riding along, because they move inside the consumption transaction.
+
+Nothing here refuses work. Running out for real is the printer's own `media-empty-error` to report, and refusing an order is a decision made at placement, long before this.
+
+### Errors
+
+| Status | When |
+|---|---|
+| `404` | The session resolves to no printer. |
+
+---
+
+## `POST /api/printer/paper/consume`
+
+Record that one chunk's sheets have physically come out of a named cassette.
+
+`AuthGuard` only, no permission. Non-GET, so it carries the CSRF token like every other write.
+
+### Body — `ConsumePaperDto`
+
+| Field | Type | Notes |
+|---|---|---|
+| `device_id` | string, ≤255 | As above. |
+| `order_id` | int ≥1 | Scoped by `printerId`, so a valid session plus a guessed id cannot charge another shop's tray. |
+| `idem_key` | string, ≤255 | The client's per-chunk idempotency key, e.g. `printo:208:1:1:1` — the same string it uses to reconcile the chunk against CUPS. |
+| `cassette` | `1` \| `2` | Which cassette produced the sheets. |
+| `sheets` | int ≥0 | As CUPS reported them (`job-media-sheets-completed`). |
+
+### Response — `201 Created`
+
+```json
+{ "success": true, "duplicate": false }
+```
+
+**Idempotent on `(printerId, idem_key)`**, enforced by a unique index. The client retries a report it could not deliver, and by then the paper is already spent: dropping it would overstate the shop's stock forever with nothing physical to notice, and applying it twice would understate it. A repeat returns `duplicate: true` and deducts nothing — a success, not a conflict.
+
+The key insert and both decrements share one transaction, so a crash between them cannot leave a key recorded against paper that was never deducted (which would make the retry a silent no-op and lose the sheets).
+
+`sheets: 0` is allowed and is not a no-op: the recorded key is what stops a later retry deciding the chunk was never reported.
+
+### Errors
+
+| Status | When |
+|---|---|
+| `404` | The order does not exist, or belongs to another printer. |
+
+---
+
 ## `POST /api/printer/:id/paper`
 
 Record a plain-paper refill: `storedPlainPages += addPages`.
@@ -265,6 +359,8 @@ Record a plain-paper refill: `storedPlainPages += addPages`.
 **Permission:** `PRINTER_WRITE`
 
 ### Body — `AddPrinterPaperDto`
+
+Takes an optional `cassette` (`1` | `2`, default `1`). Omitting it refills cassette 1, so callers written before per-cassette stock keep working unchanged. The legacy flat `storedPlainPages` is incremented alongside, for rollback safety.
 
 | Field | Type | Required | Constraints |
 |---|---|---|---|

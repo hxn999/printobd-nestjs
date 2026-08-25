@@ -394,6 +394,7 @@ export const ModelName = {
   Varsity: 'Varsity',
   PrintingPoint: 'PrintingPoint',
   Printer: 'Printer',
+  PrinterPaperConsumption: 'PrinterPaperConsumption',
   PrintOrder: 'PrintOrder',
   PrintOrderSerialCounter: 'PrintOrderSerialCounter',
   Print: 'Print',
@@ -426,7 +427,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "refreshToken" | "passwordResetToken" | "role" | "permission" | "userRole" | "rolePermission" | "varsity" | "printingPoint" | "printer" | "printOrder" | "printOrderSerialCounter" | "print" | "fileProcess" | "paymentTransaction" | "device" | "deviceLogEvent" | "deviceLogGap" | "release" | "releaseSignature" | "releaseArtifact" | "deviceUpdateResult" | "fleetControl" | "printOrderProgress" | "feedback" | "rateCard" | "rateCardRate"
+    modelProps: "user" | "refreshToken" | "passwordResetToken" | "role" | "permission" | "userRole" | "rolePermission" | "varsity" | "printingPoint" | "printer" | "printerPaperConsumption" | "printOrder" | "printOrderSerialCounter" | "print" | "fileProcess" | "paymentTransaction" | "device" | "deviceLogEvent" | "deviceLogGap" | "release" | "releaseSignature" | "releaseArtifact" | "deviceUpdateResult" | "fleetControl" | "printOrderProgress" | "feedback" | "rateCard" | "rateCardRate"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1167,6 +1168,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.PrinterCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.PrinterCountAggregateOutputType> | number
+        }
+      }
+    }
+    PrinterPaperConsumption: {
+      payload: Prisma.$PrinterPaperConsumptionPayload<ExtArgs>
+      fields: Prisma.PrinterPaperConsumptionFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.PrinterPaperConsumptionFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrinterPaperConsumptionPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.PrinterPaperConsumptionFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrinterPaperConsumptionPayload>
+        }
+        findFirst: {
+          args: Prisma.PrinterPaperConsumptionFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrinterPaperConsumptionPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.PrinterPaperConsumptionFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrinterPaperConsumptionPayload>
+        }
+        findMany: {
+          args: Prisma.PrinterPaperConsumptionFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrinterPaperConsumptionPayload>[]
+        }
+        create: {
+          args: Prisma.PrinterPaperConsumptionCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrinterPaperConsumptionPayload>
+        }
+        createMany: {
+          args: Prisma.PrinterPaperConsumptionCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.PrinterPaperConsumptionCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrinterPaperConsumptionPayload>[]
+        }
+        delete: {
+          args: Prisma.PrinterPaperConsumptionDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrinterPaperConsumptionPayload>
+        }
+        update: {
+          args: Prisma.PrinterPaperConsumptionUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrinterPaperConsumptionPayload>
+        }
+        deleteMany: {
+          args: Prisma.PrinterPaperConsumptionDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.PrinterPaperConsumptionUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.PrinterPaperConsumptionUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrinterPaperConsumptionPayload>[]
+        }
+        upsert: {
+          args: Prisma.PrinterPaperConsumptionUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PrinterPaperConsumptionPayload>
+        }
+        aggregate: {
+          args: Prisma.PrinterPaperConsumptionAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregatePrinterPaperConsumption>
+        }
+        groupBy: {
+          args: Prisma.PrinterPaperConsumptionGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PrinterPaperConsumptionGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.PrinterPaperConsumptionCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PrinterPaperConsumptionCountAggregateOutputType> | number
         }
       }
     }
@@ -2574,10 +2649,27 @@ export const PrinterScalarFieldEnum = {
   storedPlainPages: 'storedPlainPages',
   minPlainPageThreshold: 'minPlainPageThreshold',
   storedBannerPages: 'storedBannerPages',
-  minBannerPageThreshold: 'minBannerPageThreshold'
+  minBannerPageThreshold: 'minBannerPageThreshold',
+  storedPlainPagesC1: 'storedPlainPagesC1',
+  storedPlainPagesC2: 'storedPlainPagesC2',
+  minPlainPageThresholdC1: 'minPlainPageThresholdC1',
+  plainCassetteCapacity: 'plainCassetteCapacity'
 } as const
 
 export type PrinterScalarFieldEnum = (typeof PrinterScalarFieldEnum)[keyof typeof PrinterScalarFieldEnum]
+
+
+export const PrinterPaperConsumptionScalarFieldEnum = {
+  id: 'id',
+  printerId: 'printerId',
+  printOrderId: 'printOrderId',
+  idemKey: 'idemKey',
+  cassette: 'cassette',
+  sheets: 'sheets',
+  createdAt: 'createdAt'
+} as const
+
+export type PrinterPaperConsumptionScalarFieldEnum = (typeof PrinterPaperConsumptionScalarFieldEnum)[keyof typeof PrinterPaperConsumptionScalarFieldEnum]
 
 
 export const PrintOrderScalarFieldEnum = {
@@ -2594,6 +2686,7 @@ export const PrintOrderScalarFieldEnum = {
   plainSheetsRequired: 'plainSheetsRequired',
   bannerSheetsRequired: 'bannerSheetsRequired',
   paperDeductedAt: 'paperDeductedAt',
+  plainSheetsConsumed: 'plainSheetsConsumed',
   serialDate: 'serialDate',
   serialSeq: 'serialSeq',
   serialNo: 'serialNo'
@@ -3257,6 +3350,7 @@ export type GlobalOmitConfig = {
   varsity?: Prisma.VarsityOmit
   printingPoint?: Prisma.PrintingPointOmit
   printer?: Prisma.PrinterOmit
+  printerPaperConsumption?: Prisma.PrinterPaperConsumptionOmit
   printOrder?: Prisma.PrintOrderOmit
   printOrderSerialCounter?: Prisma.PrintOrderSerialCounterOmit
   print?: Prisma.PrintOmit
