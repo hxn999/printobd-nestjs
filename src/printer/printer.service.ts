@@ -210,7 +210,24 @@ export class PrinterService {
       throw new NotFoundException('No printer connected to this user');
     }
 
-    const useC1 = printer.storedPlainPagesC1 > printer.minPlainPageThresholdC1;
+    // Cassette 2 is only an answer when it actually holds paper.
+    //
+    // Crossing the threshold on cassette 1 used to send the client to cassette
+    // 2 unconditionally, including on a shop whose machine has one cassette and
+    // therefore a permanent `storedPlainPagesC2` of zero. That is worse than
+    // staying put: naming a tray costs the printer the freedom to feed from
+    // anywhere else, so the client would pin a source that has no paper — and
+    // on single-cassette hardware, one that does not exist — where before it
+    // would simply have kept printing from the tray that did.
+    //
+    // Staying on cassette 1 past its threshold is deliberate. The threshold is
+    // a hand-over point, not a refusal: `assertPaperAvailable` is what declines
+    // work the machine cannot do, and it runs long before either count reaches
+    // zero. Better to keep pulling from a low cassette and let the printer say
+    // when it is genuinely empty than to route to one we know is.
+    const c1AboveThreshold =
+      printer.storedPlainPagesC1 > printer.minPlainPageThresholdC1;
+    const useC1 = c1AboveThreshold || printer.storedPlainPagesC2 <= 0;
 
     return {
       tray: useC1 ? 'cassette-1' : 'cassette-2',

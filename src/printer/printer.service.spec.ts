@@ -193,14 +193,30 @@ describe('PrinterService (per-cassette paper)', () => {
       });
     });
 
-    it('still names cassette 2 when it is empty too', async () => {
-      // Nothing here refuses work — running out for real is the printer's own
-      // media-empty-error to report, and refusing an order is a decision made
-      // at placement, long before this.
+    it('stays on cassette 1 when cassette 2 is empty', async () => {
+      // This used to answer 'cassette-2', on the reasoning that running out for
+      // real is the printer's own media-empty-error to report. It is not: the
+      // fielded Canon reports a source it cannot feed from as a *warning*,
+      // because it still has other trays it has not been allowed to use. Naming
+      // a tray is what takes that freedom away, so routing to a cassette known
+      // to be empty pins the client to a source that cannot deliver — and on
+      // single-cassette hardware, storedPlainPagesC2 is permanently 0, so this
+      // fired the moment cassette 1 crossed its switch point.
+      //
+      // Refusing work is still not this method's job; that is
+      // assertPaperAvailable, at placement.
       withCassettes(0, 0);
 
       await expect(service.nextPaperTray(9, 'dev-1')).resolves.toMatchObject({
-        tray: 'cassette-2',
+        tray: 'cassette-1',
+      });
+    });
+
+    it('stays on cassette 1 past its switch point when cassette 2 has nothing', async () => {
+      withCassettes(30, 0);
+
+      await expect(service.nextPaperTray(9, 'dev-1')).resolves.toMatchObject({
+        tray: 'cassette-1',
       });
     });
 
