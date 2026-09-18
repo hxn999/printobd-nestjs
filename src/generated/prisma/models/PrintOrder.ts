@@ -35,7 +35,6 @@ export type PrintOrderAvgAggregateOutputType = {
   sheetsRequired: number | null
   plainSheetsRequired: number | null
   bannerSheetsRequired: number | null
-  plainSheetsConsumed: number | null
   serialSeq: number | null
 }
 
@@ -48,7 +47,6 @@ export type PrintOrderSumAggregateOutputType = {
   sheetsRequired: number | null
   plainSheetsRequired: number | null
   bannerSheetsRequired: number | null
-  plainSheetsConsumed: number | null
   serialSeq: number | null
 }
 
@@ -66,7 +64,6 @@ export type PrintOrderMinAggregateOutputType = {
   plainSheetsRequired: number | null
   bannerSheetsRequired: number | null
   paperDeductedAt: Date | null
-  plainSheetsConsumed: number | null
   serialDate: Date | null
   serialSeq: number | null
   serialNo: string | null
@@ -86,7 +83,6 @@ export type PrintOrderMaxAggregateOutputType = {
   plainSheetsRequired: number | null
   bannerSheetsRequired: number | null
   paperDeductedAt: Date | null
-  plainSheetsConsumed: number | null
   serialDate: Date | null
   serialSeq: number | null
   serialNo: string | null
@@ -106,7 +102,6 @@ export type PrintOrderCountAggregateOutputType = {
   plainSheetsRequired: number
   bannerSheetsRequired: number
   paperDeductedAt: number
-  plainSheetsConsumed: number
   serialDate: number
   serialSeq: number
   serialNo: number
@@ -123,7 +118,6 @@ export type PrintOrderAvgAggregateInputType = {
   sheetsRequired?: true
   plainSheetsRequired?: true
   bannerSheetsRequired?: true
-  plainSheetsConsumed?: true
   serialSeq?: true
 }
 
@@ -136,7 +130,6 @@ export type PrintOrderSumAggregateInputType = {
   sheetsRequired?: true
   plainSheetsRequired?: true
   bannerSheetsRequired?: true
-  plainSheetsConsumed?: true
   serialSeq?: true
 }
 
@@ -154,7 +147,6 @@ export type PrintOrderMinAggregateInputType = {
   plainSheetsRequired?: true
   bannerSheetsRequired?: true
   paperDeductedAt?: true
-  plainSheetsConsumed?: true
   serialDate?: true
   serialSeq?: true
   serialNo?: true
@@ -174,7 +166,6 @@ export type PrintOrderMaxAggregateInputType = {
   plainSheetsRequired?: true
   bannerSheetsRequired?: true
   paperDeductedAt?: true
-  plainSheetsConsumed?: true
   serialDate?: true
   serialSeq?: true
   serialNo?: true
@@ -194,7 +185,6 @@ export type PrintOrderCountAggregateInputType = {
   plainSheetsRequired?: true
   bannerSheetsRequired?: true
   paperDeductedAt?: true
-  plainSheetsConsumed?: true
   serialDate?: true
   serialSeq?: true
   serialNo?: true
@@ -301,7 +291,6 @@ export type PrintOrderGroupByOutputType = {
   plainSheetsRequired: number
   bannerSheetsRequired: number
   paperDeductedAt: Date | null
-  plainSheetsConsumed: number
   serialDate: Date | null
   serialSeq: number | null
   serialNo: string | null
@@ -344,7 +333,6 @@ export type PrintOrderWhereInput = {
   plainSheetsRequired?: Prisma.IntFilter<"PrintOrder"> | number
   bannerSheetsRequired?: Prisma.IntFilter<"PrintOrder"> | number
   paperDeductedAt?: Prisma.DateTimeNullableFilter<"PrintOrder"> | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFilter<"PrintOrder"> | number
   serialDate?: Prisma.DateTimeNullableFilter<"PrintOrder"> | Date | string | null
   serialSeq?: Prisma.IntNullableFilter<"PrintOrder"> | number | null
   serialNo?: Prisma.StringNullableFilter<"PrintOrder"> | string | null
@@ -355,7 +343,6 @@ export type PrintOrderWhereInput = {
   payments?: Prisma.PaymentTransactionListRelationFilter
   progress?: Prisma.XOR<Prisma.PrintOrderProgressNullableScalarRelationFilter, Prisma.PrintOrderProgressWhereInput> | null
   feedback?: Prisma.FeedbackListRelationFilter
-  paperConsumption?: Prisma.PrinterPaperConsumptionListRelationFilter
 }
 
 export type PrintOrderOrderByWithRelationInput = {
@@ -372,7 +359,6 @@ export type PrintOrderOrderByWithRelationInput = {
   plainSheetsRequired?: Prisma.SortOrder
   bannerSheetsRequired?: Prisma.SortOrder
   paperDeductedAt?: Prisma.SortOrderInput | Prisma.SortOrder
-  plainSheetsConsumed?: Prisma.SortOrder
   serialDate?: Prisma.SortOrderInput | Prisma.SortOrder
   serialSeq?: Prisma.SortOrderInput | Prisma.SortOrder
   serialNo?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -383,7 +369,6 @@ export type PrintOrderOrderByWithRelationInput = {
   payments?: Prisma.PaymentTransactionOrderByRelationAggregateInput
   progress?: Prisma.PrintOrderProgressOrderByWithRelationInput
   feedback?: Prisma.FeedbackOrderByRelationAggregateInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionOrderByRelationAggregateInput
 }
 
 export type PrintOrderWhereUniqueInput = Prisma.AtLeast<{
@@ -404,7 +389,6 @@ export type PrintOrderWhereUniqueInput = Prisma.AtLeast<{
   plainSheetsRequired?: Prisma.IntFilter<"PrintOrder"> | number
   bannerSheetsRequired?: Prisma.IntFilter<"PrintOrder"> | number
   paperDeductedAt?: Prisma.DateTimeNullableFilter<"PrintOrder"> | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFilter<"PrintOrder"> | number
   serialDate?: Prisma.DateTimeNullableFilter<"PrintOrder"> | Date | string | null
   serialSeq?: Prisma.IntNullableFilter<"PrintOrder"> | number | null
   serialNo?: Prisma.StringNullableFilter<"PrintOrder"> | string | null
@@ -415,7 +399,6 @@ export type PrintOrderWhereUniqueInput = Prisma.AtLeast<{
   payments?: Prisma.PaymentTransactionListRelationFilter
   progress?: Prisma.XOR<Prisma.PrintOrderProgressNullableScalarRelationFilter, Prisma.PrintOrderProgressWhereInput> | null
   feedback?: Prisma.FeedbackListRelationFilter
-  paperConsumption?: Prisma.PrinterPaperConsumptionListRelationFilter
 }, "id" | "printerId_serialDate_serialSeq">
 
 export type PrintOrderOrderByWithAggregationInput = {
@@ -432,7 +415,6 @@ export type PrintOrderOrderByWithAggregationInput = {
   plainSheetsRequired?: Prisma.SortOrder
   bannerSheetsRequired?: Prisma.SortOrder
   paperDeductedAt?: Prisma.SortOrderInput | Prisma.SortOrder
-  plainSheetsConsumed?: Prisma.SortOrder
   serialDate?: Prisma.SortOrderInput | Prisma.SortOrder
   serialSeq?: Prisma.SortOrderInput | Prisma.SortOrder
   serialNo?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -460,7 +442,6 @@ export type PrintOrderScalarWhereWithAggregatesInput = {
   plainSheetsRequired?: Prisma.IntWithAggregatesFilter<"PrintOrder"> | number
   bannerSheetsRequired?: Prisma.IntWithAggregatesFilter<"PrintOrder"> | number
   paperDeductedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"PrintOrder"> | Date | string | null
-  plainSheetsConsumed?: Prisma.IntWithAggregatesFilter<"PrintOrder"> | number
   serialDate?: Prisma.DateTimeNullableWithAggregatesFilter<"PrintOrder"> | Date | string | null
   serialSeq?: Prisma.IntNullableWithAggregatesFilter<"PrintOrder"> | number | null
   serialNo?: Prisma.StringNullableWithAggregatesFilter<"PrintOrder"> | string | null
@@ -476,7 +457,6 @@ export type PrintOrderCreateInput = {
   plainSheetsRequired?: number
   bannerSheetsRequired?: number
   paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -487,7 +467,6 @@ export type PrintOrderCreateInput = {
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
   feedback?: Prisma.FeedbackCreateNestedManyWithoutPrintOrderInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderUncheckedCreateInput = {
@@ -504,7 +483,6 @@ export type PrintOrderUncheckedCreateInput = {
   plainSheetsRequired?: number
   bannerSheetsRequired?: number
   paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -512,7 +490,6 @@ export type PrintOrderUncheckedCreateInput = {
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
   feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutPrintOrderInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderUpdateInput = {
@@ -525,7 +502,6 @@ export type PrintOrderUpdateInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -536,7 +512,6 @@ export type PrintOrderUpdateInput = {
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
   feedback?: Prisma.FeedbackUpdateManyWithoutPrintOrderNestedInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateInput = {
@@ -553,7 +528,6 @@ export type PrintOrderUncheckedUpdateInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -561,7 +535,6 @@ export type PrintOrderUncheckedUpdateInput = {
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
   feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutPrintOrderNestedInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderCreateManyInput = {
@@ -578,7 +551,6 @@ export type PrintOrderCreateManyInput = {
   plainSheetsRequired?: number
   bannerSheetsRequired?: number
   paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -594,7 +566,6 @@ export type PrintOrderUpdateManyMutationInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -614,7 +585,6 @@ export type PrintOrderUncheckedUpdateManyInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -628,11 +598,6 @@ export type PrintOrderListRelationFilter = {
 
 export type PrintOrderOrderByRelationAggregateInput = {
   _count?: Prisma.SortOrder
-}
-
-export type PrintOrderScalarRelationFilter = {
-  is?: Prisma.PrintOrderWhereInput
-  isNot?: Prisma.PrintOrderWhereInput
 }
 
 export type PrintOrderPrinterIdSerialDateSerialSeqCompoundUniqueInput = {
@@ -655,7 +620,6 @@ export type PrintOrderCountOrderByAggregateInput = {
   plainSheetsRequired?: Prisma.SortOrder
   bannerSheetsRequired?: Prisma.SortOrder
   paperDeductedAt?: Prisma.SortOrder
-  plainSheetsConsumed?: Prisma.SortOrder
   serialDate?: Prisma.SortOrder
   serialSeq?: Prisma.SortOrder
   serialNo?: Prisma.SortOrder
@@ -670,7 +634,6 @@ export type PrintOrderAvgOrderByAggregateInput = {
   sheetsRequired?: Prisma.SortOrder
   plainSheetsRequired?: Prisma.SortOrder
   bannerSheetsRequired?: Prisma.SortOrder
-  plainSheetsConsumed?: Prisma.SortOrder
   serialSeq?: Prisma.SortOrder
 }
 
@@ -688,7 +651,6 @@ export type PrintOrderMaxOrderByAggregateInput = {
   plainSheetsRequired?: Prisma.SortOrder
   bannerSheetsRequired?: Prisma.SortOrder
   paperDeductedAt?: Prisma.SortOrder
-  plainSheetsConsumed?: Prisma.SortOrder
   serialDate?: Prisma.SortOrder
   serialSeq?: Prisma.SortOrder
   serialNo?: Prisma.SortOrder
@@ -708,7 +670,6 @@ export type PrintOrderMinOrderByAggregateInput = {
   plainSheetsRequired?: Prisma.SortOrder
   bannerSheetsRequired?: Prisma.SortOrder
   paperDeductedAt?: Prisma.SortOrder
-  plainSheetsConsumed?: Prisma.SortOrder
   serialDate?: Prisma.SortOrder
   serialSeq?: Prisma.SortOrder
   serialNo?: Prisma.SortOrder
@@ -723,8 +684,12 @@ export type PrintOrderSumOrderByAggregateInput = {
   sheetsRequired?: Prisma.SortOrder
   plainSheetsRequired?: Prisma.SortOrder
   bannerSheetsRequired?: Prisma.SortOrder
-  plainSheetsConsumed?: Prisma.SortOrder
   serialSeq?: Prisma.SortOrder
+}
+
+export type PrintOrderScalarRelationFilter = {
+  is?: Prisma.PrintOrderWhereInput
+  isNot?: Prisma.PrintOrderWhereInput
 }
 
 export type PrintOrderNullableScalarRelationFilter = {
@@ -814,20 +779,6 @@ export type PrintOrderUncheckedUpdateManyWithoutPrinterNestedInput = {
   update?: Prisma.PrintOrderUpdateWithWhereUniqueWithoutPrinterInput | Prisma.PrintOrderUpdateWithWhereUniqueWithoutPrinterInput[]
   updateMany?: Prisma.PrintOrderUpdateManyWithWhereWithoutPrinterInput | Prisma.PrintOrderUpdateManyWithWhereWithoutPrinterInput[]
   deleteMany?: Prisma.PrintOrderScalarWhereInput | Prisma.PrintOrderScalarWhereInput[]
-}
-
-export type PrintOrderCreateNestedOneWithoutPaperConsumptionInput = {
-  create?: Prisma.XOR<Prisma.PrintOrderCreateWithoutPaperConsumptionInput, Prisma.PrintOrderUncheckedCreateWithoutPaperConsumptionInput>
-  connectOrCreate?: Prisma.PrintOrderCreateOrConnectWithoutPaperConsumptionInput
-  connect?: Prisma.PrintOrderWhereUniqueInput
-}
-
-export type PrintOrderUpdateOneRequiredWithoutPaperConsumptionNestedInput = {
-  create?: Prisma.XOR<Prisma.PrintOrderCreateWithoutPaperConsumptionInput, Prisma.PrintOrderUncheckedCreateWithoutPaperConsumptionInput>
-  connectOrCreate?: Prisma.PrintOrderCreateOrConnectWithoutPaperConsumptionInput
-  upsert?: Prisma.PrintOrderUpsertWithoutPaperConsumptionInput
-  connect?: Prisma.PrintOrderWhereUniqueInput
-  update?: Prisma.XOR<Prisma.XOR<Prisma.PrintOrderUpdateToOneWithWhereWithoutPaperConsumptionInput, Prisma.PrintOrderUpdateWithoutPaperConsumptionInput>, Prisma.PrintOrderUncheckedUpdateWithoutPaperConsumptionInput>
 }
 
 export type EnumPrintOrderStatusFieldUpdateOperationsInput = {
@@ -946,7 +897,6 @@ export type PrintOrderCreateWithoutUserInput = {
   plainSheetsRequired?: number
   bannerSheetsRequired?: number
   paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -956,7 +906,6 @@ export type PrintOrderCreateWithoutUserInput = {
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
   feedback?: Prisma.FeedbackCreateNestedManyWithoutPrintOrderInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderUncheckedCreateWithoutUserInput = {
@@ -972,7 +921,6 @@ export type PrintOrderUncheckedCreateWithoutUserInput = {
   plainSheetsRequired?: number
   bannerSheetsRequired?: number
   paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -980,7 +928,6 @@ export type PrintOrderUncheckedCreateWithoutUserInput = {
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
   feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutPrintOrderInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderCreateOrConnectWithoutUserInput = {
@@ -1026,7 +973,6 @@ export type PrintOrderScalarWhereInput = {
   plainSheetsRequired?: Prisma.IntFilter<"PrintOrder"> | number
   bannerSheetsRequired?: Prisma.IntFilter<"PrintOrder"> | number
   paperDeductedAt?: Prisma.DateTimeNullableFilter<"PrintOrder"> | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFilter<"PrintOrder"> | number
   serialDate?: Prisma.DateTimeNullableFilter<"PrintOrder"> | Date | string | null
   serialSeq?: Prisma.IntNullableFilter<"PrintOrder"> | number | null
   serialNo?: Prisma.StringNullableFilter<"PrintOrder"> | string | null
@@ -1042,7 +988,6 @@ export type PrintOrderCreateWithoutPrinterInput = {
   plainSheetsRequired?: number
   bannerSheetsRequired?: number
   paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1052,7 +997,6 @@ export type PrintOrderCreateWithoutPrinterInput = {
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
   feedback?: Prisma.FeedbackCreateNestedManyWithoutPrintOrderInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderUncheckedCreateWithoutPrinterInput = {
@@ -1068,7 +1012,6 @@ export type PrintOrderUncheckedCreateWithoutPrinterInput = {
   plainSheetsRequired?: number
   bannerSheetsRequired?: number
   paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1076,7 +1019,6 @@ export type PrintOrderUncheckedCreateWithoutPrinterInput = {
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
   feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutPrintOrderInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderCreateOrConnectWithoutPrinterInput = {
@@ -1105,116 +1047,6 @@ export type PrintOrderUpdateManyWithWhereWithoutPrinterInput = {
   data: Prisma.XOR<Prisma.PrintOrderUpdateManyMutationInput, Prisma.PrintOrderUncheckedUpdateManyWithoutPrinterInput>
 }
 
-export type PrintOrderCreateWithoutPaperConsumptionInput = {
-  anonId?: string | null
-  name: string
-  status?: $Enums.PrintOrderStatus
-  platformFee?: number
-  createdAt?: Date | string
-  sheetsRequired?: number
-  plainSheetsRequired?: number
-  bannerSheetsRequired?: number
-  paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
-  serialDate?: Date | string | null
-  serialSeq?: number | null
-  serialNo?: string | null
-  user?: Prisma.UserCreateNestedOneWithoutPrintOrdersInput
-  printer: Prisma.PrinterCreateNestedOneWithoutPrintOrdersInput
-  rateCard?: Prisma.RateCardCreateNestedOneWithoutPrintOrdersInput
-  prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
-  payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
-  progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
-  feedback?: Prisma.FeedbackCreateNestedManyWithoutPrintOrderInput
-}
-
-export type PrintOrderUncheckedCreateWithoutPaperConsumptionInput = {
-  id?: number
-  userId?: number | null
-  anonId?: string | null
-  printerId: number
-  name: string
-  status?: $Enums.PrintOrderStatus
-  platformFee?: number
-  createdAt?: Date | string
-  rateCardId?: number | null
-  sheetsRequired?: number
-  plainSheetsRequired?: number
-  bannerSheetsRequired?: number
-  paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
-  serialDate?: Date | string | null
-  serialSeq?: number | null
-  serialNo?: string | null
-  prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
-  payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
-  progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
-  feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutPrintOrderInput
-}
-
-export type PrintOrderCreateOrConnectWithoutPaperConsumptionInput = {
-  where: Prisma.PrintOrderWhereUniqueInput
-  create: Prisma.XOR<Prisma.PrintOrderCreateWithoutPaperConsumptionInput, Prisma.PrintOrderUncheckedCreateWithoutPaperConsumptionInput>
-}
-
-export type PrintOrderUpsertWithoutPaperConsumptionInput = {
-  update: Prisma.XOR<Prisma.PrintOrderUpdateWithoutPaperConsumptionInput, Prisma.PrintOrderUncheckedUpdateWithoutPaperConsumptionInput>
-  create: Prisma.XOR<Prisma.PrintOrderCreateWithoutPaperConsumptionInput, Prisma.PrintOrderUncheckedCreateWithoutPaperConsumptionInput>
-  where?: Prisma.PrintOrderWhereInput
-}
-
-export type PrintOrderUpdateToOneWithWhereWithoutPaperConsumptionInput = {
-  where?: Prisma.PrintOrderWhereInput
-  data: Prisma.XOR<Prisma.PrintOrderUpdateWithoutPaperConsumptionInput, Prisma.PrintOrderUncheckedUpdateWithoutPaperConsumptionInput>
-}
-
-export type PrintOrderUpdateWithoutPaperConsumptionInput = {
-  anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  name?: Prisma.StringFieldUpdateOperationsInput | string
-  status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
-  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
-  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
-  plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
-  bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
-  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
-  serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  user?: Prisma.UserUpdateOneWithoutPrintOrdersNestedInput
-  printer?: Prisma.PrinterUpdateOneRequiredWithoutPrintOrdersNestedInput
-  rateCard?: Prisma.RateCardUpdateOneWithoutPrintOrdersNestedInput
-  prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
-  payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
-  progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
-  feedback?: Prisma.FeedbackUpdateManyWithoutPrintOrderNestedInput
-}
-
-export type PrintOrderUncheckedUpdateWithoutPaperConsumptionInput = {
-  id?: Prisma.IntFieldUpdateOperationsInput | number
-  userId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  anonId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  printerId?: Prisma.IntFieldUpdateOperationsInput | number
-  name?: Prisma.StringFieldUpdateOperationsInput | string
-  status?: Prisma.EnumPrintOrderStatusFieldUpdateOperationsInput | $Enums.PrintOrderStatus
-  platformFee?: Prisma.IntFieldUpdateOperationsInput | number
-  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  rateCardId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  sheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
-  plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
-  bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
-  paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
-  serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
-  serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
-  prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
-  payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
-  progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
-  feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutPrintOrderNestedInput
-}
-
 export type PrintOrderCreateWithoutPrintsInput = {
   anonId?: string | null
   name: string
@@ -1225,7 +1057,6 @@ export type PrintOrderCreateWithoutPrintsInput = {
   plainSheetsRequired?: number
   bannerSheetsRequired?: number
   paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1235,7 +1066,6 @@ export type PrintOrderCreateWithoutPrintsInput = {
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
   feedback?: Prisma.FeedbackCreateNestedManyWithoutPrintOrderInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderUncheckedCreateWithoutPrintsInput = {
@@ -1252,14 +1082,12 @@ export type PrintOrderUncheckedCreateWithoutPrintsInput = {
   plainSheetsRequired?: number
   bannerSheetsRequired?: number
   paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
   feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutPrintOrderInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderCreateOrConnectWithoutPrintsInput = {
@@ -1288,7 +1116,6 @@ export type PrintOrderUpdateWithoutPrintsInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1298,7 +1125,6 @@ export type PrintOrderUpdateWithoutPrintsInput = {
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
   feedback?: Prisma.FeedbackUpdateManyWithoutPrintOrderNestedInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateWithoutPrintsInput = {
@@ -1315,14 +1141,12 @@ export type PrintOrderUncheckedUpdateWithoutPrintsInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
   feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutPrintOrderNestedInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderCreateWithoutPaymentsInput = {
@@ -1335,7 +1159,6 @@ export type PrintOrderCreateWithoutPaymentsInput = {
   plainSheetsRequired?: number
   bannerSheetsRequired?: number
   paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1345,7 +1168,6 @@ export type PrintOrderCreateWithoutPaymentsInput = {
   prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
   feedback?: Prisma.FeedbackCreateNestedManyWithoutPrintOrderInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderUncheckedCreateWithoutPaymentsInput = {
@@ -1362,14 +1184,12 @@ export type PrintOrderUncheckedCreateWithoutPaymentsInput = {
   plainSheetsRequired?: number
   bannerSheetsRequired?: number
   paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
   prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
   feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutPrintOrderInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderCreateOrConnectWithoutPaymentsInput = {
@@ -1398,7 +1218,6 @@ export type PrintOrderUpdateWithoutPaymentsInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1408,7 +1227,6 @@ export type PrintOrderUpdateWithoutPaymentsInput = {
   prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
   feedback?: Prisma.FeedbackUpdateManyWithoutPrintOrderNestedInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateWithoutPaymentsInput = {
@@ -1425,14 +1243,12 @@ export type PrintOrderUncheckedUpdateWithoutPaymentsInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
   feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutPrintOrderNestedInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderCreateWithoutProgressInput = {
@@ -1445,7 +1261,6 @@ export type PrintOrderCreateWithoutProgressInput = {
   plainSheetsRequired?: number
   bannerSheetsRequired?: number
   paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1455,7 +1270,6 @@ export type PrintOrderCreateWithoutProgressInput = {
   prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
   feedback?: Prisma.FeedbackCreateNestedManyWithoutPrintOrderInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderUncheckedCreateWithoutProgressInput = {
@@ -1472,14 +1286,12 @@ export type PrintOrderUncheckedCreateWithoutProgressInput = {
   plainSheetsRequired?: number
   bannerSheetsRequired?: number
   paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
   prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
   feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutPrintOrderInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderCreateOrConnectWithoutProgressInput = {
@@ -1508,7 +1320,6 @@ export type PrintOrderUpdateWithoutProgressInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1518,7 +1329,6 @@ export type PrintOrderUpdateWithoutProgressInput = {
   prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
   feedback?: Prisma.FeedbackUpdateManyWithoutPrintOrderNestedInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateWithoutProgressInput = {
@@ -1535,14 +1345,12 @@ export type PrintOrderUncheckedUpdateWithoutProgressInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
   feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutPrintOrderNestedInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderCreateWithoutFeedbackInput = {
@@ -1555,7 +1363,6 @@ export type PrintOrderCreateWithoutFeedbackInput = {
   plainSheetsRequired?: number
   bannerSheetsRequired?: number
   paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1565,7 +1372,6 @@ export type PrintOrderCreateWithoutFeedbackInput = {
   prints?: Prisma.PrintCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderUncheckedCreateWithoutFeedbackInput = {
@@ -1582,14 +1388,12 @@ export type PrintOrderUncheckedCreateWithoutFeedbackInput = {
   plainSheetsRequired?: number
   bannerSheetsRequired?: number
   paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
   prints?: Prisma.PrintUncheckedCreateNestedManyWithoutPrintOrderInput
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderCreateOrConnectWithoutFeedbackInput = {
@@ -1618,7 +1422,6 @@ export type PrintOrderUpdateWithoutFeedbackInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1628,7 +1431,6 @@ export type PrintOrderUpdateWithoutFeedbackInput = {
   prints?: Prisma.PrintUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateWithoutFeedbackInput = {
@@ -1645,14 +1447,12 @@ export type PrintOrderUncheckedUpdateWithoutFeedbackInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   prints?: Prisma.PrintUncheckedUpdateManyWithoutPrintOrderNestedInput
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderCreateWithoutRateCardInput = {
@@ -1665,7 +1465,6 @@ export type PrintOrderCreateWithoutRateCardInput = {
   plainSheetsRequired?: number
   bannerSheetsRequired?: number
   paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1675,7 +1474,6 @@ export type PrintOrderCreateWithoutRateCardInput = {
   payments?: Prisma.PaymentTransactionCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressCreateNestedOneWithoutPrintOrderInput
   feedback?: Prisma.FeedbackCreateNestedManyWithoutPrintOrderInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderUncheckedCreateWithoutRateCardInput = {
@@ -1691,7 +1489,6 @@ export type PrintOrderUncheckedCreateWithoutRateCardInput = {
   plainSheetsRequired?: number
   bannerSheetsRequired?: number
   paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1699,7 +1496,6 @@ export type PrintOrderUncheckedCreateWithoutRateCardInput = {
   payments?: Prisma.PaymentTransactionUncheckedCreateNestedManyWithoutPrintOrderInput
   progress?: Prisma.PrintOrderProgressUncheckedCreateNestedOneWithoutPrintOrderInput
   feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutPrintOrderInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedCreateNestedManyWithoutPrintOrderInput
 }
 
 export type PrintOrderCreateOrConnectWithoutRateCardInput = {
@@ -1741,7 +1537,6 @@ export type PrintOrderCreateManyUserInput = {
   plainSheetsRequired?: number
   bannerSheetsRequired?: number
   paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1757,7 +1552,6 @@ export type PrintOrderUpdateWithoutUserInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1767,7 +1561,6 @@ export type PrintOrderUpdateWithoutUserInput = {
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
   feedback?: Prisma.FeedbackUpdateManyWithoutPrintOrderNestedInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateWithoutUserInput = {
@@ -1783,7 +1576,6 @@ export type PrintOrderUncheckedUpdateWithoutUserInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1791,7 +1583,6 @@ export type PrintOrderUncheckedUpdateWithoutUserInput = {
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
   feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutPrintOrderNestedInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateManyWithoutUserInput = {
@@ -1807,7 +1598,6 @@ export type PrintOrderUncheckedUpdateManyWithoutUserInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1826,7 +1616,6 @@ export type PrintOrderCreateManyPrinterInput = {
   plainSheetsRequired?: number
   bannerSheetsRequired?: number
   paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1842,7 +1631,6 @@ export type PrintOrderUpdateWithoutPrinterInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1852,7 +1640,6 @@ export type PrintOrderUpdateWithoutPrinterInput = {
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
   feedback?: Prisma.FeedbackUpdateManyWithoutPrintOrderNestedInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateWithoutPrinterInput = {
@@ -1868,7 +1655,6 @@ export type PrintOrderUncheckedUpdateWithoutPrinterInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1876,7 +1662,6 @@ export type PrintOrderUncheckedUpdateWithoutPrinterInput = {
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
   feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutPrintOrderNestedInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateManyWithoutPrinterInput = {
@@ -1892,7 +1677,6 @@ export type PrintOrderUncheckedUpdateManyWithoutPrinterInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1911,7 +1695,6 @@ export type PrintOrderCreateManyRateCardInput = {
   plainSheetsRequired?: number
   bannerSheetsRequired?: number
   paperDeductedAt?: Date | string | null
-  plainSheetsConsumed?: number
   serialDate?: Date | string | null
   serialSeq?: number | null
   serialNo?: string | null
@@ -1927,7 +1710,6 @@ export type PrintOrderUpdateWithoutRateCardInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1937,7 +1719,6 @@ export type PrintOrderUpdateWithoutRateCardInput = {
   payments?: Prisma.PaymentTransactionUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUpdateOneWithoutPrintOrderNestedInput
   feedback?: Prisma.FeedbackUpdateManyWithoutPrintOrderNestedInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateWithoutRateCardInput = {
@@ -1953,7 +1734,6 @@ export type PrintOrderUncheckedUpdateWithoutRateCardInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1961,7 +1741,6 @@ export type PrintOrderUncheckedUpdateWithoutRateCardInput = {
   payments?: Prisma.PaymentTransactionUncheckedUpdateManyWithoutPrintOrderNestedInput
   progress?: Prisma.PrintOrderProgressUncheckedUpdateOneWithoutPrintOrderNestedInput
   feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutPrintOrderNestedInput
-  paperConsumption?: Prisma.PrinterPaperConsumptionUncheckedUpdateManyWithoutPrintOrderNestedInput
 }
 
 export type PrintOrderUncheckedUpdateManyWithoutRateCardInput = {
@@ -1977,7 +1756,6 @@ export type PrintOrderUncheckedUpdateManyWithoutRateCardInput = {
   plainSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   bannerSheetsRequired?: Prisma.IntFieldUpdateOperationsInput | number
   paperDeductedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  plainSheetsConsumed?: Prisma.IntFieldUpdateOperationsInput | number
   serialDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   serialSeq?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   serialNo?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1992,14 +1770,12 @@ export type PrintOrderCountOutputType = {
   prints: number
   payments: number
   feedback: number
-  paperConsumption: number
 }
 
 export type PrintOrderCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   prints?: boolean | PrintOrderCountOutputTypeCountPrintsArgs
   payments?: boolean | PrintOrderCountOutputTypeCountPaymentsArgs
   feedback?: boolean | PrintOrderCountOutputTypeCountFeedbackArgs
-  paperConsumption?: boolean | PrintOrderCountOutputTypeCountPaperConsumptionArgs
 }
 
 /**
@@ -2033,13 +1809,6 @@ export type PrintOrderCountOutputTypeCountFeedbackArgs<ExtArgs extends runtime.T
   where?: Prisma.FeedbackWhereInput
 }
 
-/**
- * PrintOrderCountOutputType without action
- */
-export type PrintOrderCountOutputTypeCountPaperConsumptionArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
-  where?: Prisma.PrinterPaperConsumptionWhereInput
-}
-
 
 export type PrintOrderSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -2055,7 +1824,6 @@ export type PrintOrderSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   plainSheetsRequired?: boolean
   bannerSheetsRequired?: boolean
   paperDeductedAt?: boolean
-  plainSheetsConsumed?: boolean
   serialDate?: boolean
   serialSeq?: boolean
   serialNo?: boolean
@@ -2066,7 +1834,6 @@ export type PrintOrderSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   payments?: boolean | Prisma.PrintOrder$paymentsArgs<ExtArgs>
   progress?: boolean | Prisma.PrintOrder$progressArgs<ExtArgs>
   feedback?: boolean | Prisma.PrintOrder$feedbackArgs<ExtArgs>
-  paperConsumption?: boolean | Prisma.PrintOrder$paperConsumptionArgs<ExtArgs>
   _count?: boolean | Prisma.PrintOrderCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["printOrder"]>
 
@@ -2084,7 +1851,6 @@ export type PrintOrderSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ex
   plainSheetsRequired?: boolean
   bannerSheetsRequired?: boolean
   paperDeductedAt?: boolean
-  plainSheetsConsumed?: boolean
   serialDate?: boolean
   serialSeq?: boolean
   serialNo?: boolean
@@ -2107,7 +1873,6 @@ export type PrintOrderSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ex
   plainSheetsRequired?: boolean
   bannerSheetsRequired?: boolean
   paperDeductedAt?: boolean
-  plainSheetsConsumed?: boolean
   serialDate?: boolean
   serialSeq?: boolean
   serialNo?: boolean
@@ -2130,13 +1895,12 @@ export type PrintOrderSelectScalar = {
   plainSheetsRequired?: boolean
   bannerSheetsRequired?: boolean
   paperDeductedAt?: boolean
-  plainSheetsConsumed?: boolean
   serialDate?: boolean
   serialSeq?: boolean
   serialNo?: boolean
 }
 
-export type PrintOrderOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "anonId" | "printerId" | "name" | "status" | "platformFee" | "createdAt" | "rateCardId" | "sheetsRequired" | "plainSheetsRequired" | "bannerSheetsRequired" | "paperDeductedAt" | "plainSheetsConsumed" | "serialDate" | "serialSeq" | "serialNo", ExtArgs["result"]["printOrder"]>
+export type PrintOrderOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "anonId" | "printerId" | "name" | "status" | "platformFee" | "createdAt" | "rateCardId" | "sheetsRequired" | "plainSheetsRequired" | "bannerSheetsRequired" | "paperDeductedAt" | "serialDate" | "serialSeq" | "serialNo", ExtArgs["result"]["printOrder"]>
 export type PrintOrderInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.PrintOrder$userArgs<ExtArgs>
   printer?: boolean | Prisma.PrinterDefaultArgs<ExtArgs>
@@ -2145,7 +1909,6 @@ export type PrintOrderInclude<ExtArgs extends runtime.Types.Extensions.InternalA
   payments?: boolean | Prisma.PrintOrder$paymentsArgs<ExtArgs>
   progress?: boolean | Prisma.PrintOrder$progressArgs<ExtArgs>
   feedback?: boolean | Prisma.PrintOrder$feedbackArgs<ExtArgs>
-  paperConsumption?: boolean | Prisma.PrintOrder$paperConsumptionArgs<ExtArgs>
   _count?: boolean | Prisma.PrintOrderCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type PrintOrderIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -2169,7 +1932,6 @@ export type $PrintOrderPayload<ExtArgs extends runtime.Types.Extensions.Internal
     payments: Prisma.$PaymentTransactionPayload<ExtArgs>[]
     progress: Prisma.$PrintOrderProgressPayload<ExtArgs> | null
     feedback: Prisma.$FeedbackPayload<ExtArgs>[]
-    paperConsumption: Prisma.$PrinterPaperConsumptionPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: number
@@ -2221,24 +1983,8 @@ export type $PrintOrderPayload<ExtArgs extends runtime.Types.Extensions.Internal
      * This is also the exactly-once guard: `updateStatuses` is idempotent by
      * design (a retried batch may re-apply PRINTED), so the deduction is
      * conditioned on this being null rather than on the status transition.
-     * 
-     * Note that as of per-cassette stock most of an order's plain paper is
-     * already gone by the time this is set — see `plainSheetsConsumed`. The
-     * claim now settles the *remainder* rather than the whole order.
      */
     paperDeductedAt: Date | null
-    /**
-     * Plain sheets this order has already had deducted, chunk by chunk, as the
-     * client reported them (`POST /api/printer/paper/consume`).
-     * 
-     * The placement check subtracts this from `plainSheetsRequired` so sheets
-     * are not counted as still-owed once they have actually been taken out of a
-     * cassette, and `updateStatuses` deducts only the difference. A client that
-     * printed and then died without reporting leaves this short of
-     * `plainSheetsRequired`, and that gap is exactly what the `paperDeductedAt`
-     * claim exists to settle.
-     */
-    plainSheetsConsumed: number
     serialDate: Date | null
     serialSeq: number | null
     serialNo: string | null
@@ -2643,7 +2389,6 @@ export interface Prisma__PrintOrderClient<T, Null = never, ExtArgs extends runti
   payments<T extends Prisma.PrintOrder$paymentsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PrintOrder$paymentsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PaymentTransactionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   progress<T extends Prisma.PrintOrder$progressArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PrintOrder$progressArgs<ExtArgs>>): Prisma.Prisma__PrintOrderProgressClient<runtime.Types.Result.GetResult<Prisma.$PrintOrderProgressPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   feedback<T extends Prisma.PrintOrder$feedbackArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PrintOrder$feedbackArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$FeedbackPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
-  paperConsumption<T extends Prisma.PrintOrder$paperConsumptionArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PrintOrder$paperConsumptionArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PrinterPaperConsumptionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -2686,7 +2431,6 @@ export interface PrintOrderFieldRefs {
   readonly plainSheetsRequired: Prisma.FieldRef<"PrintOrder", 'Int'>
   readonly bannerSheetsRequired: Prisma.FieldRef<"PrintOrder", 'Int'>
   readonly paperDeductedAt: Prisma.FieldRef<"PrintOrder", 'DateTime'>
-  readonly plainSheetsConsumed: Prisma.FieldRef<"PrintOrder", 'Int'>
   readonly serialDate: Prisma.FieldRef<"PrintOrder", 'DateTime'>
   readonly serialSeq: Prisma.FieldRef<"PrintOrder", 'Int'>
   readonly serialNo: Prisma.FieldRef<"PrintOrder", 'String'>
@@ -3217,30 +2961,6 @@ export type PrintOrder$feedbackArgs<ExtArgs extends runtime.Types.Extensions.Int
   take?: number
   skip?: number
   distinct?: Prisma.FeedbackScalarFieldEnum | Prisma.FeedbackScalarFieldEnum[]
-}
-
-/**
- * PrintOrder.paperConsumption
- */
-export type PrintOrder$paperConsumptionArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
-  /**
-   * Select specific fields to fetch from the PrinterPaperConsumption
-   */
-  select?: Prisma.PrinterPaperConsumptionSelect<ExtArgs> | null
-  /**
-   * Omit specific fields from the PrinterPaperConsumption
-   */
-  omit?: Prisma.PrinterPaperConsumptionOmit<ExtArgs> | null
-  /**
-   * Choose, which related nodes to fetch as well
-   */
-  include?: Prisma.PrinterPaperConsumptionInclude<ExtArgs> | null
-  where?: Prisma.PrinterPaperConsumptionWhereInput
-  orderBy?: Prisma.PrinterPaperConsumptionOrderByWithRelationInput | Prisma.PrinterPaperConsumptionOrderByWithRelationInput[]
-  cursor?: Prisma.PrinterPaperConsumptionWhereUniqueInput
-  take?: number
-  skip?: number
-  distinct?: Prisma.PrinterPaperConsumptionScalarFieldEnum | Prisma.PrinterPaperConsumptionScalarFieldEnum[]
 }
 
 /**

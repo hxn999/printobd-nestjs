@@ -260,13 +260,6 @@ const ROUTES: RouteSpec[] = [
   R('PrinterController',      'addBannerPaper',    'post',   ':id/banner-paper',  '/api/printer/1/banner-paper',        { permission: 'PRINTER_WRITE' }, { addPages: 500 }),
   R('PrinterController',      'remove',            'delete', ':id',               '/api/printer/1',                     { permission: 'PRINTER_WRITE' }),
 
-  // The print client asking which cassette to feed from, and reporting what it
-  // fed. 'auth' and not a permission on purpose: the machine signs in as the
-  // printer's own account, which holds no RBAC permissions at all, so
-  // requiring one would 403 every device in the fleet.
-  R('PrinterController',      'nextPaperTray',     'get',    'paper/next-tray',   '/api/printer/paper/next-tray?device_id=d1', 'auth'),
-  R('PrinterController',      'consumePaper',      'post',   'paper/consume',     '/api/printer/paper/consume',         'auth', { device_id: 'd1', order_id: 1, idem_key: 'printo:1:1:1:1', cassette: 1, sheets: 2 }),
-
   R('PermissionController',   'create',            'post',   '/',                 '/api/permission',                    { permission: 'PERMISSION_WRITE' }, { code: 'XX_R', module: 'X' }),
   R('PermissionController',   'findAll',           'get',    '/',                 '/api/permission',                    { permission: 'PERMISSION_READ' }),
   R('PermissionController',   'findOne',           'get',    ':id',               '/api/permission/1',                  { permission: 'PERMISSION_READ' }),

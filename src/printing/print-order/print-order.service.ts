@@ -232,8 +232,6 @@ export class PrintOrderService {
         state: true,
         storedPlainPages: true,
         minPlainPageThreshold: true,
-        storedPlainPagesC1: true,
-        storedPlainPagesC2: true,
         storedBannerPages: true,
         minBannerPageThreshold: true,
       },
@@ -476,8 +474,6 @@ export class PrintOrderService {
       id: number;
       storedPlainPages: number;
       minPlainPageThreshold: number;
-      storedPlainPagesC1: number;
-      storedPlainPagesC2: number;
       storedBannerPages: number;
       minBannerPageThreshold: number;
     },
@@ -508,27 +504,11 @@ export class PrintOrderService {
         status: { in: ['RECEIVED', 'PRINTED', 'SENT'] },
         paperDeductedAt: null,
       },
-      _sum: {
-        plainSheetsRequired: true,
-        bannerSheetsRequired: true,
-        plainSheetsConsumed: true,
-      },
+      _sum: { plainSheetsRequired: true, bannerSheetsRequired: true },
     });
 
-    // Plain paper is now deducted chunk by chunk as it prints, so an order in
-    // flight has usually had part of its stock taken already. Those sheets are
-    // gone from the cassette counts below and must not also be counted as
-    // still owed, or a half-printed order would be charged for twice over.
-    //
-    // SUM(required) - SUM(consumed) is the same number as SUM(required -
-    // consumed), and Prisma's aggregate can express the former.
-    const plainCommitted =
-      (owed._sum.plainSheetsRequired ?? 0) - (owed._sum.plainSheetsConsumed ?? 0);
-    // Both cassettes, because admission is a question about the machine, not
-    // about which tray a given chunk will come from.
-    const plainStock =
-      printer.storedPlainPagesC1 + printer.storedPlainPagesC2;
-    const plainAvailable = plainStock - plainCommitted;
+    const plainCommitted = owed._sum.plainSheetsRequired ?? 0;
+    const plainAvailable = printer.storedPlainPages - plainCommitted;
     const plainSpare = plainAvailable - printer.minPlainPageThreshold;
 
     if (plainSheetsRequired > plainSpare) {
@@ -1209,9 +1189,6 @@ export class PrintOrderService {
         // The sheets this order will take out of each tray when it prints.
         plainSheetsRequired: true,
         bannerSheetsRequired: true,
-        // ...and the plain sheets it has already reported taking, chunk by
-        // chunk, while it printed. The claim below settles only the gap.
-        plainSheetsConsumed: true,
       },
     });
 
@@ -1304,50 +1281,17 @@ export class PrintOrderService {
           });
 
           if (claimed.count === 1) {
-            const row = byId.get(u.id)!;
-
-            // Plain paper is deducted chunk by chunk as it prints, so by the
-            // time an order gets here its sheets are normally already gone and
-            // this settles nothing. What is left is the gap a client left
-            // behind — it printed, then died or lost the network before it
-            // could report the last chunks. Those sheets are really missing
-            // from the tray, so they are charged here, which is the whole
-            // reason this order-level claim still exists.
-            //
-            // Clamped at zero: a client that reported more than the order was
-            // priced for has already had every one of those sheets deducted,
-            // and adding a negative here would hand them back.
-            const plainRemainder = Math.max(
-              row.plainSheetsRequired - (row.plainSheetsConsumed ?? 0),
-              0,
-            );
-
             await tx.printer.update({
               where: { id: printer.id },
               data: {
                 // `decrement`, not a read-modify-write: a refill landing at the
-                // same moment must add to whatever this leaves behind.
-                //
-                // Cassette 1 takes the remainder. There is no record of which
-                // tray those unreported sheets came from — that record is
-                // exactly what went missing — and C1 is both the default tray
-                // and the one a machine prints from most.
-                storedPlainPagesC1: { decrement: plainRemainder },
-                // Legacy flat pool, still written this release for rollback
-                // safety, and it takes the SAME remainder rather than the whole
-                // order.
-                //
-                // consumePaper already decremented it per chunk. Charging the
-                // full order again here would take most of an order's paper out
-                // of this column twice, and the one thing this column is for is
-                // being accurate if deploy.ps1 rolls the image back — the
-                // previous release reads it to decide whether a shop can accept
-                // work, so a doubled deduction would refuse orders the machine
-                // could print. consumed + remainder == plainSheetsRequired,
-                // which is exactly what the old code deducted in one go.
-                storedPlainPages: { decrement: plainRemainder },
+                // same moment must add to whatever this leaves behind. Both
+                // pools decrement together — one order, one exactly-once claim.
+                storedPlainPages: {
+                  decrement: byId.get(u.id)!.plainSheetsRequired,
+                },
                 storedBannerPages: {
-                  decrement: row.bannerSheetsRequired,
+                  decrement: byId.get(u.id)!.bannerSheetsRequired,
                 },
               },
             });

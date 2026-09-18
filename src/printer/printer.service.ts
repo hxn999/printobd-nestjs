@@ -4,20 +4,17 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { CreatePrinterDto } from './dto/create-printer.dto';
-import { ConsumePaperDto } from './dto/consume-paper.dto';
 import { UpdatePrinterDto } from './dto/update-printer.dto';
 import { AddPrinterPaperDto } from './dto/add-printer-paper.dto';
 import { AddPrinterBannerPaperDto } from './dto/add-printer-banner-paper.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { CacheService } from '../lib/cache/cache.service';
-import { DeviceIdentityService } from '../devices/device-identity.service';
 
 @Injectable()
 export class PrinterService {
   constructor(
     private prisma: PrismaService,
     private cache: CacheService,
-    private deviceIdentity: DeviceIdentityService,
   ) {}
 
   async create(createPrinterDto: CreatePrinterDto) {
@@ -150,23 +147,10 @@ export class PrinterService {
    * missing id already raises P2025.
    */
   async addPaper(id: number, dto: AddPrinterPaperDto) {
-    // Absent means cassette 1, so a caller written before per-cassette stock
-    // keeps refilling the tray the client prefers, exactly as it used to.
-    const cassette = dto.cassette ?? 1;
-
     try {
       return await this.prisma.printer.update({
         where: { id },
-        data: {
-          [cassette === 2 ? 'storedPlainPagesC2' : 'storedPlainPagesC1']: {
-            increment: dto.addPages,
-          },
-          // The legacy flat pool is still written this release. deploy.ps1
-          // rolls the image back but never the database, so the previous
-          // release's code has to find a stock number it recognises if this
-          // one is rolled back under it.
-          storedPlainPages: { increment: dto.addPages },
-        },
+        data: { storedPlainPages: { increment: dto.addPages } },
       });
     } catch (e) {
       if (e.code === 'P2025') {
@@ -174,131 +158,6 @@ export class PrinterService {
       }
       throw e;
     }
-  }
-
-  /**
-   * Which cassette the print client should pull its next chunk from.
-   *
-   * Asked once per chunk, not once per order, which is the whole point: an
-   * order that starts on cassette 1 and empties it switches to cassette 2 at
-   * the next chunk boundary rather than jamming half-printed.
-   *
-   * The stock is read fresh and deliberately NOT through
-   * `DeviceIdentityService.resolvePrinterIdentity`'s cache — that method's own
-   * doc comment forbids caching paper counts, because they move inside the
-   * consumption transaction and a cached copy is wrong within seconds.
-   *
-   * Raw stored counts are compared, with no allowance for work already
-   * accepted but not yet printed. That allowance belongs to
-   * `assertPaperAvailable`, which decides whether an order is taken at all;
-   * subtracting it here as well would hold the answer constant for the whole
-   * of an order and defeat the per-chunk question being asked.
-   */
-  async nextPaperTray(userId: number, deviceId: string) {
-    const device = await this.deviceIdentity.resolve(userId, deviceId);
-
-    const printer = await this.prisma.printer.findUnique({
-      where: { id: device.printerId },
-      select: {
-        storedPlainPagesC1: true,
-        storedPlainPagesC2: true,
-        minPlainPageThresholdC1: true,
-      },
-    });
-
-    if (!printer) {
-      throw new NotFoundException('No printer connected to this user');
-    }
-
-    // Cassette 2 is only an answer when it actually holds paper.
-    //
-    // Crossing the threshold on cassette 1 used to send the client to cassette
-    // 2 unconditionally, including on a shop whose machine has one cassette and
-    // therefore a permanent `storedPlainPagesC2` of zero. That is worse than
-    // staying put: naming a tray costs the printer the freedom to feed from
-    // anywhere else, so the client would pin a source that has no paper — and
-    // on single-cassette hardware, one that does not exist — where before it
-    // would simply have kept printing from the tray that did.
-    //
-    // Staying on cassette 1 past its threshold is deliberate. The threshold is
-    // a hand-over point, not a refusal: `assertPaperAvailable` is what declines
-    // work the machine cannot do, and it runs long before either count reaches
-    // zero. Better to keep pulling from a low cassette and let the printer say
-    // when it is genuinely empty than to route to one we know is.
-    const c1AboveThreshold =
-      printer.storedPlainPagesC1 > printer.minPlainPageThresholdC1;
-    const useC1 = c1AboveThreshold || printer.storedPlainPagesC2 <= 0;
-
-    return {
-      tray: useC1 ? 'cassette-1' : 'cassette-2',
-      cassette_1_sheets: printer.storedPlainPagesC1,
-      cassette_2_sheets: printer.storedPlainPagesC2,
-    };
-  }
-
-  /**
-   * Record that one chunk's sheets have come out of a named cassette.
-   *
-   * Idempotent on `(printerId, idem_key)`. The client retries a report it
-   * could not deliver — the paper is already spent by then, so dropping the
-   * report would overstate stock forever, and applying it twice would
-   * understate it. Inserting the key first and treating the unique violation
-   * as success is what makes the retry safe; note the insert and the
-   * decrements share one transaction, so a crash between them cannot leave a
-   * key recorded against paper that was never deducted.
-   */
-  async consumePaper(userId: number, dto: ConsumePaperDto) {
-    const device = await this.deviceIdentity.resolve(userId, dto.device_id);
-
-    // Scoped by printerId, so one shop cannot report consumption against
-    // another's order even with a valid session and a guessed id.
-    const order = await this.prisma.printOrder.findFirst({
-      where: { id: dto.order_id, printerId: device.printerId },
-      select: { id: true },
-    });
-
-    if (!order) {
-      throw new NotFoundException(`Order ${dto.order_id} not found`);
-    }
-
-    try {
-      await this.prisma.$transaction(async (tx) => {
-        await tx.printerPaperConsumption.create({
-          data: {
-            printerId: device.printerId,
-            printOrderId: order.id,
-            idemKey: dto.idem_key,
-            cassette: dto.cassette,
-            sheets: dto.sheets,
-          },
-        });
-
-        await tx.printer.update({
-          where: { id: device.printerId },
-          data: {
-            [dto.cassette === 2 ? 'storedPlainPagesC2' : 'storedPlainPagesC1']:
-              { decrement: dto.sheets },
-            // Legacy flat pool, still written for rollback safety. See
-            // addPaper.
-            storedPlainPages: { decrement: dto.sheets },
-          },
-        });
-
-        await tx.printOrder.update({
-          where: { id: order.id },
-          data: { plainSheetsConsumed: { increment: dto.sheets } },
-        });
-      });
-    } catch (e) {
-      // Already recorded. The paper was deducted the first time this key
-      // arrived, so this is a success, not a conflict.
-      if (e.code === 'P2002') {
-        return { success: true, duplicate: true };
-      }
-      throw e;
-    }
-
-    return { success: true, duplicate: false };
   }
 
   /**
