@@ -24,24 +24,32 @@ treat as "the session is over". Full write-up:
 4. No `trust proxy`, so the 20/min refresh throttle was one bucket shared by
    the whole fleet behind Traefik.
 
-## ⚠️ Read before deploying: migration drift
+## How this reached `main`
 
-**This branch's `prisma/migrations/` is one migration behind the production
-database.** `20260824120000_split_plain_paper_by_cassette` (from `a4b90d6`) was
-applied to prod on 2026-08-25 and the 2026-09-01 rollback rolled **images, not
-the database** — so the schema is still ahead of this code.
+`deploy-prod.yml`'s guard refuses any ref that is not `main`, and merging the
+hotfix alone would have re-shipped the two commits prod was rolled back from.
+So `main` is now:
 
-- This hotfix **adds no migration of its own** (it reuses the existing
-  `revoked` and `expiresAt` columns), specifically so it does not compound
-  this.
-- The extra applied migration is additive and the code here never reads the new
-  columns, so the running app is unaffected.
-- `migrate deploy` in `_deploy.yml` runs `prisma migrate status || true` first
-  and then applies *pending* migrations. Confirm from the job log that it
-  reports nothing pending and does not fail on the migration it can see in the
-  database but not on disk. **If it errors, stop** — do not force anything;
-  the correct fix is to land this branch on `main` (where that migration
-  exists) and deploy from there.
+```
+62f22bb ──▶ b0489c4 revert(62f22bb, a4b90d6) ──▶ f6c6ead merge c8aa50e
+```
+
+`src/` and `prisma/schema.prisma` at `b0489c4` match `b4c12f5` byte for byte,
+so what deploys is exactly the code running in production today plus the
+session fix. `a4b90d6` and `62f22bb` remain in history and on
+`feat/per-cassette-paper` for re-landing once multi-page printing is fixed.
+
+### Migrations are deliberately NOT reverted
+
+`20260824120000_split_plain_paper_by_cassette` was applied to the production
+database on 2026-08-25, and the 2026-09-01 rollback rolled **images, not the
+database** — the columns are still there. The revert therefore keeps the
+migration file, so `prisma/migrations/` still matches the database and
+`migrate deploy` has nothing pending. The migration is additive and the
+deployed code never reads those columns.
+
+This hotfix **adds no migration of its own** — it reuses the existing `revoked`
+and `expiresAt` columns.
 
 ## Pre-deploy
 
@@ -57,10 +65,11 @@ the database** — so the schema is still ahead of this code.
 
 ## Deploy
 
-- [ ] Merge to `main` or run `Deploy production` from this branch — note the
-      prod workflow's guard refuses anything that is not `main`, so this must
-      go through `main` (which also resolves the drift above).
-- [ ] Approve the `production` Environment gate.
+- [x] Land on `main` (see above) — the push is what triggers
+      `Deploy production`.
+- [ ] Approve the `production` Environment gate. **A human reviewer has to do
+      this; the workflow waits until then and nothing reaches the host before
+      it.**
 - [ ] Watch the "Migrate the database" step (see the warning above).
 - [ ] `/health` green.
 
