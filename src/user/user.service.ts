@@ -242,7 +242,9 @@ export class UserService {
       await this.prisma.user.update({
         where: { id: userId },
         data: {
-          lockedUntil: new Date(Date.now() + UserService.LOCKOUT_MINUTES * 60 * 1000),
+          lockedUntil: new Date(
+            Date.now() + UserService.LOCKOUT_MINUTES * 60 * 1000,
+          ),
         },
       });
     }
@@ -324,7 +326,9 @@ export class UserService {
             role: {
               select: {
                 name: true,
-                permissions: { select: { permission: { select: { code: true } } } },
+                permissions: {
+                  select: { permission: { select: { code: true } } },
+                },
               },
             },
           },
@@ -427,7 +431,12 @@ export class UserService {
       if (isDeactivating) {
         await tx.refreshToken.updateMany({
           where: { userId: id, revoked: false },
-          data: { revoked: true },
+          // `expiresAt` alongside `revoked`, and not by choice: rotation now
+          // leaves a row revoked-but-briefly-usable (RefreshTokenService's
+          // ROTATION_GRACE_MS), so `revoked: true` on its own no longer ends a
+          // session — the row would keep validating for the rest of its 30
+          // days. Every revocation must bring the expiry forward with it.
+          data: { revoked: true, expiresAt: new Date() },
         });
       }
 

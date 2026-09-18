@@ -67,6 +67,26 @@ describe('AuthGuard', () => {
     expect(request.user).toEqual({ ...payload, permissions: ['USER_READ'] });
   });
 
+  // A Redis outage, or the Postgres fallback in
+  // PermissionsCacheService.getPermissions throwing, used to be caught here
+  // and answered with `401 Invalid or expired token` — indistinguishable from
+  // an expired access token. The client refreshed (which worked), retried, got
+  // the same 401, and concluded the session was dead. Infrastructure faults
+  // belong in the 5xx range, where they are visible and not a logout.
+  it('does not turn a permission-lookup failure into a 401', async () => {
+    reflector.getAllAndOverride.mockReturnValue(false);
+    jwtService.verifyAsync.mockResolvedValue({ id: 1, roles: ['STAFF'] });
+    permissionsCacheService.getPermissions.mockRejectedValue(
+      new Error('Connection terminated unexpectedly'),
+    );
+
+    await expect(
+      guard.canActivate(
+        contextWith({ cookies: { accessToken: 'good-token' } }),
+      ),
+    ).rejects.toThrow('Connection terminated unexpectedly');
+  });
+
   it('rejects an expired or malformed token', async () => {
     reflector.getAllAndOverride.mockReturnValue(false);
     jwtService.verifyAsync.mockRejectedValue(new Error('jwt expired'));

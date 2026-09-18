@@ -53,7 +53,7 @@ Both the access token and the guest session travel as **httpOnly cookies**,
 never in `Authorization` headers and never in the response body:
 
 - `accessToken` — signed JWT, `JWT_EXPIRATION_TIME` expiry (15 minutes by default; the cookie's expiry is read off the token's own `exp`), read by `AuthGuard`/`PublicAuthGuard`.
-- `refresh_token` — opaque token, DB-backed (hashable, revocable), used by `POST /auth/refresh` to mint a new `accessToken`.
+- `refresh_token` — opaque token, DB-backed (hashable, revocable), used by `POST /auth/refresh` to mint a new `accessToken`. Rotated on every use and retired rather than deleted, so it stays usable for 60s after rotation and a burst of concurrent refreshes cannot end the session — `docs/auth/session-continuity.md` has the whole refresh path and why it used to log people out roughly one `JWT_EXPIRATION_TIME` after sign-in.
 - `sid` — the CSRF session identifier (`common/session-id.ts`). Authenticates nothing; it exists so the CSRF token can be bound to something that lasts the whole session. Minted at sign-in, untouched by refresh, cleared at logout. It replaced `accessToken` in that role, which expired and rotated underneath clients and so ended every session 15 minutes after login — see `docs/api/auth/clients.md`.
 - `anonId` — the guest-session id (see §3). Not a JWT; just 256 bits of random data the server recognizes as its own.
 

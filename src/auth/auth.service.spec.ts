@@ -43,8 +43,9 @@ const { OAuth2Client } = require('google-auth-library') as {
   OAuth2Client: jest.Mock;
 };
 const lastGoogleClient = () =>
-  OAuth2Client.mock.results[OAuth2Client.mock.results.length - 1]
-    .value as { verifyIdToken: jest.Mock };
+  OAuth2Client.mock.results[OAuth2Client.mock.results.length - 1].value as {
+    verifyIdToken: jest.Mock;
+  };
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -80,11 +81,29 @@ describe('AuthService', () => {
     decode: jest.fn(() => ({ exp: ACCESS_TOKEN_EXP_SECONDS })),
   };
 
+  // `validate` and `rotate` are separate halves on purpose: the refresh
+  // endpoint checks the presented token, does all its fallible work, and only
+  // then retires the row. See AuthService.refreshAccessToken.
   const refreshTokenService = {
     createToken: jest.fn(),
     revokeByCookieValue: jest.fn(),
-    validateAndRotate: jest.fn(),
+    validate: jest.fn(),
+    rotate: jest.fn(),
     revokeAllForUser: jest.fn(),
+  };
+
+  /** Arms a refresh that gets all the way through. */
+  const armRotation = (
+    cookieValue: string,
+    expiresAt: Date,
+    userId: number,
+  ) => {
+    refreshTokenService.validate.mockResolvedValue({ tokenId: 1, userId });
+    refreshTokenService.rotate.mockResolvedValue({
+      cookieValue,
+      expiresAt,
+      userId,
+    });
   };
 
   const prisma = {
@@ -621,11 +640,7 @@ describe('AuthService', () => {
     });
 
     it('leaves an existing one untouched on refresh — the whole point', async () => {
-      refreshTokenService.validateAndRotate.mockResolvedValue({
-        cookieValue: '2.rotated',
-        expiresAt: new Date(Date.now() + 60_000),
-        userId: mockUser.id,
-      });
+      armRotation('2.rotated', new Date(Date.now() + 60_000), mockUser.id);
       userService.findOne.mockResolvedValue(mockUser);
       userService.getUserRoles.mockResolvedValue(['STAFF']);
       jwtService.signAsync.mockResolvedValue('new-access');
@@ -645,11 +660,7 @@ describe('AuthService', () => {
     });
 
     it('backfills one on refresh for a session that predates the cookie', async () => {
-      refreshTokenService.validateAndRotate.mockResolvedValue({
-        cookieValue: '2.rotated',
-        expiresAt: new Date(Date.now() + 60_000),
-        userId: mockUser.id,
-      });
+      armRotation('2.rotated', new Date(Date.now() + 60_000), mockUser.id);
       userService.findOne.mockResolvedValue(mockUser);
       userService.getUserRoles.mockResolvedValue(['STAFF']);
       jwtService.signAsync.mockResolvedValue('new-access');
@@ -700,7 +711,9 @@ describe('AuthService', () => {
       );
       // Not `Date.now() + 15min`: that was a second, independent number that
       // ignored JWT_EXPIRATION_TIME entirely.
-      expect(call[2].expires).toEqual(new Date(ACCESS_TOKEN_EXP_SECONDS * 1000));
+      expect(call[2].expires).toEqual(
+        new Date(ACCESS_TOKEN_EXP_SECONDS * 1000),
+      );
     });
 
     it('falls back to a session cookie when the token carries no exp', async () => {
@@ -729,11 +742,7 @@ describe('AuthService', () => {
   describe('refreshAccessToken', () => {
     it('rotates the refresh token and re-signs current roles', async () => {
       const expiresAt = new Date(Date.now() + 60_000);
-      refreshTokenService.validateAndRotate.mockResolvedValue({
-        cookieValue: '2.rotated',
-        expiresAt,
-        userId: mockUser.id,
-      });
+      armRotation('2.rotated', expiresAt, mockUser.id);
       userService.findOne.mockResolvedValue(mockUser);
       userService.getUserRoles.mockResolvedValue(['STAFF']);
       jwtService.signAsync.mockResolvedValue('new-access');
@@ -744,9 +753,7 @@ describe('AuthService', () => {
         res,
       );
 
-      expect(refreshTokenService.validateAndRotate).toHaveBeenCalledWith(
-        '1.old',
-      );
+      expect(refreshTokenService.validate).toHaveBeenCalledWith('1.old');
       expect(jwtService.signAsync).toHaveBeenCalledWith({
         id: mockUser.id,
         roles: ['STAFF'],
@@ -771,8 +778,95 @@ describe('AuthService', () => {
       ).rejects.toThrow(UnauthorizedException);
     });
 
+    // The hourly-logout bug, at the layer where it was fixed. Everything that
+    // can fail must run BEFORE the presented token is retired, so a blip costs
+    // the caller one 401 and not their session. Rotation happening here at all
+    // used to mean the row was already deleted by the time these threw.
+    it.each([
+      ['the user lookup fails', () => userService.findOne],
+      ['the role lookup fails', () => userService.getUserRoles],
+    ])('does not retire the refresh token when %s', async (_label, pick) => {
+      refreshTokenService.validate.mockResolvedValue({
+        tokenId: 1,
+        userId: mockUser.id,
+      });
+      userService.findOne.mockResolvedValue(mockUser);
+      userService.getUserRoles.mockResolvedValue(['STAFF']);
+      pick().mockRejectedValue(new Error('Connection terminated unexpectedly'));
+
+      await expect(
+        service.refreshAccessToken(
+          { cookies: { refresh_token: '1.old' } } as any,
+          makeRes(),
+        ),
+      ).rejects.toThrow(new UnauthorizedException('Invalid refresh token'));
+
+      // The cookie the browser still holds must still work on the retry.
+      expect(refreshTokenService.rotate).not.toHaveBeenCalled();
+    });
+
+    it('does not retire the refresh token when signing the access token fails', async () => {
+      refreshTokenService.validate.mockResolvedValue({
+        tokenId: 1,
+        userId: mockUser.id,
+      });
+      userService.findOne.mockResolvedValue(mockUser);
+      userService.getUserRoles.mockResolvedValue(['STAFF']);
+      jwtService.signAsync.mockRejectedValue(new Error('secretOrPrivateKey'));
+
+      await expect(
+        service.refreshAccessToken(
+          { cookies: { refresh_token: '1.old' } } as any,
+          makeRes(),
+        ),
+      ).rejects.toThrow(new UnauthorizedException('Invalid refresh token'));
+
+      expect(refreshTokenService.rotate).not.toHaveBeenCalled();
+    });
+
+    it('retires the token only after the replacement exists', async () => {
+      const order: string[] = [];
+      refreshTokenService.validate.mockImplementation(async () => {
+        order.push('validate');
+        return { tokenId: 1, userId: mockUser.id };
+      });
+      userService.findOne.mockImplementation(async () => {
+        order.push('findOne');
+        return mockUser;
+      });
+      userService.getUserRoles.mockImplementation(async () => {
+        order.push('getUserRoles');
+        return ['STAFF'];
+      });
+      jwtService.signAsync.mockImplementation(async () => {
+        order.push('sign');
+        return 'new-access';
+      });
+      refreshTokenService.rotate.mockImplementation(async () => {
+        order.push('rotate');
+        return {
+          cookieValue: '2.rotated',
+          expiresAt: new Date(Date.now() + 60_000),
+          userId: mockUser.id,
+        };
+      });
+
+      await service.refreshAccessToken(
+        { cookies: { refresh_token: '1.old' } } as any,
+        makeRes(),
+      );
+
+      expect(order).toEqual([
+        'validate',
+        'findOne',
+        'getUserRoles',
+        'sign',
+        'rotate',
+      ]);
+    });
+
     it('rejects when the stored refresh token is invalid', async () => {
-      refreshTokenService.validateAndRotate.mockRejectedValue(
+      refreshTokenService.validate.mockRejectedValue(
         new Error('reuse detected'),
       );
 
@@ -788,11 +882,7 @@ describe('AuthService', () => {
     // refresh token was issued — the rotated token must not survive.
     it('rejects and burns every session when the account was deactivated mid-session', async () => {
       const expiresAt = new Date(Date.now() + 60_000);
-      refreshTokenService.validateAndRotate.mockResolvedValue({
-        cookieValue: '2.rotated',
-        expiresAt,
-        userId: mockUser.id,
-      });
+      armRotation('2.rotated', expiresAt, mockUser.id);
       userService.findOne.mockResolvedValue({ ...mockUser, isActive: false });
 
       await expect(
@@ -815,7 +905,7 @@ describe('AuthService', () => {
     ])(
       'answers a %s refresh token with a 401 and mints nothing',
       async (_label, message) => {
-        refreshTokenService.validateAndRotate.mockRejectedValue(
+        refreshTokenService.validate.mockRejectedValue(
           new UnauthorizedException(message),
         );
 
@@ -834,7 +924,7 @@ describe('AuthService', () => {
     // which handed the caller whatever the layer below said — a Prisma error
     // with column or connection detail in it is the #28 leak wearing a 401.
     it('does not echo an unexpected failure message to the caller', async () => {
-      refreshTokenService.validateAndRotate.mockRejectedValue(
+      refreshTokenService.validate.mockRejectedValue(
         new Error(
           'Invalid `prisma.refreshToken.findUnique()` invocation: postgres://user:pw@host',
         ),
@@ -849,11 +939,7 @@ describe('AuthService', () => {
     });
 
     it('re-signs whatever roles the user holds now, not the ones in the old token', async () => {
-      refreshTokenService.validateAndRotate.mockResolvedValue({
-        cookieValue: '2.rotated',
-        expiresAt: new Date(Date.now() + 60_000),
-        userId: mockUser.id,
-      });
+      armRotation('2.rotated', new Date(Date.now() + 60_000), mockUser.id);
       userService.findOne.mockResolvedValue(mockUser);
       userService.getUserRoles.mockResolvedValue(['STAFF']);
       jwtService.signAsync.mockResolvedValue('new-access');
@@ -1190,9 +1276,9 @@ describe('AuthService', () => {
     it('rejects when GOOGLE_CLIENT_ID is not configured', async () => {
       const svc = await buildService({});
 
-      await expect(
-        svc.googleLogin('id-token', makeRes()),
-      ).rejects.toThrow(ServiceUnavailableException);
+      await expect(svc.googleLogin('id-token', makeRes())).rejects.toThrow(
+        ServiceUnavailableException,
+      );
       expect(userService.findOrCreateByGoogle).not.toHaveBeenCalled();
     });
 
@@ -1202,9 +1288,9 @@ describe('AuthService', () => {
         new Error('Wrong recipient, payload audience != client-id'),
       );
 
-      await expect(
-        svc.googleLogin('bad-token', makeRes()),
-      ).rejects.toThrow(new UnauthorizedException('Invalid Google token'));
+      await expect(svc.googleLogin('bad-token', makeRes())).rejects.toThrow(
+        new UnauthorizedException('Invalid Google token'),
+      );
     });
 
     it.each([
@@ -1217,9 +1303,7 @@ describe('AuthService', () => {
         getPayload: () => payload,
       });
 
-      await expect(
-        svc.googleLogin('id-token', makeRes()),
-      ).rejects.toThrow(
+      await expect(svc.googleLogin('id-token', makeRes())).rejects.toThrow(
         new UnauthorizedException('Google account has no verified email'),
       );
       expect(userService.findOrCreateByGoogle).not.toHaveBeenCalled();
@@ -1236,9 +1320,9 @@ describe('AuthService', () => {
         isNewUser: false,
       });
 
-      await expect(
-        svc.googleLogin('id-token', makeRes()),
-      ).rejects.toThrow(new UnauthorizedException('Account is deactivated'));
+      await expect(svc.googleLogin('id-token', makeRes())).rejects.toThrow(
+        new UnauthorizedException('Account is deactivated'),
+      );
       expect(refreshTokenService.createToken).not.toHaveBeenCalled();
     });
 
