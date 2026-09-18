@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
@@ -26,8 +27,22 @@ async function bootstrap() {
   // Nest's built-in parser is disabled so the device log route can have a
   // larger ceiling than everything else. Re-registered by hand below, in an
   // order that matters — see there.
-  const app = await NestFactory.create(AppModule, { bodyParser: false });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bodyParser: false,
+  });
   app.useGlobalFilters(new AllExceptionsFilter());
+
+  // One hop: Traefik terminates TLS and proxies to this container
+  // (docker/docker-compose.app.yml), so every request arrives from the same
+  // docker-network address. Without this, `req.ip` is that address for
+  // everybody and ThrottlerGuard keys its buckets on it — one shared
+  // allowance for the entire fleet. `POST /auth/refresh` is throttled to
+  // 20/min, so a handful of dashboards and print clients crossing the
+  // access-token expiry together exhausted it and got 429s that look exactly
+  // like a dead session. `1`, not `true`: with a fixed hop count Express
+  // reads the client address from the right-hand end of X-Forwarded-For,
+  // which is the part a caller cannot forge.
+  app.set('trust proxy', 1);
 
   // #36: everything used to live at the root (`/user`, `/print`, ...) with no
   // path to evolve a breaking change. `/health` stays unprefixed since

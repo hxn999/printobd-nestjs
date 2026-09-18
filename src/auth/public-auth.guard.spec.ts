@@ -54,6 +54,25 @@ describe('PublicAuthGuard', () => {
     expect(request.user).toEqual({ ...payload, permissions: ['USER_READ'] });
   });
 
+  // The counterpart to AuthGuard's rule. A failed permission lookup used to be
+  // swallowed here and the request continued as *anonymous*, so a signed-in
+  // user's own orders and uploads silently vanished from a 200 response —
+  // "it logged me out", with nothing in the logs to say otherwise.
+  it('does not silently downgrade a signed-in caller to a guest when the permission lookup fails', async () => {
+    jwtService.verifyAsync.mockResolvedValue({ id: 1, roles: ['STAFF'] });
+    permissionsCacheService.getPermissions.mockRejectedValue(
+      new Error('Connection terminated unexpectedly'),
+    );
+    const request: Record<string, unknown> = {
+      cookies: { accessToken: 'good-token' },
+    };
+
+    await expect(guard.canActivate(contextWith(request))).rejects.toThrow(
+      'Connection terminated unexpectedly',
+    );
+    expect(request.user).toBeUndefined();
+  });
+
   // Unlike AuthGuard, an invalid token on a public route must not reject the
   // request — a stale or forged cookie would otherwise lock a visitor out of
   // an endpoint that never required authentication in the first place.

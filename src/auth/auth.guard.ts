@@ -33,23 +33,29 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException('Access token is missing');
     }
 
+    let payload: UserPayload;
     try {
-      const payload: UserPayload = await this.jwtService.verifyAsync(token);
-      // The token only carries role names; resolve the current permission
-      // set from the DB (via a short-TTL cache) so revoked/changed
-      // permissions apply within that TTL instead of only once the access
-      // token expires.
-      const permissions = await this.permissionsCacheService.getPermissions(
-        payload.id,
-      );
-      const user: AuthenticatedUser = { ...payload, permissions };
-      request['user'] = user;
+      payload = await this.jwtService.verifyAsync(token);
     } catch {
-      if (isPublic) {
-        return true; // Skip authentication
-      }
       throw new UnauthorizedException('Invalid or expired token');
     }
+
+    // Deliberately OUTSIDE the try above. The token only carries role names,
+    // so the current permission set is resolved here from the DB (via a
+    // short-TTL cache) — and that lookup can fail for reasons that have
+    // nothing to do with the caller's credentials: Redis unreachable, the
+    // Postgres fallback in PermissionsCacheService.getPermissions throwing.
+    // Inside the try those became `401 Invalid or expired token`, which is
+    // indistinguishable from an expired access token: the client refreshed
+    // (successfully), retried, got the same 401, concluded the session was
+    // dead and bounced the user to the login screen. An infrastructure fault
+    // must surface as a 5xx, not as a logout.
+    const permissions = await this.permissionsCacheService.getPermissions(
+      payload.id,
+    );
+    const user: AuthenticatedUser = { ...payload, permissions };
+    request['user'] = user;
+
     return true;
   }
 

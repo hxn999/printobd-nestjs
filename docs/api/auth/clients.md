@@ -120,11 +120,14 @@ Three constraints that are not optional:
 - **Retry once, never in a loop.** A refresh that succeeds and a retry that 401s
   again means something other than expiry is wrong.
 - **Single-flight the refresh.** `refresh_token` is single-use: the row is
-  consumed and a new one issued on every call. Two concurrent refreshes on the
-  same cookie means exactly one wins and the loser gets a 401 — the losing
-  request must wait for the winner and retry, not treat it as a dead session.
-  A dashboard with six panels loading at once, or a print client with a
-  heartbeat and a job poll firing together, hits this immediately.
+  retired and a new one issued on every call. Concurrent refreshes on the same
+  cookie no longer cost anyone their session — a token stays usable for 60
+  seconds after it is rotated, so every caller in the burst is issued a working
+  replacement (`docs/auth/session-continuity.md`). Single-flighting is still
+  the contract: it is fewer round trips, it keeps the throttle budget, and the
+  grace window is a safety net, not a licence to refresh N times. A dashboard
+  with six panels loading at once, or a print client with a heartbeat and a job
+  poll firing together, hits this immediately.
 - **`/auth/refresh` is throttled to 20/min** (login: 5/min). A refresh loop will
   turn 401s into 429s and look like a different bug.
 

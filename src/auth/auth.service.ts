@@ -327,13 +327,32 @@ export class AuthService {
     }
 
     try {
-      const { cookieValue, expiresAt, userId } =
-        await this.refreshTokenService.validateAndRotate(token);
+      // The order of the next three blocks is the whole fix for "the
+      // dashboard logs me out after an hour".
+      //
+      // It used to be: rotate (which DELETED the presented row), then load the
+      // user, then resolve roles, then sign — and only then set the cookies.
+      // Three fallible awaits stood between destroying the old credential and
+      // delivering the new one, and the `catch` below answers all of them with
+      // a 401 and no `Set-Cookie` at all. One dropped Postgres connection —
+      // routine on a pooled, scale-to-zero Neon endpoint, and most likely on
+      // exactly this call, since a refresh at the expiry boundary is often the
+      // first query after an idle stretch — therefore did not fail the
+      // refresh, it ended the session. The browser kept a cookie whose row no
+      // longer existed, so every subsequent attempt found nothing to validate
+      // and the only way out was a full login. Nothing in the logs said so
+      // either: the real error was swallowed into "Invalid refresh token".
+      //
+      // Now everything that can fail happens while the presented token is
+      // still valid, and it is retired only once the replacement exists. A
+      // failure anywhere in here costs the caller one 401 and nothing else —
+      // they simply refresh again with the same cookie.
+      const { tokenId, userId } =
+        await this.refreshTokenService.validate(token);
 
-      // A rotated token is minted before we know the account is still
-      // active — if it was deactivated mid-session, burn every outstanding
-      // token (including the one just issued) rather than handing back a
-      // working access token for a switched-off account (#20).
+      // Checked before the token is retired — a deactivated account must not
+      // be handed a working access token (#20), and it costs it its session
+      // either way.
       const user = await this.userService.findOne(userId);
       if (!user.isActive) {
         this.logger.warn(`Refresh blocked for deactivated user ID: ${userId}`);
@@ -349,6 +368,13 @@ export class AuthService {
       };
 
       const newAccessToken = await this.jwtService.signAsync(payload);
+
+      // Point of no return: from here on nothing is awaited except the
+      // rotation itself, whose own failure leaves the presented token intact.
+      const { cookieValue, expiresAt } = await this.refreshTokenService.rotate(
+        tokenId,
+        userId,
+      );
 
       res.cookie(
         'refresh_token',
@@ -383,7 +409,20 @@ export class AuthService {
         .status(200)
         .json({ message: 'Access token refreshed successfully' });
     } catch (err: any) {
-      this.logger.warn(`Access token refresh failed: ${err.message}`);
+      if (err instanceof HttpException) {
+        this.logger.warn(`Access token refresh failed: ${err.message}`);
+      } else {
+        // Anything that is not an auth decision is an infrastructure fault
+        // wearing a 401, and the generic message below is about to hide it.
+        // This is why "the session just dies sometimes" was invisible for so
+        // long: a Prisma connection error was logged at warn with the same
+        // wording as an ordinary expired token. The caller still gets the safe
+        // message; we keep the stack.
+        this.logger.error(
+          `Access token refresh failed with a non-auth error: ${err?.message}`,
+          err?.stack,
+        );
+      }
       // Same rule as login's catch: a known auth failure already carries a
       // safe message, anything else (a Prisma error, a JWT signing failure)
       // does not — `UnauthorizedException(err.message)` handed the caller
@@ -541,9 +580,7 @@ export class AuthService {
     req?: Request,
   ): Promise<any> {
     if (!this.googleClient) {
-      throw new ServiceUnavailableException(
-        'Google sign-in is not configured',
-      );
+      throw new ServiceUnavailableException('Google sign-in is not configured');
     }
 
     this.logger.log('Google login attempt');
@@ -582,7 +619,9 @@ export class AuthService {
     // Same rule as login (#20): an account switched off after it was linked
     // must not be revivable through the Google path either.
     if (!user.isActive) {
-      this.logger.warn(`Google login blocked for deactivated user ID: ${user.id}`);
+      this.logger.warn(
+        `Google login blocked for deactivated user ID: ${user.id}`,
+      );
       throw new UnauthorizedException('Account is deactivated');
     }
 

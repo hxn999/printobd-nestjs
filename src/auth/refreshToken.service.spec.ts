@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UnauthorizedException } from '@nestjs/common';
-import { RefreshTokenService } from './refreshToken.service';
+import { RefreshTokenService, ROTATION_GRACE_MS } from './refreshToken.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 jest.mock('bcrypt', () => ({
@@ -61,9 +61,13 @@ describe('RefreshTokenService', () => {
         'the-real-secret',
         'stored-hash',
       );
+      // `expiresAt` travels with every revocation now: `validate` accepts a
+      // revoked row while it is inside its rotation grace window, so a
+      // revocation that set only `revoked` would leave the token working for
+      // the rest of its 30 days.
       expect(prisma.refreshToken.update).toHaveBeenCalledWith({
         where: { id: 417 },
-        data: { revoked: true },
+        data: { revoked: true, expiresAt: expect.any(Date) },
       });
       expect(revoked).toBe(true);
     });
@@ -112,15 +116,15 @@ describe('RefreshTokenService', () => {
   });
 
   describe('validateAndRotate', () => {
-    /** A successful rotation: row consumed, replacement issued. */
+    /** A successful rotation: row retired, replacement issued. */
     const armSuccess = () => {
       prisma.refreshToken.findUnique.mockResolvedValue(storedToken);
       bcrypt.compare.mockResolvedValue(true);
-      prisma.refreshToken.deleteMany.mockResolvedValue({ count: 1 });
+      prisma.refreshToken.updateMany.mockResolvedValue({ count: 1 });
       prisma.refreshToken.create.mockResolvedValue({ id: 900 });
     };
 
-    it('consumes the presented row and issues a new one', async () => {
+    it('retires the presented row and issues a new one', async () => {
       armSuccess();
 
       const result = await service.validateAndRotate('417.the-real-secret');
@@ -129,8 +133,11 @@ describe('RefreshTokenService', () => {
         'the-real-secret',
         'stored-hash',
       );
-      expect(prisma.refreshToken.deleteMany).toHaveBeenCalledWith({
-        where: { id: 417 },
+      // Retired, not deleted: the row has to survive long enough to answer a
+      // concurrent refresh that is still holding the same cookie.
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { id: 417, revoked: false },
+        data: { revoked: true, expiresAt: expect.any(Date) },
       });
       expect(prisma.refreshToken.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -141,6 +148,44 @@ describe('RefreshTokenService', () => {
       // same value is not rotation.
       expect(result.cookieValue).toMatch(/^900\.[0-9a-f]{128}$/);
       expect(result.userId).toBe(storedToken.userId);
+    });
+
+    it('leaves the retired row usable for the length of the grace window', async () => {
+      armSuccess();
+
+      await service.validateAndRotate('417.the-real-secret');
+
+      const { data } = prisma.refreshToken.updateMany.mock.calls[0][0];
+      const grace = data.expiresAt.getTime() - Date.now();
+      expect(grace).toBeGreaterThan(0);
+      expect(grace).toBeLessThanOrEqual(ROTATION_GRACE_MS);
+    });
+
+    it('purges dead rows for the user when it issues a replacement', async () => {
+      armSuccess();
+
+      await service.validateAndRotate('417.the-real-secret');
+
+      // Rows are no longer deleted on rotation, so something has to clear the
+      // dead ones or the table grows by one per refresh forever.
+      expect(prisma.refreshToken.deleteMany).toHaveBeenCalledWith({
+        where: {
+          userId: storedToken.userId,
+          expiresAt: { lt: expect.any(Date) },
+        },
+      });
+    });
+
+    it('still issues a token when the purge fails', async () => {
+      armSuccess();
+      prisma.refreshToken.deleteMany.mockRejectedValue(
+        new Error('connection terminated'),
+      );
+
+      // Housekeeping must never cost the caller their session.
+      await expect(
+        service.validateAndRotate('417.the-real-secret'),
+      ).resolves.toEqual(expect.objectContaining({ userId: 417 }));
     });
 
     it.each([
@@ -173,20 +218,64 @@ describe('RefreshTokenService', () => {
       expect(prisma.refreshToken.create).not.toHaveBeenCalled();
     });
 
+    // Logout, password change, reset and deactivation all revoke by bringing
+    // `expiresAt` forward as well, which is what this asserts: a revoked row
+    // is dead because it is expired, not because of the flag. The flag alone
+    // can no longer end a session — a rotated row carries it too.
     it('rejects a revoked token, so logout and password change actually end the session', async () => {
       prisma.refreshToken.findUnique.mockResolvedValue({
         ...storedToken,
         revoked: true,
+        expiresAt: new Date(Date.now() - 1),
       });
       bcrypt.compare.mockResolvedValue(true);
 
       await expect(
         service.validateAndRotate('417.the-real-secret'),
-      ).rejects.toThrow(new UnauthorizedException('Token invalid'));
-      // Checked before the hash compare, so a revoked token is not even a
-      // valid-secret oracle.
-      expect(prisma.refreshToken.deleteMany).not.toHaveBeenCalled();
+      ).rejects.toThrow(new UnauthorizedException('Token expired'));
+      expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
       expect(prisma.refreshToken.create).not.toHaveBeenCalled();
+    });
+
+    // The bug this whole change exists for. A dashboard 401s on six panels at
+    // once when the access token expires; all six refresh on the same cookie.
+    // The loser used to be told `Token invalid`, which clients.md §3 defines
+    // as "the session is genuinely over" — i.e. a forced re-login, once an
+    // hour, for a session whose refresh token had 30 days left on it.
+    it('accepts a token that was rotated moments ago, inside its grace window', async () => {
+      prisma.refreshToken.findUnique.mockResolvedValue({
+        ...storedToken,
+        revoked: true,
+        expiresAt: new Date(Date.now() + ROTATION_GRACE_MS / 2),
+      });
+      bcrypt.compare.mockResolvedValue(true);
+      // Already retired by the winner, so this update matches nothing.
+      prisma.refreshToken.updateMany.mockResolvedValue({ count: 0 });
+      prisma.refreshToken.create.mockResolvedValue({ id: 901 });
+
+      const result = await service.validateAndRotate('417.the-real-secret');
+
+      expect(result.cookieValue).toMatch(/^901\./);
+      expect(result.userId).toBe(storedToken.userId);
+    });
+
+    it('does not mistake a concurrent refresh for token theft', async () => {
+      prisma.refreshToken.findUnique.mockResolvedValue({
+        ...storedToken,
+        revoked: true,
+        expiresAt: new Date(Date.now() + ROTATION_GRACE_MS / 2),
+      });
+      bcrypt.compare.mockResolvedValue(true);
+      prisma.refreshToken.updateMany.mockResolvedValue({ count: 0 });
+      prisma.refreshToken.create.mockResolvedValue({ id: 901 });
+
+      await service.validateAndRotate('417.the-real-secret');
+
+      // The reuse wipe is for a wrong *secret*, never for a lost race — it
+      // would end every session the user has on every crowded refresh.
+      expect(prisma.refreshToken.updateMany).not.toHaveBeenCalledWith(
+        expect.objectContaining({ where: { userId: storedToken.userId } }),
+      );
     });
 
     it('rejects an expired token', async () => {
@@ -215,7 +304,7 @@ describe('RefreshTokenService', () => {
 
       expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
         where: { userId: storedToken.userId },
-        data: { revoked: true },
+        data: { revoked: true, expiresAt: expect.any(Date) },
       });
       expect(prisma.refreshToken.create).not.toHaveBeenCalled();
     });
@@ -231,17 +320,23 @@ describe('RefreshTokenService', () => {
       ).rejects.toBeInstanceOf(UnauthorizedException);
     });
 
-    // Two tabs refreshing at once present the same cookie. Exactly one may
-    // win; the loser must get a 401, not a P2025 crash out of Prisma.
-    it('lets exactly one of two concurrent rotations succeed', async () => {
+    // Two tabs refreshing at once present the same cookie. Both must come away
+    // with a working session — one of them retires the row, the other finds it
+    // already retired and is issued a token anyway. Neither may crash out of
+    // Prisma (a `delete` here used to throw P2025, i.e. a 500) and neither may
+    // be told its session is over.
+    it('lets both of two concurrent rotations succeed', async () => {
       prisma.refreshToken.findUnique.mockResolvedValue(storedToken);
       bcrypt.compare.mockResolvedValue(true);
-      prisma.refreshToken.create.mockResolvedValue({ id: 900 });
+      let nextId = 900;
+      prisma.refreshToken.create.mockImplementation(async () => ({
+        id: nextId++,
+      }));
 
-      // The row is consumed once; the second deleteMany matches nothing,
-      // which is how Postgres reports the race.
+      // The row is retired once; the second updateMany matches nothing, which
+      // is how Postgres reports the race.
       let remaining = 1;
-      prisma.refreshToken.deleteMany.mockImplementation(async () => {
+      prisma.refreshToken.updateMany.mockImplementation(async () => {
         const count = remaining;
         remaining = 0;
         return { count };
@@ -252,14 +347,8 @@ describe('RefreshTokenService', () => {
         service.validateAndRotate('417.the-real-secret'),
       ]);
 
-      const statuses = results.map((r) => r.status).sort();
-      expect(statuses).toEqual(['fulfilled', 'rejected']);
-
-      const loser = results.find((r) => r.status === 'rejected');
-      expect(loser?.reason).toBeInstanceOf(UnauthorizedException);
-      // Only the winner may mint a replacement — two would leave the loser
-      // holding a token nothing ever consumes.
-      expect(prisma.refreshToken.create).toHaveBeenCalledTimes(1);
+      expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
+      expect(prisma.refreshToken.create).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -269,8 +358,15 @@ describe('RefreshTokenService', () => {
 
       expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
         where: { userId: 417 },
-        data: { revoked: true },
+        data: { revoked: true, expiresAt: expect.any(Date) },
       });
+    });
+
+    it('brings the expiry forward, so a revoked token cannot ride the grace window', async () => {
+      await service.revokeAllForUser(417);
+
+      const { data } = prisma.refreshToken.updateMany.mock.calls[0][0];
+      expect(data.expiresAt.getTime()).toBeLessThanOrEqual(Date.now());
     });
   });
 });

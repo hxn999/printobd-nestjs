@@ -120,7 +120,9 @@ describe('UserService (password exposure)', () => {
   it('findOneWithRolesAndPermissions returns null for a missing user', async () => {
     prisma.user.findUnique.mockResolvedValueOnce(null);
 
-    await expect(service.findOneWithRolesAndPermissions(999)).resolves.toBeNull();
+    await expect(
+      service.findOneWithRolesAndPermissions(999),
+    ).resolves.toBeNull();
   });
 
   it('findOne (the client-facing read) does not request the password back', async () => {
@@ -209,7 +211,10 @@ describe('UserService (deactivation revokes sessions)', () => {
 
     expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
       where: { userId: 1, revoked: false },
-      data: { revoked: true },
+      // `expiresAt` too: rotation leaves a row revoked but briefly usable
+      // (RefreshTokenService.ROTATION_GRACE_MS), so the flag on its own no
+      // longer ends a session.
+      data: { revoked: true, expiresAt: expect.any(Date) },
     });
   });
 
