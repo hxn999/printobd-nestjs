@@ -1,5 +1,5 @@
 # Stage 1: Build
-FROM node:20-slim AS builder
+FROM node:25-slim AS builder
 
 WORKDIR /app
 
@@ -21,7 +21,7 @@ RUN npm run build
 # Stage 2: Production dependencies
 # Separate stage so the prod node_modules layer is invalidated by
 # package-lock.json alone — never by a source edit.
-FROM node:20-slim AS deps
+FROM node:25-slim AS deps
 
 WORKDIR /app
 
@@ -30,7 +30,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 
 # Stage 3: Production
-FROM node:20-slim AS production
+FROM node:25-slim AS production
 
 WORKDIR /app
 
