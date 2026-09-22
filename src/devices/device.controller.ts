@@ -21,9 +21,11 @@ import { CheckInService, Manifest } from './check-in.service';
 import { DeviceInventoryService } from './device-inventory.service';
 import { DeviceLogService, LogDirective } from './device-log.service';
 import { UpdateResultService } from './update-result.service';
+import { PrinterStateService } from './printer-state.service';
 import { CheckInDto } from './dto/check-in.dto';
 import { DeviceLogBatchDto } from './dto/device-log-batch.dto';
 import { UpdateResultDto } from './dto/update-result.dto';
+import { PrinterStateDto } from './dto/printer-state.dto';
 
 /**
  * The three routes the print client's unattended machines call.
@@ -57,6 +59,7 @@ export class DeviceController {
     private readonly deviceInventoryService: DeviceInventoryService,
     private readonly deviceLogService: DeviceLogService,
     private readonly updateResultService: UpdateResultService,
+    private readonly printerStateService: PrinterStateService,
   ) {}
 
   /**
@@ -120,5 +123,27 @@ export class DeviceController {
     @Body() dto: UpdateResultDto,
   ): Promise<void> {
     await this.updateResultService.record((req as any).user.id, dto);
+  }
+
+  /**
+   * A machine reporting that it can, or cannot, print.
+   *
+   * Like the three routes above this carries NO `@RequirePermissions`, for the
+   * same load-bearing reason: the device authenticates as the printer's own
+   * account, which holds no RBAC permissions, so requiring one would 403 every
+   * machine in the fleet. The printer is resolved from the session rather than
+   * from the body, so a device can only ever speak about its own.
+   *
+   * The DTO refuses OFFLINE. A machine may close its own shop while it repairs
+   * itself; it may not strand customers who have already paid. See
+   * PrinterStateDto.
+   */
+  @Post('printer-state')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async postPrinterState(
+    @Req() req: Request,
+    @Body() dto: PrinterStateDto,
+  ): Promise<void> {
+    await this.printerStateService.set((req as any).user.id, dto);
   }
 }

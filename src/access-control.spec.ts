@@ -160,6 +160,7 @@ const ROUTES: RouteSpec[] = [
   R('DeviceController',       'checkIn',           'post',   'checkin',           '/api/devices/checkin',               'auth'),
   R('DeviceController',       'postLogs',          'post',   'logs',              '/api/devices/logs',                  'auth'),
   R('DeviceController',       'postUpdateResult',  'post',   'update-result',     '/api/devices/update-result',         'auth'),
+  R('DeviceController',       'postPrinterState',  'post',   'printer-state',     '/api/devices/printer-state',         'auth'),
 
   // --- owner-scoped: signed-in user or guest session -----------------------
   R('PaymentsController',     'initialize',        'post',   'init',              '/api/payments/init',                 'session'),

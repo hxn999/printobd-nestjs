@@ -9,6 +9,7 @@ import { DeviceInventoryService } from './device-inventory.service';
 import { DeviceLogService } from './device-log.service';
 import { CheckInService } from './check-in.service';
 import { UpdateResultService } from './update-result.service';
+import { PrinterStateService } from './printer-state.service';
 import { ReleaseService } from './release.service';
 import { ReleaseRegistryTokenGuard } from './release-registry-token.guard';
 
@@ -30,6 +31,7 @@ import { ReleaseRegistryTokenGuard } from './release-registry-token.guard';
     DeviceLogService,
     CheckInService,
     UpdateResultService,
+    PrinterStateService,
     ReleaseService,
     ReleaseRegistryTokenGuard,
   ],
