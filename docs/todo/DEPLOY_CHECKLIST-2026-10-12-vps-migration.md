@@ -7,6 +7,21 @@ the pipeline, the host scripts and docs.
 
 Full description of the new setup: [`docs/vps-deployment.md`](../vps-deployment.md).
 
+## Outcome (2026-10-12)
+
+**Deployed.** `Deploy production` run `38250456961` rolled `prod-45c7750` onto
+the VPS and passed its health check. `api.printobd.com` serves from
+`169.58.196.146` with a Let's Encrypt certificate (expires 2027-01-10).
+`Apply env` in `diff-only` (run `38253318310`) reported 0 changes, and
+`Rollback` to the same tag (run `38253413000`) passed.
+
+**Open problem — the database is now far away.** The VPS is in France
+(Contabo, Lauterbourg); Neon is in `ap-southeast-1` (Singapore). A TCP connect
+from the host to Neon takes about **260 ms**, where EC2 sat in the same region.
+Every query pays that, and `/health` intermittently returns **503** with
+`database: timeout of 1000ms exceeded` (roughly 1 request in 10). See
+"Follow-ups".
+
 ## What this changes
 
 - The deploy host is the VPS `169.58.196.146` (`deployer`), reached over SSH
@@ -35,15 +50,17 @@ Full description of the new setup: [`docs/vps-deployment.md`](../vps-deployment.
 
 ## Pre-deploy
 
-- [ ] **`ENV_FILE` secret loaded** from the real prod values (37 keys, list in
+- [x] **`ENV_FILE` secret loaded** from the real prod values (37 keys, list in
       `.env.prod.example`):
       `gh secret set ENV_FILE --env production < .env.prod`.
-      The values are the ones currently in Parameter Store under
-      `/printobd/prod/`. Nothing needs a new value for the move: `REDIS_HOST`
+      Loaded from `ec2/.env.prod` (35 keys; `SMTP_USER` / `SMTP_PASS` are empty
+      and left out, `BACKEND_PORT` / `CACHE_DEBUG` absent, all four optional).
+      The values are the ones that were in Parameter Store under
+      `/printobd/prod/` as of 2026-09-18. Nothing needs a new value for the move: `REDIS_HOST`
       stays `redis`, `BACKEND_URL` stays `https://api.printobd.com`.
-- [ ] **DNS**: Namecheap → `printobd.com` → Advanced DNS → `A` record, host
+- [x] **DNS**: Namecheap → `printobd.com` → Advanced DNS → `A` record, host
       `api` → `169.58.196.146`, TTL 1 min. Leave `dev-api` alone.
-- [ ] `nslookup api.printobd.com 1.1.1.1` returns `169.58.196.146`.
+- [x] `nslookup api.printobd.com 1.1.1.1` returns `169.58.196.146`.
 - [ ] **Outbound IP allowlists.** The API now calls out from
       `169.58.196.146`. Check whether any of these restrict by source IP and add
       it if so: aamarpay merchant panel, Neon (IP Allow), the SMTP provider,
@@ -52,31 +69,31 @@ Full description of the new setup: [`docs/vps-deployment.md`](../vps-deployment.
 
 ## Deploy
 
-- [ ] Merge `chore/vps-migration` into `main` and push. `Deploy production`
+- [x] Merge `chore/vps-migration` into `main` and push. `Deploy production`
       starts on its own; the `production` Environment has no required reviewer.
-- [ ] Watch the `Migrate and deploy` job. Expected: `Ship the env file`,
+- [x] Watch the `Migrate and deploy` job. Expected: `Ship the env file`,
       `Log the host in to Docker Hub`, then `Roll the stack` printing every key
       as `added` (first render on this host) and `validator passed`.
-- [ ] "Read the current rollback point" is empty on this first deploy. That is
+- [x] "Read the current rollback point" is empty on this first deploy. That is
       expected — and it means **a failed first deploy has nothing to roll back
       to** and leaves the failed tag running. Fix forward.
 
 ## Post-deploy verification
 
-- [ ] `curl -sS https://api.printobd.com/health` → `200`.
-- [ ] The certificate is Let's Encrypt, not Traefik's self-signed default:
+- [x] `curl -sS https://api.printobd.com/health` → `200`.
+- [x] The certificate is Let's Encrypt, not Traefik's self-signed default:
       `curl -vI https://api.printobd.com/health 2>&1 | grep -i issuer`.
-- [ ] On the host: `docker ps` shows `printo-prod`, `worker-prod`, `redis-prod`
+- [x] On the host: `docker ps` shows `printo-prod`, `worker-prod`, `redis-prod`
       (healthy) and `traefik`; `cat ~/printobd/.last-good-prod` is the new tag.
-- [ ] `ls -l ~/printobd/.env.prod` is `-rw-------`, and there is **no**
+- [x] `ls -l ~/printobd/.env.prod` is `-rw-------`, and there is **no**
       `.env.prod.incoming` left behind.
 - [ ] Sign in on the dashboard; upload a file and confirm the worker processes
       it (R2 + Redis + LibreOffice path).
 - [ ] A test payment reaches the aamarpay callback (`BACKEND_URL`), and an
       email sends (SMTP).
 - [ ] A print client in the field still polls successfully.
-- [ ] Run **Apply env** in `diff-only`: it should report `0 change(s)`.
-- [ ] Run **Rollback** to the tag just deployed, to prove that path over SSH.
+- [x] Run **Apply env** in `diff-only`: it should report `0 change(s)`.
+- [x] Run **Rollback** to the tag just deployed, to prove that path over SSH.
 
 ## Watch in the logs
 
@@ -102,6 +119,17 @@ merge commit on `main` so the workflows speak SSM again. The AWS variables,
 secrets, IAM roles and Parameter Store values are all still in place.
 
 ## Follow-ups
+
+- [ ] **Fix the VPS ↔ Neon distance.** Either move the prod Neon project to a
+      European region (Frankfurt `eu-central-1` is the nearest to this host), or
+      host the API in or near Singapore. Until then every request that touches
+      Postgres is several hundred ms slower than it was on EC2, and `/health`
+      flaps. Raising the health check's 1000 ms database timeout would hide the
+      flapping but not the latency.
+- [ ] `PaymentsService` logs `Could not queue reconciliation for <id>: Custom Id
+      cannot contain :` for a batch of payments during the boot-time payment
+      sweep. Same image code as before the move, so not caused by it, but those
+      reconciliations are not being queued.
 
 - [ ] Change the `deployer` password and disable SSH password login
       (`docs/vps-deployment.md#7-hardening`). The password was shared in chat.
