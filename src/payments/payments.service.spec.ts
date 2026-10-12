@@ -442,7 +442,7 @@ describe('PaymentsService (server-side pricing)', () => {
         expect(queue.add).toHaveBeenCalledWith(
           'verify',
           { tranId: 'TRAN1' },
-          { jobId: 'verify:TRAN1' },
+          { jobId: 'verify-TRAN1' },
         );
       });
 
@@ -484,7 +484,7 @@ describe('PaymentsService (server-side pricing)', () => {
             expect(queue.add).toHaveBeenCalledWith(
               'verify',
               { tranId: 'TRAN1' },
-              { jobId: 'verify:TRAN1' },
+              { jobId: 'verify-TRAN1' },
             );
           },
         );

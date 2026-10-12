@@ -806,7 +806,13 @@ export class PaymentsService {
   }
 
   private async scheduleReconciliation(tranId: string) {
-    const jobId = `verify:${tranId}`;
+    // A hyphen, never a colon. BullMQ builds its Redis keys with `:` and
+    // rejects any custom id containing one ("Custom Id cannot contain :"). The
+    // id used to be `verify:<tranId>`, so every `add` below threw, the catch
+    // logged it, and nothing was ever queued: a payment whose callback never
+    // arrived stayed PENDING for good, and the sweep's "queued N
+    // verification(s)" counted attempts that had all failed (2026-10-12).
+    const jobId = `verify-${tranId}`;
 
     try {
       // BullMQ silently ignores an `add` whose jobId already exists — including
