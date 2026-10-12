@@ -14,11 +14,14 @@
 # share nothing but the host kernel and the Traefik edge. Their databases are
 # separate Neon projects, configured via .env.dev / .env.prod on the host.
 #
-# `.env.${STACK}` is NOT shipped by the pipeline. It is rendered on the host by
-# deploy/remote/render-env.sh from AWS Parameter Store (/printobd/${STACK}/),
-# read with the *instance* role — so no value ever passes through GitHub Actions
-# or an SSM command payload. Change a value in the AWS console, then run the
-# `Apply env` workflow. See docs/parameter-store.md.
+# `.env.${STACK}` is rendered on the host by deploy/remote/render-env.sh from
+# the GitHub Environment's ENV_FILE secret, which the workflow ships over SSH
+# stdin on every deploy. Change the secret, then run the `Apply env` workflow.
+# See docs/vps-deployment.md.
+#
+# AWS (retired 2026-10-12, VPS migration): it used to be rendered from AWS
+# Parameter Store (/printobd/${STACK}/) with the EC2 instance role.
+# See docs/parameter-store.md for that arrangement.
 
 services:
   api:

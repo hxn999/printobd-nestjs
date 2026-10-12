@@ -21,7 +21,8 @@ on:
 
 permissions:
   contents: read
-  id-token: write
+  # AWS (retired 2026-10-12, VPS migration)
+  # id-token: write
 
 jobs:
   guard:

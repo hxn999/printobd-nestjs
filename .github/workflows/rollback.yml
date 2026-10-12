@@ -19,13 +19,14 @@ on:
         description: Which stack to roll back
         required: true
         type: choice
-        options: [dev, prod]
+        # Only prod runs on the VPS. `dev` comes back here when a dev stack does.
+        options: [prod] # was [dev, prod]
       tag:
         description: "Image tag to restore (blank = the host's last known-good)"
         required: false
         type: string
       reason:
-        description: Why (goes into the run summary and the SSM audit trail)
+        description: Why (goes into the run summary and the step log)
         required: true
         type: string
 
@@ -35,10 +36,11 @@ concurrency:
 
 permissions:
   contents: read
-  id-token: write
+  # AWS (retired 2026-10-12, VPS migration)
+  # id-token: write
 
 env:
-  REMOTE_DIR: /home/ubuntu/printobd
+  REMOTE_DIR: /home/deployer/printobd
 
 jobs:
   rollback:
@@ -55,35 +57,58 @@ jobs:
       - name: Validate required Environment secrets and variables
         env:
           API_HOST: ${{ vars.API_HOST }}
-          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
-          AWS_REGION: ${{ vars.AWS_REGION }}
+          VPS_HOST: ${{ vars.VPS_HOST }}
+          VPS_USER: ${{ vars.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          # AWS (retired 2026-10-12, VPS migration)
+          # EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          # AWS_REGION: ${{ vars.AWS_REGION }}
           DOCKERHUB_USER: ${{ vars.DOCKERHUB_USER }}
-          AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          # AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
         run: |
           missing=()
+          [ -z "$VPS_HOST" ]            && missing+=("vars.VPS_HOST")
+          [ -z "$VPS_USER" ]            && missing+=("vars.VPS_USER")
+          [ -z "$VPS_SSH_KEY" ]         && missing+=("secrets.VPS_SSH_KEY")
+          [ -z "$VPS_KNOWN_HOSTS" ]     && missing+=("secrets.VPS_KNOWN_HOSTS")
+          [ -z "$ENV_FILE" ]            && missing+=("secrets.ENV_FILE")
+          [ -z "$DOCKERHUB_TOKEN" ]     && missing+=("secrets.DOCKERHUB_TOKEN")
           [ -z "$API_HOST" ]            && missing+=("vars.API_HOST")
-          [ -z "$EC2_INSTANCE_ID" ]     && missing+=("vars.EC2_INSTANCE_ID")
-          [ -z "$AWS_REGION" ]          && missing+=("vars.AWS_REGION")
+          # [ -z "$EC2_INSTANCE_ID" ]     && missing+=("vars.EC2_INSTANCE_ID")
+          # [ -z "$AWS_REGION" ]          && missing+=("vars.AWS_REGION")
           [ -z "$DOCKERHUB_USER" ]      && missing+=("vars.DOCKERHUB_USER")
-          [ -z "$AWS_DEPLOY_ROLE_ARN" ] && missing+=("secrets.AWS_DEPLOY_ROLE_ARN")
+          # [ -z "$AWS_DEPLOY_ROLE_ARN" ] && missing+=("secrets.AWS_DEPLOY_ROLE_ARN")
           if [ ${#missing[@]} -gt 0 ]; then
             echo "::error title=Missing Environment configuration::this Environment is missing: ${missing[*]}"
             exit 1
           fi
 
-      - name: Assume the deploy role
-        uses: aws-actions/configure-aws-credentials@v4
+      # AWS (retired 2026-10-12, VPS migration)
+      # - name: Assume the deploy role
+      #   uses: aws-actions/configure-aws-credentials@v4
+      #   with:
+      #     role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+      #     role-session-name: gha-rollback-${{ inputs.stack }}-${{ github.run_id }}
+      #     aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Set up SSH to the VPS
+        uses: ./.github/actions/ssh-setup
         with:
-          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
-          role-session-name: gha-rollback-${{ inputs.stack }}-${{ github.run_id }}
-          aws-region: ${{ vars.AWS_REGION }}
+          host: ${{ vars.VPS_HOST }}
+          user: ${{ vars.VPS_USER }}
+          port: ${{ vars.VPS_PORT || '22' }}
+          private-key: ${{ secrets.VPS_SSH_KEY }}
+          known-hosts: ${{ secrets.VPS_KNOWN_HOSTS }}
 
       - name: Read the host's last known-good tag
         id: previous
         if: inputs.tag == ''
-        uses: ./.github/actions/ssm-exec
+        uses: ./.github/actions/ssh-exec
         with:
-          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          # instance-id: ${{ vars.EC2_INSTANCE_ID }} # AWS (retired 2026-10-12, VPS migration)
           comment: read last-good ${{ inputs.stack }}
           timeout-seconds: "60"
           script: cat ${{ env.REMOTE_DIR }}/.last-good-${{ inputs.stack }} 2>/dev/null || true
@@ -102,6 +127,25 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "restoring $tag"
+
+      # Same two steps as _deploy.yml: the env on stdin as a 0600 candidate file
+      # for render-env.sh, and the registry credential the host pulls with.
+      - name: Ship the env file
+        env:
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$ENV_FILE" | tr -d '\r' \
+            | ssh vps "umask 077 && mkdir -p '${REMOTE_DIR}' && cat > '${REMOTE_DIR}/.env.${{ inputs.stack }}.incoming'"
+
+      - name: Log the host in to Docker Hub
+        env:
+          DOCKERHUB_USER: ${{ vars.DOCKERHUB_USER }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$DOCKERHUB_TOKEN" \
+            | ssh vps "docker login --username '${DOCKERHUB_USER}' --password-stdin" >/dev/null
 
       # The compose file is re-shipped from THIS branch, not from the commit the
       # target tag was built at. If the rollback also needs the older compose
@@ -130,9 +174,9 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Roll the stack
-        uses: ./.github/actions/ssm-exec
+        uses: ./.github/actions/ssh-exec
         with:
-          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          # instance-id: ${{ vars.EC2_INSTANCE_ID }} # AWS (retired 2026-10-12, VPS migration)
           comment: "rollback ${{ inputs.stack }} -> ${{ steps.target.outputs.tag }}"
           timeout-seconds: "900"
           script: ${{ steps.script.outputs.script }}
@@ -144,9 +188,9 @@ jobs:
       # so it is updated here too — otherwise the next failed deploy would try to
       # restore the very tag this rollback just took out of service.
       - name: Record the restored tag as known-good
-        uses: ./.github/actions/ssm-exec
+        uses: ./.github/actions/ssh-exec
         with:
-          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          # instance-id: ${{ vars.EC2_INSTANCE_ID }} # AWS (retired 2026-10-12, VPS migration)
           comment: record last-good ${{ steps.target.outputs.tag }}
           timeout-seconds: "60"
           script: echo '${{ steps.target.outputs.tag }}' > ${{ env.REMOTE_DIR }}/.last-good-${{ inputs.stack }}

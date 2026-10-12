@@ -1,0 +1,118 @@
+# Deploy checklist — production moves from AWS to the VPS (2026-10-12)
+
+Branch `chore/vps-migration`, cut from **`dad9403`** — the commit prod last
+deployed successfully (`Deploy production`, 2026-09-22 12:20 UTC). `main` is at
+the same commit, so this ships **no application change and no migration**: only
+the pipeline, the host scripts and docs.
+
+Full description of the new setup: [`docs/vps-deployment.md`](../vps-deployment.md).
+
+## What this changes
+
+- The deploy host is the VPS `169.58.196.146` (`deployer`), reached over SSH
+  with a dedicated deploy key, instead of EC2 through AWS SSM.
+- Env values come from the `production` Environment's `ENV_FILE` secret instead
+  of AWS Parameter Store.
+- The workflow logs the host in to Docker Hub itself.
+- Only **prod** and the Traefik **edge** run on the VPS. `Deploy dev` and
+  `Deploy observability` are disabled.
+- Every AWS step is commented out with `AWS (retired 2026-10-12, VPS migration)`,
+  not deleted.
+
+## Already done
+
+- [x] VPS bootstrapped with `scripts/vps-setup.sh`: Docker 29.9.0 + compose
+      v5.6.0, `deployer` in the `docker` group, 2 GB swap, ufw (22/80/443),
+      `~/printobd/traefik/acme.json`, `web` network, CI key authorized.
+- [x] Key login as `deployer` verified against a pinned host key
+      (`SHA256:59zrNMg29HwwaiE7hrKGbu2VqA0wlY6POisYePA1Dwo`).
+- [x] Traefik edge up on the VPS; `http://169.58.196.146/` answers `301`.
+- [x] `production` Environment: `VPS_HOST`, `VPS_USER` (variables),
+      `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS` (secrets).
+- [x] `render-env.sh` exercised on the VPS with dummy values in a throwaway
+      directory: render, redacted diff, apply, "nothing shipped" and a
+      malformed candidate.
+
+## Pre-deploy
+
+- [ ] **`ENV_FILE` secret loaded** from the real prod values (37 keys, list in
+      `.env.prod.example`):
+      `gh secret set ENV_FILE --env production < .env.prod`.
+      The values are the ones currently in Parameter Store under
+      `/printobd/prod/`. Nothing needs a new value for the move: `REDIS_HOST`
+      stays `redis`, `BACKEND_URL` stays `https://api.printobd.com`.
+- [ ] **DNS**: Namecheap → `printobd.com` → Advanced DNS → `A` record, host
+      `api` → `169.58.196.146`, TTL 1 min. Leave `dev-api` alone.
+- [ ] `nslookup api.printobd.com 1.1.1.1` returns `169.58.196.146`.
+- [ ] **Outbound IP allowlists.** The API now calls out from
+      `169.58.196.146`. Check whether any of these restrict by source IP and add
+      it if so: aamarpay merchant panel, Neon (IP Allow), the SMTP provider,
+      Cloudflare R2 token.
+- [ ] `DOCKERHUB_TOKEN` still valid (the host now logs in with it on each roll).
+
+## Deploy
+
+- [ ] Merge `chore/vps-migration` into `main` and push. `Deploy production`
+      starts on its own; the `production` Environment has no required reviewer.
+- [ ] Watch the `Migrate and deploy` job. Expected: `Ship the env file`,
+      `Log the host in to Docker Hub`, then `Roll the stack` printing every key
+      as `added` (first render on this host) and `validator passed`.
+- [ ] "Read the current rollback point" is empty on this first deploy. That is
+      expected — and it means **a failed first deploy has nothing to roll back
+      to** and leaves the failed tag running. Fix forward.
+
+## Post-deploy verification
+
+- [ ] `curl -sS https://api.printobd.com/health` → `200`.
+- [ ] The certificate is Let's Encrypt, not Traefik's self-signed default:
+      `curl -vI https://api.printobd.com/health 2>&1 | grep -i issuer`.
+- [ ] On the host: `docker ps` shows `printo-prod`, `worker-prod`, `redis-prod`
+      (healthy) and `traefik`; `cat ~/printobd/.last-good-prod` is the new tag.
+- [ ] `ls -l ~/printobd/.env.prod` is `-rw-------`, and there is **no**
+      `.env.prod.incoming` left behind.
+- [ ] Sign in on the dashboard; upload a file and confirm the worker processes
+      it (R2 + Redis + LibreOffice path).
+- [ ] A test payment reaches the aamarpay callback (`BACKEND_URL`), and an
+      email sends (SMTP).
+- [ ] A print client in the field still polls successfully.
+- [ ] Run **Apply env** in `diff-only`: it should report `0 change(s)`.
+- [ ] Run **Rollback** to the tag just deployed, to prove that path over SSH.
+
+## Watch in the logs
+
+- `docker logs -f printo-prod` — boot-time env validation errors, Neon or Redis
+  connection failures.
+- `docker logs traefik` — ACME errors if the certificate did not issue.
+- `free -m` on the host under real conversion load; the worker is capped at 1 GB.
+
+## Known consequences
+
+- **Redis starts empty.** BullMQ jobs still queued on the EC2 Redis (payment
+  verification, file processing) are not carried over. Uploads that were
+  mid-processing at cutover need re-uploading; payments re-verify through the
+  aamarpay IPN / search path.
+- **Downtime** from the DNS change until the deploy is green.
+- **No log UI.** Grafana/Loki were not moved; use `docker logs`.
+
+## Rollback
+
+The DNS record is the switch. To go back to AWS: point `api` at
+`18.138.58.51` again (if the EC2 instance is still serving) and revert the
+merge commit on `main` so the workflows speak SSM again. The AWS variables,
+secrets, IAM roles and Parameter Store values are all still in place.
+
+## Follow-ups
+
+- [ ] Change the `deployer` password and disable SSH password login
+      (`docs/vps-deployment.md#7-hardening`). The password was shared in chat.
+- [ ] Add your own SSH public key to the VPS so you are not using the password.
+- [ ] After a few stable days: stop the EC2 instance, then delete it, the
+      deploy/instance IAM roles, the `/printobd/*` parameters, and the
+      `AWS_REGION` / `EC2_INSTANCE_ID` / `AWS_DEPLOY_ROLE_ARN` settings on both
+      GitHub Environments.
+- [ ] Decide whether dev and observability get a home; both workflows carry
+      instructions at the top for bringing them back.
+- [ ] `docs/github-actions.md` sections 3–5 and `docs/parameter-store.md`
+      describe the retired setup; fold or archive them once EC2 is gone.
+- [ ] `scripts/ec2-setup.sh` is a leftover from an older project (nginx,
+      `api.miskbd.com`) and is unrelated to either setup.

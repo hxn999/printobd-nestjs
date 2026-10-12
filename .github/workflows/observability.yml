@@ -5,6 +5,14 @@
 # an app deploy must never restart log collection. If it did, the logs of the
 # deploy you are debugging would be the ones that go missing.
 #
+# DISABLED 2026-10-12 (VPS migration): the observability stack was not moved to
+# the VPS, and everything below still speaks AWS (OIDC role, SSM, Parameter
+# Store for Grafana's admin password, an SSM port-forward to reach it). The job
+# is switched off rather than half-converted. To bring it back, convert it the
+# way edge.yml was: ssh-setup + ssh-exec, the Grafana credentials from a secret,
+# and `ssh -L 3000:127.0.0.1:3000` in place of scripts/logs-tunnel.ps1.
+# Until then, logs are `docker logs` on the host - see docs/vps-deployment.md.
+#
 # Grafana ends up listening on 127.0.0.1:3000 on the instance and nowhere else.
 # Reach it with scripts/logs-tunnel.ps1. See docs/observability.md.
 
@@ -28,6 +36,7 @@ env:
 jobs:
   observability:
     name: Roll the observability stack
+    if: false # not migrated to the VPS - see the note at the top of this file
     runs-on: ubuntu-latest
     # The production Environment: this stack can read production logs, so the
     # same reviewers gate it.

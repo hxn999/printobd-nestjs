@@ -1,0 +1,75 @@
+name: SSH setup
+description: >-
+  Install the deploy key and the pinned host key on the runner and define the
+  `vps` host alias every later step (ssh-exec, the env ship, docker login) uses.
+
+# Why a pinned known_hosts and not `ssh-keyscan` at deploy time: scanning on
+# every run trusts whatever answers on port 22 that minute, which is exactly the
+# man-in-the-middle StrictHostKeyChecking exists to refuse. The host key is
+# captured once, stored as the VPS_KNOWN_HOSTS secret, and a mismatch fails the
+# deploy. If the VPS is rebuilt, re-capture it:
+#
+#   ssh-keyscan -t ed25519 <host> | gh secret set VPS_KNOWN_HOSTS --env production
+#
+# A composite action cannot read `secrets.*` itself, so the caller passes them
+# in. Nothing here echoes either value.
+
+inputs:
+  host:
+    description: VPS address (vars.VPS_HOST)
+    required: true
+  user:
+    description: Login user on the VPS (vars.VPS_USER)
+    required: true
+  port:
+    description: SSH port
+    required: false
+    default: "22"
+  private-key:
+    description: The CI deploy key, OpenSSH private key format (secrets.VPS_SSH_KEY)
+    required: true
+  known-hosts:
+    description: known_hosts line(s) for the VPS (secrets.VPS_KNOWN_HOSTS)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SSH_HOST: ${{ inputs.host }}
+        SSH_USER: ${{ inputs.user }}
+        SSH_PORT: ${{ inputs.port }}
+        SSH_PRIVATE_KEY: ${{ inputs.private-key }}
+        SSH_KNOWN_HOSTS: ${{ inputs.known-hosts }}
+      run: |
+        set -euo pipefail
+        umask 077
+        mkdir -p ~/.ssh
+
+        # `tr -d '\r'`: a key pasted into the GitHub UI from Windows arrives
+        # with CRLF line endings, and OpenSSH rejects that as "invalid format".
+        printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/printobd_deploy
+        printf '%s\n' "$SSH_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/printobd_known_hosts
+        chmod 600 ~/.ssh/printobd_deploy ~/.ssh/printobd_known_hosts
+
+        # ServerAlive*: a cold `docker compose pull` of the ~1 GB worker image
+        # is minutes of silence, and an idle connection gets dropped by NAT.
+        cat >> ~/.ssh/config <<EOF
+        Host vps
+          HostName ${SSH_HOST}
+          User ${SSH_USER}
+          Port ${SSH_PORT}
+          IdentityFile ~/.ssh/printobd_deploy
+          IdentitiesOnly yes
+          UserKnownHostsFile ~/.ssh/printobd_known_hosts
+          StrictHostKeyChecking yes
+          BatchMode yes
+          ConnectTimeout 20
+          ServerAliveInterval 15
+          ServerAliveCountMax 8
+        EOF
+        chmod 600 ~/.ssh/config
+
+        ssh vps true
+        echo "::notice title=SSH::connected to ${SSH_USER}@${SSH_HOST}"

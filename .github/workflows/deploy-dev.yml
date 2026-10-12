@@ -5,24 +5,35 @@
 # Everything a deploy does is defined in _deploy.yml; this file only says which
 # stack and which Environment.
 
+#
+# DISABLED 2026-10-12 (VPS migration): only the prod stack moved to the VPS, so
+# there is no dev host to deploy to. The push trigger is commented out and the
+# job is switched off, so a push to `dev` runs ci.yml and nothing else. To bring
+# dev back: give the `dev` GitHub Environment its own VPS_HOST / VPS_USER /
+# VPS_SSH_KEY / VPS_KNOWN_HOSTS / ENV_FILE, point dev-api.printobd.com at that
+# host, then restore the trigger and delete the `if: false`.
+# See docs/vps-deployment.md.
+
 name: Deploy dev
 
 on:
-  push:
-    branches: [dev]
-    # Doc-only commits do not need a 15-minute pipeline and a container restart.
-    paths-ignore:
-      - "docs/**"
-      - "**/*.md"
-      - ".github/ISSUE_TEMPLATE/**"
+  # push:
+  #   branches: [dev]
+  #   # Doc-only commits do not need a 15-minute pipeline and a container restart.
+  #   paths-ignore:
+  #     - "docs/**"
+  #     - "**/*.md"
+  #     - ".github/ISSUE_TEMPLATE/**"
   workflow_dispatch:
 
 permissions:
   contents: read
-  id-token: write
+  # AWS (retired 2026-10-12, VPS migration)
+  # id-token: write
 
 jobs:
   deploy:
+    if: false # no dev stack on the VPS - see the note at the top of this file
     uses: ./.github/workflows/_deploy.yml
     with:
       stack: dev

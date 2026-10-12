@@ -3,9 +3,14 @@
 # This is deploy/deploy.ps1 turned into a workflow: the same gates, the same
 # container test against the same throwaway Postgres/Redis, the same
 # tag-per-commit images, the same Neon migration step, the same health-or-roll-
-# back contract. The two differences are that SSH+scp became AWS SSM (no inbound
-# port 22, no private key in GitHub), and that prod pauses for a human at the
-# `production` Environment.
+# back contract. The host is a VPS reached over SSH with a dedicated deploy key
+# (see .github/actions/ssh-setup and ssh-exec), and prod pauses for a human at
+# the `production` Environment if that Environment has a required reviewer.
+#
+# AWS (retired 2026-10-12, VPS migration): this used to reach an EC2 instance
+# through AWS SSM with an OIDC-assumed role, and the stack's env came from
+# Parameter Store. Those steps are commented out below, not deleted, so the
+# move can be read — and reversed — from this file. See docs/vps-deployment.md.
 #
 # Nothing here is environment-specific: `stack`, the GitHub Environment and the
 # API host all come from the caller and from Environment-scoped variables, so
@@ -21,7 +26,7 @@ on:
         required: true
         type: string
       environment:
-        description: GitHub Environment supplying DIRECT_URL, API_HOST and EC2_INSTANCE_ID
+        description: GitHub Environment supplying DIRECT_URL, ENV_FILE, API_HOST and the VPS_* SSH settings
         required: true
         type: string
       health-timeout:
@@ -38,11 +43,12 @@ concurrency:
 
 permissions:
   contents: read
-  id-token: write # OIDC token for the AWS role assumption
+  # AWS (retired 2026-10-12, VPS migration)
+  # id-token: write # OIDC token for the AWS role assumption
 
 env:
   NODE_VERSION: "20"
-  REMOTE_DIR: /home/ubuntu/printobd
+  REMOTE_DIR: /home/deployer/printobd
 
 jobs:
   # ────────────────────────────────────────────────────────────────────────────
@@ -56,7 +62,7 @@ jobs:
       # Fails in seconds instead of ~10 minutes into `build` with a cryptic
       # "invalid reference format" once an unset var silently interpolates to
       # "". These are repo-level (not Environment-scoped), so they're readable
-      # here; API_HOST/EC2_INSTANCE_ID/etc. are checked in `deploy` instead —
+      # here; API_HOST/VPS_HOST/etc. are checked in `deploy` instead —
       # see the comment there for why.
       - name: Validate required repo secrets and variables
         env:
@@ -191,16 +197,28 @@ jobs:
       - name: Validate required Environment secrets and variables
         env:
           API_HOST: ${{ vars.API_HOST }}
-          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
-          AWS_REGION: ${{ vars.AWS_REGION }}
-          AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          VPS_HOST: ${{ vars.VPS_HOST }}
+          VPS_USER: ${{ vars.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          ENV_FILE: ${{ secrets.ENV_FILE }}
           DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          # AWS (retired 2026-10-12, VPS migration)
+          # EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          # AWS_REGION: ${{ vars.AWS_REGION }}
+          # AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
         run: |
           missing=()
           [ -z "$API_HOST" ]            && missing+=("vars.API_HOST")
-          [ -z "$EC2_INSTANCE_ID" ]     && missing+=("vars.EC2_INSTANCE_ID")
-          [ -z "$AWS_REGION" ]          && missing+=("vars.AWS_REGION")
-          [ -z "$AWS_DEPLOY_ROLE_ARN" ] && missing+=("secrets.AWS_DEPLOY_ROLE_ARN")
+          [ -z "$VPS_HOST" ]            && missing+=("vars.VPS_HOST")
+          [ -z "$VPS_USER" ]            && missing+=("vars.VPS_USER")
+          [ -z "$VPS_SSH_KEY" ]         && missing+=("secrets.VPS_SSH_KEY")
+          [ -z "$VPS_KNOWN_HOSTS" ]     && missing+=("secrets.VPS_KNOWN_HOSTS")
+          [ -z "$ENV_FILE" ]            && missing+=("secrets.ENV_FILE")
+          # AWS (retired 2026-10-12, VPS migration)
+          # [ -z "$EC2_INSTANCE_ID" ]     && missing+=("vars.EC2_INSTANCE_ID")
+          # [ -z "$AWS_REGION" ]          && missing+=("vars.AWS_REGION")
+          # [ -z "$AWS_DEPLOY_ROLE_ARN" ] && missing+=("secrets.AWS_DEPLOY_ROLE_ARN")
           [ -z "$DIRECT_URL" ]          && missing+=("secrets.DIRECT_URL")
           if [ ${#missing[@]} -gt 0 ]; then
             echo "::error title=Missing Environment configuration::'${{ inputs.environment }}' Environment is missing: ${missing[*]}"
@@ -215,12 +233,22 @@ jobs:
       - run: npm ci
       - run: npx prisma generate
 
-      - name: Assume the deploy role
-        uses: aws-actions/configure-aws-credentials@v4
+      # AWS (retired 2026-10-12, VPS migration)
+      # - name: Assume the deploy role
+      #   uses: aws-actions/configure-aws-credentials@v4
+      #   with:
+      #     role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+      #     role-session-name: gha-deploy-${{ inputs.stack }}-${{ github.run_id }}
+      #     aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Set up SSH to the VPS
+        uses: ./.github/actions/ssh-setup
         with:
-          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
-          role-session-name: gha-deploy-${{ inputs.stack }}-${{ github.run_id }}
-          aws-region: ${{ vars.AWS_REGION }}
+          host: ${{ vars.VPS_HOST }}
+          user: ${{ vars.VPS_USER }}
+          port: ${{ vars.VPS_PORT || '22' }}
+          private-key: ${{ secrets.VPS_SSH_KEY }}
+          known-hosts: ${{ secrets.VPS_KNOWN_HOSTS }}
 
       # Neon is publicly reachable, so migrations run from the runner — no hop
       # through the host, and the runtime images stay free of the Prisma CLI.
@@ -253,16 +281,43 @@ jobs:
       # Read BEFORE rolling: this is what the auto-rollback restores to.
       - name: Read the current rollback point
         id: previous
-        uses: ./.github/actions/ssm-exec
+        uses: ./.github/actions/ssh-exec
         with:
-          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          # instance-id: ${{ vars.EC2_INSTANCE_ID }} # AWS (retired 2026-10-12, VPS migration)
           comment: read last-good ${{ inputs.stack }}
           timeout-seconds: "60"
           script: cat ${{ env.REMOTE_DIR }}/.last-good-${{ inputs.stack }} 2>/dev/null || true
 
-      # The compose file and roll.sh travel inside the SSM command itself, so the
-      # host needs neither git access nor an open SSH port. This is also how a
-      # compose change reaches the server: edit the YAML here, redeploy, done.
+      # The stack's env travels on stdin of its own SSH session — never in argv,
+      # never inside a `script:` — and lands as a 0600 candidate file. Nothing
+      # reads it yet: roll.sh hands it to render-env.sh, which diffs it,
+      # validates it against the image about to run, and only then replaces
+      # .env.<stack>. `tr -d '\r'` because a secret pasted from Windows carries
+      # CRLF, and a trailing \r would become part of every value.
+      - name: Ship the env file
+        env:
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$ENV_FILE" | tr -d '\r' \
+            | ssh vps "umask 077 && mkdir -p '${REMOTE_DIR}' && cat > '${REMOTE_DIR}/.env.${{ inputs.stack }}.incoming'"
+
+      # The images are pulled BY the host, so the host needs the registry
+      # credential. Piped on stdin for the same reason as the env file. This
+      # replaces the one-time manual `docker login` the EC2 box needed, so a
+      # rebuilt VPS needs no hand-run step.
+      - name: Log the host in to Docker Hub
+        env:
+          DOCKERHUB_USER: ${{ vars.DOCKERHUB_USER }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$DOCKERHUB_TOKEN" \
+            | ssh vps "docker login --username '${DOCKERHUB_USER}' --password-stdin" >/dev/null
+
+      # The compose file and roll.sh travel inside the remote script itself, so
+      # the host needs no git access. This is also how a compose change reaches
+      # the server: edit the YAML here, redeploy, done.
       - name: Build the remote roll script
         id: script
         env:
@@ -281,17 +336,17 @@ jobs:
             echo "cd ${REMOTE_DIR}"
             echo "echo '${compose_b64}' | base64 -d > docker-compose.app.yml"
             echo "echo '${roll_b64}' | base64 -d > roll.sh"
-            # roll.sh rebuilds .env.<stack> from Parameter Store before it
-            # touches a container, so this script travels with it.
+            # roll.sh rebuilds .env.<stack> from the shipped candidate before
+            # it touches a container, so this script travels with it.
             echo "echo '${render_b64}' | base64 -d > render-env.sh"
             echo "bash roll.sh '${STACK}' '${TAG}' '${API_HOST}' '${USER_NS}'"
             echo 'REMOTE_EOF'
           } >> "$GITHUB_OUTPUT"
 
       - name: Roll the stack
-        uses: ./.github/actions/ssm-exec
+        uses: ./.github/actions/ssh-exec
         with:
-          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          # instance-id: ${{ vars.EC2_INSTANCE_ID }} # AWS (retired 2026-10-12, VPS migration)
           comment: deploy ${{ needs.prepare.outputs.tag }}
           timeout-seconds: "900"
           script: ${{ steps.script.outputs.script }}
@@ -306,9 +361,9 @@ jobs:
       # ── Everything below only runs when health never went green ─────────────
       - name: Capture failure logs
         if: steps.health.outcome == 'failure'
-        uses: ./.github/actions/ssm-exec
+        uses: ./.github/actions/ssh-exec
         with:
-          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          # instance-id: ${{ vars.EC2_INSTANCE_ID }} # AWS (retired 2026-10-12, VPS migration)
           comment: logs ${{ inputs.stack }}
           timeout-seconds: "120"
           fail-on-error: "false"
@@ -328,9 +383,9 @@ jobs:
       - name: Roll back
         if: steps.health.outcome == 'failure' && steps.previous.outputs.stdout != ''
         id: rollback
-        uses: ./.github/actions/ssm-exec
+        uses: ./.github/actions/ssh-exec
         with:
-          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          # instance-id: ${{ vars.EC2_INSTANCE_ID }} # AWS (retired 2026-10-12, VPS migration)
           comment: rollback ${{ inputs.stack }}
           timeout-seconds: "900"
           script: |
@@ -360,9 +415,9 @@ jobs:
       # ── Success ─────────────────────────────────────────────────────────────
       - name: Record the new rollback point
         if: steps.health.outcome == 'success'
-        uses: ./.github/actions/ssm-exec
+        uses: ./.github/actions/ssh-exec
         with:
-          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          # instance-id: ${{ vars.EC2_INSTANCE_ID }} # AWS (retired 2026-10-12, VPS migration)
           comment: record last-good ${{ needs.prepare.outputs.tag }}
           timeout-seconds: "60"
           script: echo '${{ needs.prepare.outputs.tag }}' > ${{ env.REMOTE_DIR }}/.last-good-${{ inputs.stack }}

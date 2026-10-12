@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 #
-# Host-side roll. Runs ON the EC2 instance, sent there by GitHub Actions through
-# AWS SSM (see .github/actions/ssm-exec). Both deploy and rollback go through
-# this one script so the two can never drift apart — the same invariant
+# Host-side roll. Runs ON the VPS, sent there by GitHub Actions over SSH (see
+# .github/actions/ssh-exec). Both deploy and rollback go through this one script
+# so the two can never drift apart — the same invariant
 # Get-RemoteComposeCommand keeps in deploy/deploy.ps1.
+#
+# AWS (retired 2026-10-12, VPS migration): this used to run on an EC2 instance,
+# delivered through AWS SSM, with the env read from Parameter Store.
 #
 #   roll.sh <stack> <image-tag> <api-host> <dockerhub-user>
 #
@@ -19,11 +22,12 @@
 # rollback decision. This script's only job is to make the requested tag the
 # running one, and to report what was running before.
 #
-# It contains no secrets and receives none. The stack's credentials are rendered
-# into /home/ubuntu/printobd/.env.<stack> by render-env.sh, which reads AWS
-# Parameter Store using the *instance* role — so no value ever passes through
-# GitHub Actions or an SSM command payload. The Docker Hub pull credential is
-# the one-time `docker login` in ~/.docker/config.json.
+# It contains no secrets and receives none on its command line. The stack's
+# credentials are rendered into /home/deployer/printobd/.env.<stack> by
+# render-env.sh from .env.<stack>.incoming, which the workflow ships over SSH
+# stdin from the Environment's ENV_FILE secret just before calling this. The
+# Docker Hub pull credential is the `docker login` the workflow performs the
+# same way; it lives in ~/.docker/config.json.
 
 set -euo pipefail
 
@@ -34,7 +38,7 @@ IMAGE_TAG="${2:?missing image tag}"
 API_HOST="${3:?missing api host}"
 DOCKERHUB_USER="${4:?missing dockerhub user}"
 
-REMOTE_DIR="${REMOTE_DIR:-/home/ubuntu/printobd}"
+REMOTE_DIR="${REMOTE_DIR:-/home/deployer/printobd}"
 PROJECT="printobd-${STACK}"
 LAST_GOOD_FILE="${REMOTE_DIR}/.last-good-${STACK}"
 API_IMAGE="${DOCKERHUB_USER}/printo:${IMAGE_TAG}"
@@ -51,14 +55,15 @@ echo "previous-tag=${PREVIOUS_TAG}"
 echo "pulling ${API_IMAGE}"
 docker pull --quiet "$API_IMAGE"
 
-# The env file is rebuilt from Parameter Store on EVERY roll, so the host and
-# the console can never silently diverge and a rebuilt instance needs no
-# hand-placed file. A bad parameter fails the validator inside render-env.sh,
-# which exits non-zero here — before anything is restarted — and the workflow
-# takes it from there.
+# The env file is rebuilt from the shipped candidate on every deploy, so the
+# host and the ENV_FILE secret can never silently diverge and a rebuilt VPS
+# needs no hand-placed file. A bad value fails the validator inside
+# render-env.sh, which exits non-zero here — before anything is restarted — and
+# the workflow takes it from there. With no candidate (the auto-rollback, or a
+# manual run on the box) render-env.sh keeps the existing file and returns 0.
 if ! VALIDATE_IMAGE="$API_IMAGE" bash "${REMOTE_DIR}/render-env.sh" "$STACK" apply; then
-  echo "FATAL: could not render ${REMOTE_DIR}/.env.${STACK} from Parameter Store." >&2
-  echo "See docs/parameter-store.md." >&2
+  echo "FATAL: could not render ${REMOTE_DIR}/.env.${STACK} from the shipped env file." >&2
+  echo "See docs/vps-deployment.md." >&2
   exit 1
 fi
 
@@ -76,7 +81,7 @@ else
   compose up -d --remove-orphans
 fi
 
-# Best-effort: an 8 GB root volume fills up after a few dozen deploys otherwise.
+# Best-effort: superseded image layers otherwise pile up one deploy at a time.
 docker image prune -f >/dev/null 2>&1 || true
 
 compose ps

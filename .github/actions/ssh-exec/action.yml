@@ -1,0 +1,97 @@
+name: SSH exec
+description: >-
+  Run a shell script on the VPS over SSH and surface its stdout, stderr and exit
+  code as if it had run locally. Needs ./.github/actions/ssh-setup earlier in
+  the same job.
+
+# The drop-in replacement for ssm-exec: same inputs, same outputs, so a call
+# site changed by one line when the host moved from EC2 to the VPS.
+#
+# Unlike an SSM command, an SSH session is not recorded anywhere outside the
+# two ends of it. `script` is still echoed nowhere by this action, but keep the
+# old habit anyway: pass secrets on stdin in their own step (see the "Ship the
+# env file" step in _deploy.yml), never inside `script`, because a script that
+# fails under `set -x` or lands in a step summary would print them.
+
+inputs:
+  script:
+    description: Shell script to run on the host. Must contain no secrets.
+    required: true
+  comment:
+    description: Short label for this run, printed in the step log
+    required: false
+    default: printobd deploy
+  timeout-seconds:
+    description: How long to wait for the script to finish
+    required: false
+    default: "600"
+  fail-on-error:
+    description: Fail the step when the script exits non-zero
+    required: false
+    default: "true"
+
+outputs:
+  status:
+    description: Success, Failed or TimedOut
+    value: ${{ steps.run.outputs.status }}
+  exit-code:
+    description: Exit code of the script on the host
+    value: ${{ steps.run.outputs.exit-code }}
+  stdout:
+    description: Captured standard output (the last ~24 000 chars)
+    value: ${{ steps.run.outputs.stdout }}
+
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        SSH_SCRIPT: ${{ inputs.script }}
+        SSH_COMMENT: ${{ inputs.comment }}
+        SSH_TIMEOUT: ${{ inputs.timeout-seconds }}
+        SSH_FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
+      run: |
+        set -uo pipefail
+
+        echo "::notice title=SSH::${SSH_COMMENT}"
+
+        # `set -e` inside the remote script too: a failed `docker compose pull`
+        # must not let `up -d` run against a half-pulled tag.
+        remote_script="set -euo pipefail
+        ${SSH_SCRIPT}"
+
+        # The script is written to a temp file on the host and run from there,
+        # rather than piped straight into `bash -s`: with the script ON stdin,
+        # the first command in it that reads stdin swallows the rest of the
+        # script and the roll silently stops halfway.
+        runner='f=$(mktemp) && cat >"$f" && bash "$f" </dev/null; rc=$?; rm -f "$f"; exit $rc'
+
+        out_file="$(mktemp)"
+        printf '%s\n' "$remote_script" \
+          | timeout "$SSH_TIMEOUT" ssh vps "$runner" \
+          | tee "$out_file"
+        code="${PIPESTATUS[1]}"
+
+        case "$code" in
+          0)   status=Success ;;
+          124) status=TimedOut ;;
+          *)   status=Failed ;;
+        esac
+
+        {
+          echo "status=$status"
+          echo "exit-code=$code"
+          delim="stdout_$RANDOM$RANDOM"
+          echo "stdout<<$delim"
+          # Through $(...) on purpose: it drops the trailing newline, so a
+          # one-line result (`cat .last-good-prod`) is exactly that line and an
+          # empty one compares equal to ''.
+          echo "$(tail -c 24000 "$out_file")"
+          echo "$delim"
+        } >> "$GITHUB_OUTPUT"
+
+        if [ "$status" != "Success" ] && [ "$SSH_FAIL_ON_ERROR" = "true" ]; then
+          echo "::error title=SSH::remote script finished $status (exit $code)"
+          exit 1
+        fi

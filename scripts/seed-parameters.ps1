@@ -1,3 +1,8 @@
+# AWS (retired 2026-10-12, VPS migration): this script only talks to AWS and has
+# no use while production runs on the VPS. Env values now live in the GitHub
+# Environment's ENV_FILE secret, and the observability stack it tunnels to was
+# not moved. Kept so the move can be reversed. See docs/vps-deployment.md.
+
 <#
 .SYNOPSIS
   One-time bootstrap: push an existing .env file into AWS Parameter Store.

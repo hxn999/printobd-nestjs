@@ -1,9 +1,12 @@
-# Apply environment configuration from AWS Parameter Store.
+# Apply environment configuration from the Environment's ENV_FILE secret.
 #
-# Edit a value in the AWS console under /printobd/<stack>/<KEY>, then run this.
-# Nothing else on the box needs to be touched, and no value ever passes through
-# GitHub: the runner only tells the instance to re-read its own parameters.
-# See docs/parameter-store.md.
+# Update the secret (Settings > Environments > production > ENV_FILE, or
+# `gh secret set ENV_FILE --env production < .env.prod`), then run this. Nothing
+# on the box needs to be touched by hand. See docs/vps-deployment.md.
+#
+# AWS (retired 2026-10-12, VPS migration): the values used to live in AWS
+# Parameter Store under /printobd/<stack>/<KEY> and were read on the instance
+# with its IAM role. See docs/parameter-store.md for that arrangement.
 #
 # Run it in `diff-only` first. That renders the file, prints which KEYS would
 # change (never their values) and validates the result against
@@ -19,7 +22,9 @@ on:
         description: Which stack's env to apply
         required: true
         type: choice
-        options: [dev, prod, obs]
+        # Only prod runs on the VPS. `dev` and `obs` come back here when those
+        # stacks do; the obs steps below are left in place for that day.
+        options: [prod] # was [dev, prod, obs]
       mode:
         description: "diff-only = show what would change and validate it; apply = write it and restart"
         required: true
@@ -27,7 +32,7 @@ on:
         type: choice
         options: [diff-only, apply]
       reason:
-        description: Why (goes into the run summary and the SSM audit trail)
+        description: Why (goes into the run summary and the step log)
         required: true
         type: string
 
@@ -39,10 +44,11 @@ concurrency:
 
 permissions:
   contents: read
-  id-token: write
+  # AWS (retired 2026-10-12, VPS migration)
+  # id-token: write
 
 env:
-  REMOTE_DIR: /home/ubuntu/printobd
+  REMOTE_DIR: /home/deployer/printobd
 
 jobs:
   apply-env:
@@ -59,15 +65,28 @@ jobs:
       - name: Validate required Environment secrets and variables
         env:
           API_HOST: ${{ vars.API_HOST }}
-          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
-          AWS_REGION: ${{ vars.AWS_REGION }}
+          VPS_HOST: ${{ vars.VPS_HOST }}
+          VPS_USER: ${{ vars.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          # AWS (retired 2026-10-12, VPS migration)
+          # EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          # AWS_REGION: ${{ vars.AWS_REGION }}
           DOCKERHUB_USER: ${{ vars.DOCKERHUB_USER }}
-          AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          # AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
         run: |
           missing=()
-          [ -z "$EC2_INSTANCE_ID" ]     && missing+=("vars.EC2_INSTANCE_ID")
-          [ -z "$AWS_REGION" ]          && missing+=("vars.AWS_REGION")
-          [ -z "$AWS_DEPLOY_ROLE_ARN" ] && missing+=("secrets.AWS_DEPLOY_ROLE_ARN")
+          [ -z "$VPS_HOST" ]            && missing+=("vars.VPS_HOST")
+          [ -z "$VPS_USER" ]            && missing+=("vars.VPS_USER")
+          [ -z "$VPS_SSH_KEY" ]         && missing+=("secrets.VPS_SSH_KEY")
+          [ -z "$VPS_KNOWN_HOSTS" ]     && missing+=("secrets.VPS_KNOWN_HOSTS")
+          [ -z "$ENV_FILE" ]            && missing+=("secrets.ENV_FILE")
+          [ -z "$DOCKERHUB_TOKEN" ]     && missing+=("secrets.DOCKERHUB_TOKEN")
+          # [ -z "$EC2_INSTANCE_ID" ]     && missing+=("vars.EC2_INSTANCE_ID")
+          # [ -z "$AWS_REGION" ]          && missing+=("vars.AWS_REGION")
+          # [ -z "$AWS_DEPLOY_ROLE_ARN" ] && missing+=("secrets.AWS_DEPLOY_ROLE_ARN")
           if [ '${{ inputs.stack }}' != 'obs' ]; then
             [ -z "$API_HOST" ]       && missing+=("vars.API_HOST")
             [ -z "$DOCKERHUB_USER" ] && missing+=("vars.DOCKERHUB_USER")
@@ -77,12 +96,22 @@ jobs:
             exit 1
           fi
 
-      - name: Assume the deploy role
-        uses: aws-actions/configure-aws-credentials@v4
+      # AWS (retired 2026-10-12, VPS migration)
+      # - name: Assume the deploy role
+      #   uses: aws-actions/configure-aws-credentials@v4
+      #   with:
+      #     role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+      #     role-session-name: gha-env-${{ inputs.stack }}-${{ github.run_id }}
+      #     aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Set up SSH to the VPS
+        uses: ./.github/actions/ssh-setup
         with:
-          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
-          role-session-name: gha-env-${{ inputs.stack }}-${{ github.run_id }}
-          aws-region: ${{ vars.AWS_REGION }}
+          host: ${{ vars.VPS_HOST }}
+          user: ${{ vars.VPS_USER }}
+          port: ${{ vars.VPS_PORT || '22' }}
+          private-key: ${{ secrets.VPS_SSH_KEY }}
+          known-hosts: ${{ secrets.VPS_KNOWN_HOSTS }}
 
       # Shipped from this branch rather than assumed to be on the host, so this
       # workflow works on a freshly rebuilt instance and before the first deploy.
@@ -107,21 +136,40 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Upload the host scripts
-        uses: ./.github/actions/ssm-exec
+        uses: ./.github/actions/ssh-exec
         with:
-          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          # instance-id: ${{ vars.EC2_INSTANCE_ID }} # AWS (retired 2026-10-12, VPS migration)
           comment: upload env scripts
           timeout-seconds: "120"
           script: ${{ steps.upload.outputs.script }}
+
+      # Same two steps as _deploy.yml: the env on stdin as a 0600 candidate file
+      # for render-env.sh, and the registry credential the host pulls with.
+      - name: Ship the env file
+        env:
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$ENV_FILE" | tr -d '\r' \
+            | ssh vps "umask 077 && mkdir -p '${REMOTE_DIR}' && cat > '${REMOTE_DIR}/.env.${{ inputs.stack }}.incoming'"
+
+      - name: Log the host in to Docker Hub
+        env:
+          DOCKERHUB_USER: ${{ vars.DOCKERHUB_USER }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$DOCKERHUB_TOKEN" \
+            | ssh vps "docker login --username '${DOCKERHUB_USER}' --password-stdin" >/dev/null
 
       # ── diff-only ───────────────────────────────────────────────────────────
       # Renders, diffs and validates. Leaves .env.<stack> and every container
       # exactly as they were.
       - name: Render and diff
         if: inputs.mode == 'diff-only'
-        uses: ./.github/actions/ssm-exec
+        uses: ./.github/actions/ssh-exec
         with:
-          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          # instance-id: ${{ vars.EC2_INSTANCE_ID }} # AWS (retired 2026-10-12, VPS migration)
           comment: env diff ${{ inputs.stack }}
           timeout-seconds: "600"
           script: |
@@ -135,9 +183,9 @@ jobs:
       - name: Read the tag currently serving
         if: inputs.mode == 'apply' && inputs.stack != 'obs'
         id: current
-        uses: ./.github/actions/ssm-exec
+        uses: ./.github/actions/ssh-exec
         with:
-          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          # instance-id: ${{ vars.EC2_INSTANCE_ID }} # AWS (retired 2026-10-12, VPS migration)
           comment: read last-good ${{ inputs.stack }}
           timeout-seconds: "60"
           script: cat ${{ env.REMOTE_DIR }}/.last-good-${{ inputs.stack }} 2>/dev/null || true
@@ -165,9 +213,9 @@ jobs:
       - name: Apply and recreate the app stack
         if: inputs.mode == 'apply' && inputs.stack != 'obs'
         id: apply
-        uses: ./.github/actions/ssm-exec
+        uses: ./.github/actions/ssh-exec
         with:
-          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          # instance-id: ${{ vars.EC2_INSTANCE_ID }} # AWS (retired 2026-10-12, VPS migration)
           comment: apply env ${{ inputs.stack }}
           timeout-seconds: "900"
           script: |
@@ -177,9 +225,9 @@ jobs:
 
       - name: Apply and recreate the observability stack
         if: inputs.mode == 'apply' && inputs.stack == 'obs'
-        uses: ./.github/actions/ssm-exec
+        uses: ./.github/actions/ssh-exec
         with:
-          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          # instance-id: ${{ vars.EC2_INSTANCE_ID }} # AWS (retired 2026-10-12, VPS migration)
           comment: apply env obs
           timeout-seconds: "600"
           script: |
@@ -199,9 +247,9 @@ jobs:
       # this. Restoring it and recreating is the whole undo: no image changed.
       - name: Restore the previous env
         if: inputs.mode == 'apply' && inputs.stack != 'obs' && steps.health.outcome == 'failure'
-        uses: ./.github/actions/ssm-exec
+        uses: ./.github/actions/ssh-exec
         with:
-          instance-id: ${{ vars.EC2_INSTANCE_ID }}
+          # instance-id: ${{ vars.EC2_INSTANCE_ID }} # AWS (retired 2026-10-12, VPS migration)
           comment: restore env ${{ inputs.stack }}
           timeout-seconds: "600"
           fail-on-error: "false"
@@ -231,7 +279,7 @@ jobs:
             echo ""
             echo "\`.env.${{ inputs.stack }}\` was restored from the backup and the stack is serving again."
             echo ""
-            echo "> The parameters under \`/printobd/${{ inputs.stack }}/\` are **still changed** — fix them in the console before re-running."
+            echo "> The \`ENV_FILE\` secret is **still changed** — fix it before re-running."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "::error title=Env apply failed::rolled ${{ inputs.stack }} back to the previous env"
           exit 1
@@ -247,7 +295,7 @@ jobs:
             if [ '${{ inputs.mode }}' = 'diff-only' ]; then
               echo "Nothing was written and nothing was restarted. Re-run with \`apply\` to commit it."
             else
-              echo "\`.env.${{ inputs.stack }}\` was rendered from \`/printobd/${{ inputs.stack }}/\` and the stack recreated."
+              echo "\`.env.${{ inputs.stack }}\` was rendered from the \`ENV_FILE\` secret and the stack recreated."
             fi
             echo ""
             echo "> Which keys changed is in the step log above. Values are never printed."

@@ -1,5 +1,13 @@
 # GitHub Actions deployment guide
 
+> **Production moved off AWS on 2026-10-12.** The host is now a VPS reached over
+> SSH, and env values come from the `ENV_FILE` Environment secret instead of
+> Parameter Store. Sections 3–5 below (AWS, the EC2 host, Parameter Store) and
+> every mention of SSM, OIDC and `EC2_INSTANCE_ID` describe the **retired**
+> setup. The current one is in [`vps-deployment.md`](vps-deployment.md). The
+> branch model, the gates, the container test, migrations and the rollback
+> rules in this document still apply as written.
+
 How printobd-nestjs gets from a commit to `https://api.printobd.com`, and how to
 set that up from nothing: a fresh GitHub repository, a bare EC2 instance and two
 Neon databases.

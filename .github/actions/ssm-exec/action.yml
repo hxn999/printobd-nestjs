@@ -1,3 +1,9 @@
+# AWS (retired 2026-10-12, VPS migration): nothing calls this action any more.
+# The host moved from EC2 to a VPS reached over SSH, and every call site now
+# uses ./.github/actions/ssh-exec, which has the same inputs and outputs. Kept
+# so the move can be reversed by pointing the workflows back here.
+# See docs/vps-deployment.md.
+
 name: SSM exec
 description: >-
   Run a shell script on the EC2 host through AWS Systems Manager and surface its
