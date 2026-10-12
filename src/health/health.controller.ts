@@ -16,6 +16,21 @@ import { PrismaService } from 'src/prisma/prisma.service';
  * and nothing that can flap (disk/memory thresholds would cause false
  * rollbacks on a busy box).
  */
+/**
+ * How long the Postgres ping may take before /health reports the database
+ * down. Terminus defaults to 1000ms, which only holds when the API sits next
+ * to the database. On the VPS it does not: Neon is ~260ms away per round trip,
+ * and after ~30s of idleness the first query has to re-establish its
+ * connection, which costs several of those. With the default, every probe on
+ * a quiet API timed out, Docker marked the container unhealthy, and Traefik
+ * dropped its route — a 404 for everyone, which removed the last traffic that
+ * could have kept the connection warm (2026-10-12).
+ *
+ * Must stay below the Docker HEALTHCHECK's own 5s timeout (docker/Dockerfile),
+ * or the probe is killed before this can answer.
+ */
+const DATABASE_PING_TIMEOUT_MS = 4000;
+
 @Controller('health')
 export class HealthController {
   constructor(
@@ -30,7 +45,10 @@ export class HealthController {
   @HealthCheck()
   check() {
     return this.health.check([
-      () => this.prismaIndicator.pingCheck('database', this.prisma),
+      () =>
+        this.prismaIndicator.pingCheck('database', this.prisma, {
+          timeout: DATABASE_PING_TIMEOUT_MS,
+        }),
       () => this.checkRedis(),
     ]);
   }
