@@ -167,7 +167,8 @@ not recognise, so they held `PENDING` and retried on every sweep.
 - [ ] After deploy: `docker logs printo-prod | grep -c 'not final: Expired'`
       stops growing; `abandoned:` lines appear; the `PENDING` count falls from
       ~180 towards 0 across a few sweeps (200 per sweep, oldest first).
-- [ ] Order 1401 (`B9D33A1E…`, 4.00): check what the gateway reports for it.
-      `SUCCESS` → the order moves to `RECEIVED` on its own. `Expired` → aamarpay
-      holds no payment for this transaction; the customer's deduction needs
-      chasing with aamarpay / the bank (usually auto-reversed).
+- [x] Order 1401 (`B9D33A1E…`, 4.00): aamarpay reports `Expired` (checked
+      2026-10-14 17:54 UTC) — it holds no payment for this transaction, so the
+      order is correctly unpaid. Any deduction has to be chased with aamarpay /
+      the bank. Order 1402 (4.00, 2026-10-14 03:15 UTC) paid normally through
+      the callback on the VPS and printed.
