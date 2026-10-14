@@ -126,10 +126,19 @@ secrets, IAM roles and Parameter Store values are all still in place.
       Postgres is several hundred ms slower than it was on EC2, and `/health`
       flaps. Raising the health check's 1000 ms database timeout would hide the
       flapping but not the latency.
-- [ ] `PaymentsService` logs `Could not queue reconciliation for <id>: Custom Id
+- [x] `PaymentsService` logs `Could not queue reconciliation for <id>: Custom Id
       cannot contain :` for a batch of payments during the boot-time payment
       sweep. Same image code as before the move, so not caused by it, but those
       reconciliations are not being queued.
+      **Fixed 2026-10-14** (`08084f4`): the job id is now `verify-<tranId>`;
+      BullMQ rejects custom ids containing `:`. Reconciliation had never run, so
+      224 transactions sat `PENDING` (e.g. order 1401, paid but shown unpaid).
+      After deploy the sweep re-checks the whole backlog with aamarpay: paid ones
+      become `SUCCESS` and their orders move to `RECEIVED` (old orders may reach
+      printers now). Verify: `docker logs printo-prod | grep -i 'reconcil\|PENDING'`
+      shows no `Custom Id` errors, and order 1401's transaction is `SUCCESS`. A
+      `left PENDING: <reason>` line means the aamarpay search call failed — check
+      whether aamarpay restricts by source IP (`169.58.196.146`).
 
 - [ ] Change the `deployer` password and disable SSH password login
       (`docs/vps-deployment.md#7-hardening`). The password was shared in chat.
