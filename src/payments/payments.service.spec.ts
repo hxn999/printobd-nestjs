@@ -831,6 +831,23 @@ describe('PaymentsService (server-side pricing)', () => {
           expect(queue.add).not.toHaveBeenCalled();
         });
 
+        it('settles a long-dead "Expired" session as CANCELLED', async () => {
+          // What live aamarPay returns for an abandoned checkout whose session
+          // timed out (2026-10-14). It used to be UNKNOWN and hold forever.
+          prisma.paymentTransaction.findUnique.mockResolvedValue(
+            agedPayment(60),
+          );
+          aamarpay.searchTransaction.mockResolvedValue({
+            ...verifiedSuccess,
+            pay_status: 'Expired',
+            status_code: undefined,
+          });
+
+          await service.validateAndFinalize('TRAN1', forgedCallback);
+
+          expect(lastUpdate().status).toBe('CANCELLED');
+        });
+
         it('promotes no order and mints no serial when it expires', async () => {
           prisma.paymentTransaction.findUnique.mockResolvedValue(
             agedPayment(60),

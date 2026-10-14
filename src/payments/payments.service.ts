@@ -114,6 +114,10 @@ function classifyGatewayStatus(source: any): GatewayOutcome {
     //   "status_title":"Payment Not Yet Received"}`.
     case 'not-available':
     case 'not available':
+    // A checkout whose gateway session timed out with nothing paid. Seen live
+    // on 2026-10-14 for every abandoned transaction in the backlog; as UNKNOWN
+    // it held forever and burned the retry budget on each sweep.
+    case 'expired':
       return 'NOT_ATTEMPTED';
   }
 
