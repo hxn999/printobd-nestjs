@@ -153,3 +153,21 @@ secrets, IAM roles and Parameter Store values are all still in place.
       describe the retired setup; fold or archive them once EC2 is gone.
 - [ ] `scripts/ec2-setup.sh` is a leftover from an older project (nginx,
       `api.miskbd.com`) and is unrelated to either setup.
+
+## Payment follow-up (2026-10-14)
+
+`prod-37f268e` deployed (run `38606609132`). Reconciliation now queues, and
+aamarpay's search API answers from `169.58.196.146` (no IP allowlist problem).
+Every backlog transaction came back `pay_status: "Expired"`, which the code did
+not recognise, so they held `PENDING` and retried on every sweep.
+
+- [ ] Deploy `286d6e1`: `Expired` is classified like `Not-Available` — held
+      until the 45-minute abandon deadline, then settled `CANCELLED` (not final:
+      a later verified success still corrects it upward).
+- [ ] After deploy: `docker logs printo-prod | grep -c 'not final: Expired'`
+      stops growing; `abandoned:` lines appear; the `PENDING` count falls from
+      ~180 towards 0 across a few sweeps (200 per sweep, oldest first).
+- [ ] Order 1401 (`B9D33A1E…`, 4.00): check what the gateway reports for it.
+      `SUCCESS` → the order moves to `RECEIVED` on its own. `Expired` → aamarpay
+      holds no payment for this transaction; the customer's deduction needs
+      chasing with aamarpay / the bank (usually auto-reversed).
