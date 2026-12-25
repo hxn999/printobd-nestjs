@@ -1,98 +1,137 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# PrintoBD API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+The backend of **PrintoBD**, an on-demand printing service for students in Bangladesh. A customer uploads a file, pays online, and collects the printout from a printing point where an unattended machine has already printed it.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+Built with NestJS, Prisma (PostgreSQL), BullMQ (Redis), Cloudflare R2 and the aamarPay payment gateway.
 
-## Description
+| Repository | Role |
+|---|---|
+| **printobd-nestjs** (this one) | API and background worker |
+| [printobd-frontend](https://github.com/hxn999/printobd-frontend) | Web app for customers and staff |
+| [printo-print-client](https://github.com/hxn999/printo-print-client) | Software on each printing machine |
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## The system at a glance
 
-## Project setup
-
-```bash
-$ npm install
+```mermaid
+flowchart LR
+    C([Customer]) --> FE[Web app<br/>Next.js]
+    S([Staff]) --> FE
+    FE -->|REST + cookies| API[NestJS API]
+    DEV[Print client<br/>on each machine] -->|orders, check-in, logs| API
+    API --> DB[(PostgreSQL)]
+    API --> R2[(Cloudflare R2<br/>files)]
+    API --> Q[(Redis / BullMQ)]
+    Q --> W[Worker<br/>Ghostscript, LibreOffice, sharp]
+    W --> R2
+    W --> DB
+    API <-->|sessions, callbacks,<br/>verification| PAY[aamarPay]
 ```
 
-## Compile and run the project
+## From upload to printout
 
-```bash
-# development
-$ npm run start
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Customer
+    participant API
+    participant R2
+    participant W as Worker
+    participant AP as aamarPay
+    participant M as Print client
 
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+    U->>API: Upload file
+    API->>R2: Store file
+    API->>W: Queue analysis job
+    W->>W: Count pages and measure ink coverage
+    U->>API: Poll until analysis is DONE
+    U->>API: Create order (copies, colour, sides, pages)
+    API->>AP: Open payment session
+    API-->>U: Gateway URL
+    U->>AP: Pay
+    AP->>API: Callback / IPN
+    API->>AP: Verify server to server
+    API->>API: Mark paid, assign serial number
+    M->>API: Poll for paid orders
+    M->>M: Print
+    M->>API: Mark as printed
 ```
 
-## Run tests
+Two rules protect the money path:
 
-```bash
-# unit tests
-$ npm run test
+1. A callback is never trusted by itself. The payment is confirmed only by a server-to-server lookup, including a check of the amount.
+2. An order cannot be printed until that verification succeeds.
 
-# e2e tests
-$ npm run test:e2e
+## Order and payment states
 
-# test coverage
-$ npm run test:cov
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> AWAITING_PAYMENT: order created
+    AWAITING_PAYMENT --> RECEIVED: payment verified
+    RECEIVED --> PRINTED: machine or operator
+    PRINTED --> SENT: operator
+    SENT --> [*]
 ```
 
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> INITIATED
+    INITIATED --> PENDING: session opened
+    INITIATED --> FAILED: gateway error
+    PENDING --> PENDING: not confirmed yet, retry queued
+    PENDING --> SUCCESS: verified
+    PENDING --> FAILED: declined
+    PENDING --> CANCELLED: cancelled or abandoned
+    PENDING --> INVALID: id or amount mismatch
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+## Modules
 
-## Resources
+| Area | What it does |
+|---|---|
+| `auth`, `user`, `rbac` | Cookie-based JWT sessions with rotating refresh tokens, Google sign-in, roles and permissions |
+| `printing` | File analysis, pricing, orders, prints and customer feedback |
+| `payments` | aamarPay sessions, verification and reconciliation |
+| `location`, `printer` | Universities, printing points and printers |
+| `devices` | Machine check-in, remote logs and software releases |
+| `installer` | Serves the one-line installer for new machines |
+| `health` | Liveness and dependency checks at `/health` |
 
-Check out a few resources that may come in handy when working with NestJS:
+All routes are under `/api`, except `/health` and `/installer.sh`.
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+## Running locally
 
-## Support
+You need Node.js 20+, PostgreSQL, Redis and an S3-compatible bucket. The worker also needs Ghostscript and LibreOffice.
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+```bash
+npm install
+cp .env.local.example .env.local   # then fill in the values
+npm run prisma:generate
+npm run prisma:migrate:deploy
+npm run dev
+```
 
-## Stay in touch
+```bash
+npm test            # unit tests
+npm run test:cov    # with coverage thresholds
+npm run typecheck
+npm run lint:ci
+```
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+## Delivery pipeline
 
-## License
+```mermaid
+flowchart LR
+    B[Feature branch] -->|push| CI[CI checks]
+    CI --> PR[Pull request]
+    PR --> MAIN[main]
+    MAIN -->|push, docs excluded| BUILD[Test and build<br/>Docker images]
+    BUILD --> DEPLOY[Deploy to server<br/>behind Traefik]
+    DEPLOY --> HEALTH{Healthy?}
+    HEALTH -->|no| RB[Roll back]
+```
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+## Documentation
+
+More detail lives in [`docs/`](docs): [architecture](docs/architecture.md), [authentication](docs/auth), [API reference](docs/api), [per-module notes](docs/modules) and [diagrams](docs/mermaid).
